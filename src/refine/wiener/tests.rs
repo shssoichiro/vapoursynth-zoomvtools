@@ -1074,7 +1074,7 @@ macro_rules! vertical_tests {
 horizontal_tests!(rust);
 vertical_tests!(rust);
 
-#[cfg(target_feature = "avx2")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 horizontal_tests!(avx2);
-#[cfg(target_feature = "avx2")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 vertical_tests!(avx2);

@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
+#![allow(unused_unsafe)]
 
 use std::num::NonZeroUsize;
 
@@ -46,7 +47,7 @@ macro_rules! get_sad_tests {
                     let src: Vec<u8> = vec![42u8; w * h];
                     let ref_: Vec<u8> = vec![42u8; w * h];
                     let pitch = NonZeroUsize::new(w).unwrap();
-                    let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                    let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                     assert_eq!(result, 0, "failed at {w}x{h}");
                 }
             }
@@ -59,7 +60,7 @@ macro_rules! get_sad_tests {
                     let src: Vec<u16> = vec![1000u16; w * h];
                     let ref_: Vec<u16> = vec![1000u16; w * h];
                     let pitch = NonZeroUsize::new(w).unwrap();
-                    let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                    let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                     assert_eq!(result, 0, "failed at {w}x{h}");
                 }
             }
@@ -72,7 +73,7 @@ macro_rules! get_sad_tests {
                     let src: Vec<u8> = vec![10u8; w * h];
                     let ref_: Vec<u8> = vec![7u8; w * h];
                     let pitch = NonZeroUsize::new(w).unwrap();
-                    let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                    let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                     assert_eq!(result, 3 * (w * h) as u64, "failed at {w}x{h}");
                 }
             }
@@ -85,7 +86,7 @@ macro_rules! get_sad_tests {
                     let src: Vec<u16> = vec![1000u16; w * h];
                     let ref_: Vec<u16> = vec![700u16; w * h];
                     let pitch = NonZeroUsize::new(w).unwrap();
-                    let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                    let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                     assert_eq!(result, 300 * (w * h) as u64, "failed at {w}x{h}");
                 }
             }
@@ -107,7 +108,7 @@ macro_rules! get_sad_tests {
                     let width = NonZeroUsize::new(w).unwrap();
                     let height = NonZeroUsize::new(h).unwrap();
                     let src_pitch = NonZeroUsize::new(pitch).unwrap();
-                    let result = verify_asm!(ret $module, get_sad(width, height, &src, src_pitch, &ref_, src_pitch));
+                    let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, src_pitch, &ref_, src_pitch)) };
                     assert_eq!(result, 3 * (w * h) as u64, "failed at {w}x{h}");
                 }
             }
@@ -129,7 +130,7 @@ macro_rules! get_sad_tests {
                     let width = NonZeroUsize::new(w).unwrap();
                     let height = NonZeroUsize::new(h).unwrap();
                     let src_pitch = NonZeroUsize::new(pitch).unwrap();
-                    let result = verify_asm!(ret $module, get_sad(width, height, &src, src_pitch, &ref_, src_pitch));
+                    let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, src_pitch, &ref_, src_pitch)) };
                     assert_eq!(result, 300 * (w * h) as u64, "failed at {w}x{h}");
                 }
             }
@@ -143,7 +144,7 @@ macro_rules! get_sad_tests {
                 let width = NonZeroUsize::new(w).unwrap();
                 let height = NonZeroUsize::new(h).unwrap();
                 let pitch = NonZeroUsize::new(w).unwrap();
-                let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                 assert_eq!(result, 0);
             }
 
@@ -156,7 +157,7 @@ macro_rules! get_sad_tests {
                 let width = NonZeroUsize::new(w).unwrap();
                 let height = NonZeroUsize::new(h).unwrap();
                 let pitch = NonZeroUsize::new(w).unwrap();
-                let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                 assert_eq!(result, 5 * (w * h) as u64);
             }
 
@@ -169,7 +170,7 @@ macro_rules! get_sad_tests {
                 let width = NonZeroUsize::new(w).unwrap();
                 let height = NonZeroUsize::new(h).unwrap();
                 let pitch = NonZeroUsize::new(w).unwrap();
-                let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                 assert_eq!(result, u16::MAX as u64 * (w * h) as u64);
             }
 
@@ -184,7 +185,7 @@ macro_rules! get_sad_tests {
                 let width = NonZeroUsize::new(w).unwrap();
                 let height = NonZeroUsize::new(h).unwrap();
                 let pitch = NonZeroUsize::new(w).unwrap();
-                let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                 assert_eq!(result, 240);
             }
 
@@ -199,7 +200,7 @@ macro_rules! get_sad_tests {
                 let width = NonZeroUsize::new(w).unwrap();
                 let height = NonZeroUsize::new(h).unwrap();
                 let pitch = NonZeroUsize::new(w).unwrap();
-                let result = verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch));
+                let result = unsafe { verify_asm!(ret $module, get_sad(width, height, &src, pitch, &ref_, pitch)) };
                 assert_eq!(result, 16000);
             }
         }
@@ -207,3 +208,5 @@ macro_rules! get_sad_tests {
 }
 
 get_sad_tests!(rust);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+get_sad_tests!(avx2);

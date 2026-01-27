@@ -709,13 +709,13 @@ diagonal_tests!(rust);
 simd_coverage_tests!(rust);
 edge_case_tests!(rust);
 
-#[cfg(target_feature = "avx2")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 horizontal_tests!(avx2);
-#[cfg(target_feature = "avx2")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 vertical_tests!(avx2);
-#[cfg(target_feature = "avx2")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 diagonal_tests!(avx2);
-#[cfg(target_feature = "avx2")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 simd_coverage_tests!(avx2);
-#[cfg(target_feature = "avx2")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 edge_case_tests!(avx2);
