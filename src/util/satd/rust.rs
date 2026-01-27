@@ -29,7 +29,7 @@ pub(super) fn get_satd<T: Pixel>(
         (64, 64) => get_satd_impl::<T, 64, 64>(src, src_pitch, ref_, ref_pitch),
         (128, 64) => get_satd_impl::<T, 128, 64>(src, src_pitch, ref_, ref_pitch),
         (128, 128) => get_satd_impl::<T, 128, 128>(src, src_pitch, ref_, ref_pitch),
-        _ => unimplemented!("Invalid block size for SAD"),
+        _ => unimplemented!("Invalid block size for SATD"),
     }
 }
 
