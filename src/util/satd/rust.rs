@@ -9,6 +9,7 @@ use num_traits::{One, PrimInt, WrappingAdd};
 use crate::util::Pixel;
 
 #[must_use]
+#[cfg(any(test, feature = "bench"))]
 pub(super) fn get_satd<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -33,8 +34,10 @@ pub(super) fn get_satd<T: Pixel>(
     }
 }
 
+/// Block-size-specific SATD implementation.
+/// This is made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-fn get_satd_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) fn get_satd_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
     src: &[T],
     src_pitch: NonZeroUsize,
     ref_: &[T],

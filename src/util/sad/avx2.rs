@@ -3,10 +3,12 @@
 
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
+#[cfg(any(test, feature = "bench"))]
 use crate::util::Pixel;
 
 #[must_use]
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "bench"))]
 pub(super) unsafe fn get_sad<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -350,9 +352,11 @@ pub(super) unsafe fn get_sad<T: Pixel>(
     }
 }
 
+/// Block-size-specific SAD for u8 pixels.
+/// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
-unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,
     ref_: *const u8,
@@ -419,9 +423,11 @@ unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
     _mm_cvtsi128_si64(total) as u64
 }
 
+/// Block-size-specific SAD for u16 pixels.
+/// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
-unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u16,
     src_pitch: NonZeroUsize,
     ref_: *const u16,

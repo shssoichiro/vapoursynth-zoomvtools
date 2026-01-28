@@ -3,10 +3,12 @@
 
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
+#[cfg(any(test, feature = "bench"))]
 use crate::util::Pixel;
 
 #[must_use]
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "bench"))]
 pub(super) unsafe fn get_satd<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -162,9 +164,11 @@ pub(super) unsafe fn get_satd<T: Pixel>(
 // u8 implementation
 // ---------------------------------------------------------------------------
 
+/// Block-size-specific SATD for u8 pixels.
+/// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
-unsafe fn get_satd_u8<const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) unsafe fn get_satd_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,
     ref_: *const u8,
@@ -422,9 +426,11 @@ unsafe fn hadamard4_horizontal_i32_256(row: __m256i) -> __m256i {
 // u16 implementation
 // ---------------------------------------------------------------------------
 
+/// Block-size-specific SATD for u16 pixels.
+/// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
-unsafe fn get_satd_u16<const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) unsafe fn get_satd_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u16,
     src_pitch: NonZeroUsize,
     ref_: *const u16,

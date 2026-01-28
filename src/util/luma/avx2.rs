@@ -3,10 +3,12 @@
 
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
+#[cfg(any(test, feature = "bench"))]
 use crate::util::Pixel;
 
 #[must_use]
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "bench"))]
 pub(super) unsafe fn luma_sum<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -48,9 +50,11 @@ pub(super) unsafe fn luma_sum<T: Pixel>(
     }
 }
 
+/// Block-size-specific luma sum for u8 pixels.
+/// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
-unsafe fn luma_sum_u8<const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) unsafe fn luma_sum_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,
 ) -> u64 {
@@ -101,9 +105,11 @@ unsafe fn luma_sum_u8<const WIDTH: usize, const HEIGHT: usize>(
     _mm_cvtsi128_si64(total) as u64
 }
 
+/// Block-size-specific luma sum for u16 pixels.
+/// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
-unsafe fn luma_sum_u16<const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) unsafe fn luma_sum_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u16,
     src_pitch: NonZeroUsize,
 ) -> u64 {

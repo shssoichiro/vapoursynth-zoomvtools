@@ -3,6 +3,7 @@ use std::num::NonZeroUsize;
 use crate::util::Pixel;
 
 #[must_use]
+#[cfg(any(test, feature = "bench"))]
 pub(super) fn luma_sum<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -26,8 +27,10 @@ pub(super) fn luma_sum<T: Pixel>(
     }
 }
 
+/// Block-size-specific luma sum implementation.
+/// This is made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-fn luma_sum_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) fn luma_sum_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
     src: &[T],
     src_pitch: NonZeroUsize,
 ) -> u64 {

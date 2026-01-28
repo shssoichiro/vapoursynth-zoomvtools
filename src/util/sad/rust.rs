@@ -3,6 +3,7 @@ use std::num::NonZeroUsize;
 use crate::util::Pixel;
 
 #[must_use]
+#[cfg(any(test, feature = "bench"))]
 pub(super) fn get_sad<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -43,8 +44,10 @@ pub(super) fn get_sad<T: Pixel>(
     }
 }
 
+/// Block-size-specific SAD implementation.
+/// This is made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-fn get_sad_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
+pub(crate) fn get_sad_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
     src: &[T],
     src_pitch: NonZeroUsize,
     ref_: &[T],

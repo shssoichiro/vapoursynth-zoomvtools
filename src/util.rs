@@ -1,3 +1,4 @@
+mod block_functions;
 mod luma;
 mod math;
 mod plane;
@@ -8,11 +9,15 @@ mod tests;
 
 use std::{fmt::Display, num::NonZeroUsize};
 
+pub use block_functions::*;
+#[cfg(feature = "bench")]
 pub use luma::*;
 pub use math::*;
 use num_traits::PrimInt;
 pub use plane::*;
+#[cfg(feature = "bench")]
 pub use sad::*;
+#[cfg(feature = "bench")]
 pub use satd::*;
 use vapoursynth::prelude::Component;
 

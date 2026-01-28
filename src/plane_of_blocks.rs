@@ -14,7 +14,7 @@ use crate::{
     mv::{CheckMVFlags, MotionVector},
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
-    util::{Pixel, get_sad, get_satd, luma_sum, median, plane_with_padding},
+    util::{BlockFunctions, Pixel, median, plane_with_padding, select_block_functions},
 };
 
 // max block width * max block height
@@ -56,6 +56,10 @@ pub(crate) struct PlaneOfBlocks<T: Pixel> {
     pub freq_size: NonZeroUsize,
     pub freq_array: Vec<i32>,
     pub very_big_sad: NonZeroUsize,
+
+    /// Pre-selected block functions for this block size configuration.
+    /// These avoid runtime block size dispatching on every function call.
+    block_fns: BlockFunctions<T>,
 
     // TODO: We might want to move these away from this struct
     dct: Option<DctHelper>,
@@ -134,6 +138,18 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let chroma_src_pitch =
             unsafe { NonZeroUsize::new_unchecked(blk_size_x.get() / x_ratio_uv.get() as usize) };
         let src_pitch_temp = [blk_size_x, chroma_src_pitch, chroma_src_pitch];
+
+        // Pre-select block functions for this block size configuration
+        // SAFETY: Chroma block sizes are derived from valid luma block sizes and UV ratios,
+        // which are guaranteed to be NonZero. The division cannot produce zero.
+        let (chroma_blk_x, chroma_blk_y) = unsafe {
+            (
+                NonZeroUsize::new_unchecked(blk_size_x.get() / x_ratio_uv.get() as usize),
+                NonZeroUsize::new_unchecked(blk_size_y.get() / y_ratio_uv.get() as usize),
+            )
+        };
+        let block_fns =
+            select_block_functions::<T>(blk_size_x, blk_size_y, chroma_blk_x, chroma_blk_y);
         Self {
             pel,
             log_pel: u8::from(pel).ilog2() as u8,
@@ -163,6 +179,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             very_big_sad: blk_size_x
                 .saturating_mul(blk_size_y)
                 .saturating_mul(unsafe { NonZeroUsize::new_unchecked(1 << bits_per_sample.get()) }),
+            block_fns,
             dct: None,
             dct_src: SmallVec::from_elem(T::zero(), blk_size_y.get() * dct_pitch.get()),
             dct_ref: SmallVec::from_elem(T::zero(), blk_size_y.get() * dct_pitch.get()),
@@ -495,15 +512,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 blk_data[self.blk_idx] = self.best_mv;
 
                 if self.smallest_plane {
-                    self.sum_luma_change += luma_sum(
-                        self.blk_size_x,
-                        self.blk_size_y,
+                    self.sum_luma_change += (self.block_fns.luma_sum)(
                         self.get_ref_block::<LOG_PEL>(ref_frame, ref_frame_data, 0, 0)?,
                         self.ref_pitch[0],
                     ) as i64
-                        - luma_sum(
-                            self.blk_size_x,
-                            self.blk_size_y,
+                        - (self.block_fns.luma_sum)(
                             &plane_with_padding::<T>(src_frame_data, 0)?[self.src_offset[0]..],
                             self.src_pitch[0],
                         ) as i64;
@@ -829,12 +842,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if DCT_MODE >= 3 {
             // most use it and it should be fast anyway
             // TODO: Do we only need this for modes 3 and 4?
-            self.src_luma = luma_sum(
-                self.blk_size_x,
-                self.blk_size_y,
-                src_planes[0],
-                self.src_pitch[0],
-            );
+            self.src_luma = (self.block_fns.luma_sum)(src_planes[0], self.src_pitch[0]);
         }
 
         // We treat zero alone
@@ -1236,24 +1244,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     ) -> u64 {
         let dct_mode = DctMode::try_from(DCT_MODE as i64).expect("invalid dct mode");
         match dct_mode {
-            DctMode::Spatial => get_sad(
-                self.blk_size_x,
-                self.blk_size_y,
-                src_plane,
-                src_pitch,
-                ref_plane,
-                ref_pitch,
-            ),
+            DctMode::Spatial => {
+                (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch)
+            }
             DctMode::Dct => self.reduction_corrected_dct(ref_plane, ref_pitch),
             DctMode::MixedSpatialDct => {
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 let dct_sad = if self.dct_weight_16 > 0 {
                     self.reduction_corrected_dct(ref_plane, ref_pitch)
                 } else {
@@ -1262,15 +1258,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 (sad * (16 - self.dct_weight_16 as u64) + dct_sad * self.dct_weight_16 as u64) / 16
             }
             DctMode::AdaptiveSpatialMixed => {
-                self.ref_luma = luma_sum(self.blk_size_x, self.blk_size_y, ref_plane, ref_pitch);
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
@@ -1281,15 +1270,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 }
             }
             DctMode::AdaptiveSpatialDct => {
-                self.ref_luma = luma_sum(self.blk_size_x, self.blk_size_y, ref_plane, ref_pitch);
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
@@ -1299,32 +1281,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     sad
                 }
             }
-            DctMode::Satd => get_satd(
-                self.blk_size_x,
-                self.blk_size_y,
-                src_plane,
-                src_pitch,
-                ref_plane,
-                ref_pitch,
-            ),
+            DctMode::Satd => (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch),
             DctMode::MixedSatdDct => {
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 if self.dct_weight_16 > 0 {
-                    let dct_sad = get_satd(
-                        self.blk_size_x,
-                        self.blk_size_y,
-                        src_plane,
-                        src_pitch,
-                        ref_plane,
-                        ref_pitch,
-                    );
+                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
                     (sad * (16 - self.dct_weight_16 as u64) + dct_sad * self.dct_weight_16 as u64)
                         / 16
                 } else {
@@ -1332,102 +1293,46 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 }
             }
             DctMode::AdaptiveSatdMixed => {
-                self.ref_luma = luma_sum(self.blk_size_x, self.blk_size_y, ref_plane, ref_pitch);
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
-                    let dct_sad = get_satd(
-                        self.blk_size_x,
-                        self.blk_size_y,
-                        src_plane,
-                        src_pitch,
-                        ref_plane,
-                        ref_pitch,
-                    );
+                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
                     sad / 2 + dct_sad / 2
                 } else {
                     sad
                 }
             }
             DctMode::AdaptiveSatdDct => {
-                self.ref_luma = luma_sum(self.blk_size_x, self.blk_size_y, ref_plane, ref_pitch);
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
-                    let dct_sad = get_satd(
-                        self.blk_size_x,
-                        self.blk_size_y,
-                        src_plane,
-                        src_pitch,
-                        ref_plane,
-                        ref_pitch,
-                    );
+                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
                     sad / 4 + dct_sad / 2 + dct_sad / 4
                 } else {
                     sad
                 }
             }
             DctMode::MixedSadEqSatdDct => {
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 if self.dct_weight_16 > 1 {
                     let dct_weight_half = self.dct_weight_16 as u64 / 2;
-                    let dct_sad = get_satd(
-                        self.blk_size_x,
-                        self.blk_size_y,
-                        src_plane,
-                        src_pitch,
-                        ref_plane,
-                        ref_pitch,
-                    );
+                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
                     (sad * (16 - dct_weight_half) + dct_sad * dct_weight_half) / 16
                 } else {
                     sad
                 }
             }
             DctMode::AdaptiveSatdLuma => {
-                self.ref_luma = luma_sum(self.blk_size_x, self.blk_size_y, ref_plane, ref_pitch);
-                let sad = get_sad(
-                    self.blk_size_x,
-                    self.blk_size_y,
-                    src_plane,
-                    src_pitch,
-                    ref_plane,
-                    ref_pitch,
-                );
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
+                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 4)
                 {
-                    let dct_sad = get_satd(
-                        self.blk_size_x,
-                        self.blk_size_y,
-                        src_plane,
-                        src_pitch,
-                        ref_plane,
-                        ref_pitch,
-                    );
+                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
                     sad / 2 + dct_sad / 4 + sad / 4
                 } else {
                     sad
@@ -1445,20 +1350,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_pitch: NonZeroUsize,
     ) -> u64 {
         // Just use basic SAD algorithm for chroma because it's faster
-        get_sad(
-            // sAFETY: all values are NonZero typed
-            unsafe {
-                NonZeroUsize::new_unchecked(self.blk_size_x.get() / self.x_ratio_uv.get() as usize)
-            },
-            // sAFETY: all values are NonZero typed
-            unsafe {
-                NonZeroUsize::new_unchecked(self.blk_size_y.get() / self.y_ratio_uv.get() as usize)
-            },
-            src_plane,
-            src_pitch,
-            ref_plane,
-            ref_pitch,
-        )
+        (self.block_fns.chroma_sad)(src_plane, src_pitch, ref_plane, ref_pitch)
     }
 
     #[must_use]
@@ -1469,14 +1361,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             .bytes_2d(ref_plane, ref_pitch, &mut self.dct_ref, self.dct_pitch)
             .expect("dct should not fail with valid params");
 
-        get_sad(
-            self.blk_size_x,
-            self.blk_size_y,
-            &self.dct_src,
-            self.dct_pitch,
-            &self.dct_ref,
-            self.dct_pitch,
-        ) * self.blk_size_x.get() as u64
+        (self.block_fns.luma_sad)(&self.dct_src, self.dct_pitch, &self.dct_ref, self.dct_pitch)
+            * self.blk_size_x.get() as u64
             / 2
     }
 
@@ -1491,14 +1377,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // correct reduced DC component
         let src0: i64 = self.dct_src[0].to_i64().expect("fits in i64");
         let ref0: i64 = self.dct_ref[0].to_i64().expect("fits in i64");
-        get_sad(
-            self.blk_size_x,
-            self.blk_size_y,
-            &self.dct_src,
-            self.dct_pitch,
-            &self.dct_ref,
-            self.dct_pitch,
-        ) + (src0 - ref0).unsigned_abs() * 3 * self.blk_size_x.get() as u64 / 2
+        (self.block_fns.luma_sad)(&self.dct_src, self.dct_pitch, &self.dct_ref, self.dct_pitch)
+            + (src0 - ref0).unsigned_abs() * 3 * self.blk_size_x.get() as u64 / 2
     }
 
     fn refine<const DCT_MODE: u8, const LOG_PEL: usize>(

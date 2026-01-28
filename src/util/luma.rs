@@ -5,7 +5,7 @@ mod rust;
 #[cfg(test)]
 mod tests;
 
-use std::num::NonZeroUsize;
+use std::{mem::size_of, num::NonZeroUsize};
 
 use cfg_if::cfg_if;
 
@@ -57,6 +57,7 @@ use crate::util::Pixel;
 /// // sum = 128 * 8 * 8 = 8192 for this 8x8 block
 /// ```
 #[must_use]
+#[cfg(feature = "bench")]
 pub fn luma_sum<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -75,4 +76,36 @@ pub fn luma_sum<T: Pixel>(
     }
 
     rust::luma_sum(width, height, src, src_pitch)
+}
+
+/// Block-size-specific luma sum with dimensions baked in via const generics.
+///
+/// This function is designed for use with pre-selected function pointers,
+/// allowing the block size dispatch to happen once at initialization rather
+/// than on every call.
+///
+/// # Safety
+/// The caller must ensure the source buffer is large enough for the specified
+/// block size and pitch.
+#[must_use]
+pub fn luma_sum_sized<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
+    src: &[T],
+    src_pitch: NonZeroUsize,
+) -> u64 {
+    cfg_if! {
+        if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
+            if crate::util::has_avx2() {
+                // SAFETY: We check for AVX2 first, and dispatch based on pixel size
+                unsafe {
+                    return match size_of::<T>() {
+                        1 => avx2::luma_sum_u8::<WIDTH, HEIGHT>(src.as_ptr().cast(), src_pitch),
+                        2 => avx2::luma_sum_u16::<WIDTH, HEIGHT>(src.as_ptr().cast(), src_pitch),
+                        _ => unreachable!(),
+                    };
+                }
+            }
+        }
+    }
+
+    rust::luma_sum_impl::<T, WIDTH, HEIGHT>(src, src_pitch)
 }

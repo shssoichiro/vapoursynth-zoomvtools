@@ -2,124 +2,124 @@
 === Analyse: default (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     479.5 ms ±   7.2 ms    [User: 1350.8 ms, System: 230.3 ms]
-  Range (min … max):   472.8 ms … 494.0 ms    10 runs
+  Time (mean ± σ):     486.9 ms ±   8.9 ms    [User: 1355.9 ms, System: 226.9 ms]
+  Range (min … max):   473.0 ms … 499.7 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     515.7 ms ±   5.1 ms    [User: 1658.2 ms, System: 228.6 ms]
-  Range (min … max):   507.4 ms … 522.5 ms    10 runs
+  Time (mean ± σ):     512.3 ms ±   7.6 ms    [User: 1593.1 ms, System: 232.6 ms]
+  Range (min … max):   505.6 ms … 525.6 ms    10 runs
+ 
+Summary
+  C (mv.Analyse) ran
+    1.05 ± 0.02 times faster than Rust (zoomv.Analyse)
+
+=== Analyse: blk4 (10-bit) ===
+
+Benchmark 1: C (mv.Analyse)
+  Time (mean ± σ):     570.4 ms ±   4.8 ms    [User: 2062.3 ms, System: 219.5 ms]
+  Range (min … max):   559.2 ms … 577.0 ms    10 runs
+ 
+Benchmark 2: Rust (zoomv.Analyse)
+  Time (mean ± σ):     666.4 ms ±   3.8 ms    [User: 2859.8 ms, System: 208.6 ms]
+  Range (min … max):   660.3 ms … 671.5 ms    10 runs
+ 
+Summary
+  C (mv.Analyse) ran
+    1.17 ± 0.01 times faster than Rust (zoomv.Analyse)
+
+=== Analyse: blk16 (10-bit) ===
+
+Benchmark 1: C (mv.Analyse)
+  Time (mean ± σ):     457.3 ms ±   4.0 ms    [User: 1125.2 ms, System: 234.6 ms]
+  Range (min … max):   450.3 ms … 463.9 ms    10 runs
+ 
+Benchmark 2: Rust (zoomv.Analyse)
+  Time (mean ± σ):     467.4 ms ±   3.6 ms    [User: 1217.0 ms, System: 243.3 ms]
+  Range (min … max):   462.8 ms … 472.4 ms    10 runs
+ 
+Summary
+  C (mv.Analyse) ran
+    1.02 ± 0.01 times faster than Rust (zoomv.Analyse)
+
+=== Analyse: blk32 (10-bit) ===
+
+Benchmark 1: C (mv.Analyse)
+  Time (mean ± σ):     446.1 ms ±   4.9 ms    [User: 1065.0 ms, System: 230.9 ms]
+  Range (min … max):   439.7 ms … 454.0 ms    10 runs
+ 
+Benchmark 2: Rust (zoomv.Analyse)
+  Time (mean ± σ):     453.8 ms ±   5.3 ms    [User: 1086.4 ms, System: 249.3 ms]
+  Range (min … max):   446.1 ms … 460.3 ms    10 runs
+ 
+Summary
+  C (mv.Analyse) ran
+    1.02 ± 0.02 times faster than Rust (zoomv.Analyse)
+
+=== Analyse: search_exhaustive (10-bit) ===
+
+Benchmark 1: C (mv.Analyse)
+  Time (mean ± σ):     498.8 ms ±   3.9 ms    [User: 1509.0 ms, System: 218.3 ms]
+  Range (min … max):   493.8 ms … 504.8 ms    10 runs
+ 
+Benchmark 2: Rust (zoomv.Analyse)
+  Time (mean ± σ):     534.6 ms ±   5.3 ms    [User: 1798.1 ms, System: 224.6 ms]
+  Range (min … max):   524.5 ms … 542.2 ms    10 runs
+ 
+Summary
+  C (mv.Analyse) ran
+    1.07 ± 0.01 times faster than Rust (zoomv.Analyse)
+
+=== Analyse: search_umh (10-bit) ===
+
+Benchmark 1: C (mv.Analyse)
+  Time (mean ± σ):     501.9 ms ±   4.5 ms    [User: 1530.6 ms, System: 211.9 ms]
+  Range (min … max):   495.0 ms … 509.5 ms    10 runs
+ 
+Benchmark 2: Rust (zoomv.Analyse)
+  Time (mean ± σ):     539.9 ms ±   7.2 ms    [User: 1794.2 ms, System: 232.0 ms]
+  Range (min … max):   530.0 ms … 553.4 ms    10 runs
  
 Summary
   C (mv.Analyse) ran
     1.08 ± 0.02 times faster than Rust (zoomv.Analyse)
 
-=== Analyse: blk4 (10-bit) ===
-
-Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     565.5 ms ±   5.0 ms    [User: 2062.5 ms, System: 213.7 ms]
-  Range (min … max):   558.6 ms … 572.0 ms    10 runs
- 
-Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     693.0 ms ±   4.9 ms    [User: 3102.3 ms, System: 210.7 ms]
-  Range (min … max):   684.5 ms … 699.7 ms    10 runs
- 
-Summary
-  C (mv.Analyse) ran
-    1.23 ± 0.01 times faster than Rust (zoomv.Analyse)
-
-=== Analyse: blk16 (10-bit) ===
-
-Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     452.3 ms ±   4.7 ms    [User: 1123.7 ms, System: 232.0 ms]
-  Range (min … max):   445.5 ms … 459.9 ms    10 runs
- 
-Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     467.8 ms ±   4.9 ms    [User: 1231.8 ms, System: 238.0 ms]
-  Range (min … max):   458.9 ms … 473.9 ms    10 runs
- 
-Summary
-  C (mv.Analyse) ran
-    1.03 ± 0.02 times faster than Rust (zoomv.Analyse)
-
-=== Analyse: blk32 (10-bit) ===
-
-Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     444.5 ms ±   5.2 ms    [User: 1053.6 ms, System: 238.5 ms]
-  Range (min … max):   438.1 ms … 452.4 ms    10 runs
- 
-Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     450.1 ms ±   3.6 ms    [User: 1083.4 ms, System: 248.2 ms]
-  Range (min … max):   444.2 ms … 456.0 ms    10 runs
- 
-Summary
-  C (mv.Analyse) ran
-    1.01 ± 0.01 times faster than Rust (zoomv.Analyse)
-
-=== Analyse: search_exhaustive (10-bit) ===
-
-Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     496.5 ms ±   5.8 ms    [User: 1508.1 ms, System: 213.5 ms]
-  Range (min … max):   486.1 ms … 504.8 ms    10 runs
- 
-Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     545.1 ms ±   4.6 ms    [User: 1908.1 ms, System: 222.3 ms]
-  Range (min … max):   538.7 ms … 555.6 ms    10 runs
- 
-Summary
-  C (mv.Analyse) ran
-    1.10 ± 0.02 times faster than Rust (zoomv.Analyse)
-
-=== Analyse: search_umh (10-bit) ===
-
-Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     495.7 ms ±   5.2 ms    [User: 1516.8 ms, System: 216.5 ms]
-  Range (min … max):   487.8 ms … 504.6 ms    10 runs
- 
-Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     543.4 ms ±   7.8 ms    [User: 1864.6 ms, System: 228.7 ms]
-  Range (min … max):   532.8 ms … 555.4 ms    10 runs
- 
-Summary
-  C (mv.Analyse) ran
-    1.10 ± 0.02 times faster than Rust (zoomv.Analyse)
-
 === Analyse: search_hex2_wide (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     490.4 ms ±   3.1 ms    [User: 1442.1 ms, System: 219.8 ms]
-  Range (min … max):   484.7 ms … 494.5 ms    10 runs
+  Time (mean ± σ):     493.1 ms ±   3.6 ms    [User: 1455.0 ms, System: 214.2 ms]
+  Range (min … max):   487.8 ms … 500.1 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     533.7 ms ±   4.8 ms    [User: 1791.5 ms, System: 227.5 ms]
-  Range (min … max):   525.0 ms … 541.3 ms    10 runs
+  Time (mean ± σ):     531.2 ms ±  12.9 ms    [User: 1708.4 ms, System: 231.3 ms]
+  Range (min … max):   521.6 ms … 563.2 ms    10 runs
  
 Summary
   C (mv.Analyse) ran
-    1.09 ± 0.01 times faster than Rust (zoomv.Analyse)
+    1.08 ± 0.03 times faster than Rust (zoomv.Analyse)
 
 === Analyse: dct_satd (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     579.3 ms ±   5.3 ms    [User: 2177.6 ms, System: 208.2 ms]
-  Range (min … max):   573.3 ms … 590.3 ms    10 runs
+  Time (mean ± σ):     585.2 ms ±   4.7 ms    [User: 2175.0 ms, System: 213.7 ms]
+  Range (min … max):   574.6 ms … 591.6 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     527.5 ms ±   6.2 ms    [User: 1747.7 ms, System: 228.0 ms]
-  Range (min … max):   520.6 ms … 541.8 ms    10 runs
+  Time (mean ± σ):     527.1 ms ±   6.1 ms    [User: 1684.2 ms, System: 229.5 ms]
+  Range (min … max):   518.2 ms … 536.8 ms    10 runs
  
 Summary
   Rust (zoomv.Analyse) ran
-    1.10 ± 0.02 times faster than C (mv.Analyse)
+    1.11 ± 0.02 times faster than C (mv.Analyse)
 
 === Analyse: overlap (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     468.0 ms ±   4.6 ms    [User: 1238.2 ms, System: 229.5 ms]
-  Range (min … max):   461.3 ms … 474.1 ms    10 runs
+  Time (mean ± σ):     471.9 ms ±   5.1 ms    [User: 1248.5 ms, System: 228.6 ms]
+  Range (min … max):   465.0 ms … 479.2 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     477.0 ms ±   2.9 ms    [User: 1331.5 ms, System: 245.3 ms]
-  Range (min … max):   471.8 ms … 483.1 ms    10 runs
+  Time (mean ± σ):     480.6 ms ±   4.5 ms    [User: 1315.2 ms, System: 235.6 ms]
+  Range (min … max):   474.5 ms … 487.3 ms    10 runs
  
 Summary
   C (mv.Analyse) ran
@@ -128,83 +128,83 @@ Summary
 === Analyse: overlap_heavy (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     510.5 ms ±   4.9 ms    [User: 1620.7 ms, System: 211.7 ms]
-  Range (min … max):   504.0 ms … 517.1 ms    10 runs
+  Time (mean ± σ):     513.7 ms ±   3.8 ms    [User: 1622.3 ms, System: 216.6 ms]
+  Range (min … max):   504.9 ms … 518.8 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     525.9 ms ±   5.8 ms    [User: 1719.0 ms, System: 225.7 ms]
-  Range (min … max):   516.3 ms … 536.9 ms    10 runs
+  Time (mean ± σ):     519.1 ms ±   4.8 ms    [User: 1660.5 ms, System: 234.3 ms]
+  Range (min … max):   511.2 ms … 526.6 ms    10 runs
  
 Summary
   C (mv.Analyse) ran
-    1.03 ± 0.02 times faster than Rust (zoomv.Analyse)
+    1.01 ± 0.01 times faster than Rust (zoomv.Analyse)
 
 === Analyse: no_chroma (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     456.8 ms ±   3.8 ms    [User: 1200.4 ms, System: 222.8 ms]
-  Range (min … max):   450.3 ms … 464.8 ms    10 runs
+  Time (mean ± σ):     466.8 ms ±   5.5 ms    [User: 1200.2 ms, System: 229.8 ms]
+  Range (min … max):   460.2 ms … 478.3 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     485.8 ms ±   4.3 ms    [User: 1422.5 ms, System: 231.3 ms]
-  Range (min … max):   477.8 ms … 491.5 ms    10 runs
+  Time (mean ± σ):     489.8 ms ±   3.2 ms    [User: 1387.9 ms, System: 245.3 ms]
+  Range (min … max):   484.4 ms … 494.6 ms    10 runs
+ 
+Summary
+  C (mv.Analyse) ran
+    1.05 ± 0.01 times faster than Rust (zoomv.Analyse)
+
+=== Analyse: divide_original (10-bit) ===
+
+Benchmark 1: C (mv.Analyse)
+  Time (mean ± σ):     486.2 ms ±   5.7 ms    [User: 1376.5 ms, System: 231.9 ms]
+  Range (min … max):   476.7 ms … 493.6 ms    10 runs
+ 
+Benchmark 2: Rust (zoomv.Analyse)
+  Time (mean ± σ):     517.1 ms ±   4.2 ms    [User: 1616.8 ms, System: 235.6 ms]
+  Range (min … max):   509.3 ms … 523.5 ms    10 runs
+ 
+Summary
+  C (mv.Analyse) ran
+    1.06 ± 0.02 times faster than Rust (zoomv.Analyse)
+
+=== Analyse: divide_median (10-bit) ===
+
+Benchmark 1: C (mv.Analyse)
+  Time (mean ± σ):     485.2 ms ±   4.3 ms    [User: 1383.5 ms, System: 232.4 ms]
+  Range (min … max):   477.4 ms … 491.5 ms    10 runs
+ 
+Benchmark 2: Rust (zoomv.Analyse)
+  Time (mean ± σ):     515.4 ms ±   3.2 ms    [User: 1631.4 ms, System: 227.5 ms]
+  Range (min … max):   509.4 ms … 520.4 ms    10 runs
  
 Summary
   C (mv.Analyse) ran
     1.06 ± 0.01 times faster than Rust (zoomv.Analyse)
 
-=== Analyse: divide_original (10-bit) ===
-
-Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     479.1 ms ±   2.9 ms    [User: 1375.4 ms, System: 223.3 ms]
-  Range (min … max):   474.9 ms … 484.2 ms    10 runs
- 
-Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     520.2 ms ±   6.0 ms    [User: 1680.2 ms, System: 230.0 ms]
-  Range (min … max):   511.3 ms … 529.7 ms    10 runs
- 
-Summary
-  C (mv.Analyse) ran
-    1.09 ± 0.01 times faster than Rust (zoomv.Analyse)
-
-=== Analyse: divide_median (10-bit) ===
-
-Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     483.5 ms ±   6.4 ms    [User: 1384.0 ms, System: 222.5 ms]
-  Range (min … max):   473.0 ms … 492.5 ms    10 runs
- 
-Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     517.5 ms ±   2.6 ms    [User: 1693.0 ms, System: 226.6 ms]
-  Range (min … max):   514.0 ms … 521.0 ms    10 runs
- 
-Summary
-  C (mv.Analyse) ran
-    1.07 ± 0.02 times faster than Rust (zoomv.Analyse)
-
 === Analyse: trymany (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     509.4 ms ±   4.9 ms    [User: 1635.0 ms, System: 209.1 ms]
-  Range (min … max):   501.8 ms … 516.2 ms    10 runs
+  Time (mean ± σ):     516.8 ms ±   3.9 ms    [User: 1639.1 ms, System: 216.9 ms]
+  Range (min … max):   511.9 ms … 522.5 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):     578.4 ms ±   6.5 ms    [User: 2168.8 ms, System: 215.7 ms]
-  Range (min … max):   570.4 ms … 590.7 ms    10 runs
+  Time (mean ± σ):     559.6 ms ±   5.5 ms    [User: 1970.7 ms, System: 230.0 ms]
+  Range (min … max):   552.5 ms … 572.3 ms    10 runs
  
 Summary
   C (mv.Analyse) ran
-    1.14 ± 0.02 times faster than Rust (zoomv.Analyse)
+    1.08 ± 0.01 times faster than Rust (zoomv.Analyse)
 
 === Analyse: heavy (10-bit) ===
 
 Benchmark 1: C (mv.Analyse)
-  Time (mean ± σ):     926.2 ms ±   7.0 ms    [User: 4975.3 ms, System: 190.1 ms]
-  Range (min … max):   914.7 ms … 935.3 ms    10 runs
+  Time (mean ± σ):     930.3 ms ±   4.1 ms    [User: 4971.4 ms, System: 199.9 ms]
+  Range (min … max):   922.4 ms … 937.3 ms    10 runs
  
 Benchmark 2: Rust (zoomv.Analyse)
-  Time (mean ± σ):      1.398 s ±  0.023 s    [User: 8.597 s, System: 0.207 s]
-  Range (min … max):    1.384 s …  1.461 s    10 runs
+  Time (mean ± σ):      1.258 s ±  0.004 s    [User: 7.516 s, System: 0.207 s]
+  Range (min … max):    1.251 s …  1.265 s    10 runs
  
 Summary
   C (mv.Analyse) ran
-    1.51 ± 0.03 times faster than Rust (zoomv.Analyse)
+    1.35 ± 0.01 times faster than Rust (zoomv.Analyse)
