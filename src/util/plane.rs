@@ -1,6 +1,6 @@
 use core::slice;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use vapoursynth::frame::Frame;
 
 use crate::util::Pixel;
@@ -9,10 +9,6 @@ use crate::util::Pixel;
 /// The `plane` function in Vapoursynth fails if a plane has padding,
 /// but we need access to the padding, so we use this function to do so.
 pub fn plane_with_padding<'a, T: Pixel>(frame: &'a Frame, plane: usize) -> Result<&'a [T]> {
-    if frame.format().plane_count() < plane + 1 {
-        bail!("Tried to get plane not present in frame");
-    }
-
     let data_ptr = frame.data_ptr(plane);
     let stride = frame.stride(plane);
     let height = frame.height(plane);
@@ -29,10 +25,6 @@ pub fn plane_with_padding_mut<'a, T: Pixel>(
     frame: &'a mut Frame,
     plane: usize,
 ) -> Result<&'a mut [T]> {
-    if frame.format().plane_count() < plane + 1 {
-        bail!("Tried to get plane not present in frame");
-    }
-
     let data_ptr = frame.data_ptr_mut(plane);
     let stride = frame.stride(plane);
     let height = frame.height(plane);
@@ -59,10 +51,6 @@ pub unsafe fn plane_with_padding_split<'a, T: Pixel>(
     frame: &'a mut Frame,
     plane: usize,
 ) -> Result<(&'a [T], &'a mut [T])> {
-    if frame.format().plane_count() < plane + 1 {
-        bail!("Tried to get plane not present in frame");
-    }
-
     let data_ptr = frame.data_ptr_mut(plane);
     let stride = frame.stride(plane);
     let height = frame.height(plane);
