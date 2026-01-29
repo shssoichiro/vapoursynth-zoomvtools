@@ -118,8 +118,7 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
 use anyhow::Error;
-use mv_analyse::Analyse;
-use mv_super::Super;
+use filters::{Analyse, Super};
 use vapoursynth::{
     api::API,
     core::CoreRef,
@@ -138,19 +137,17 @@ pub mod average;
 #[cfg(feature = "bench")]
 pub mod dct;
 #[cfg(feature = "bench")]
+pub mod filters;
+#[cfg(feature = "bench")]
 pub mod group_of_planes;
 #[cfg(feature = "bench")]
 pub mod mv;
-#[cfg(feature = "bench")]
-pub mod mv_analyse;
 #[cfg(feature = "bench")]
 pub mod mv_frame;
 #[cfg(feature = "bench")]
 pub mod mv_gof;
 #[cfg(feature = "bench")]
 pub mod mv_plane;
-#[cfg(feature = "bench")]
-pub mod mv_super;
 #[cfg(feature = "bench")]
 pub mod pad;
 #[cfg(feature = "bench")]
@@ -169,19 +166,17 @@ mod average;
 #[cfg(not(feature = "bench"))]
 mod dct;
 #[cfg(not(feature = "bench"))]
+mod filters;
+#[cfg(not(feature = "bench"))]
 mod group_of_planes;
 #[cfg(not(feature = "bench"))]
 mod mv;
-#[cfg(not(feature = "bench"))]
-mod mv_analyse;
 #[cfg(not(feature = "bench"))]
 mod mv_frame;
 #[cfg(not(feature = "bench"))]
 mod mv_gof;
 #[cfg(not(feature = "bench"))]
 mod mv_plane;
-#[cfg(not(feature = "bench"))]
-mod mv_super;
 #[cfg(not(feature = "bench"))]
 mod pad;
 #[cfg(not(feature = "bench"))]
@@ -192,9 +187,10 @@ mod plane_of_blocks;
 mod reduce;
 #[cfg(not(feature = "bench"))]
 mod refine;
-mod simd;
 #[cfg(not(feature = "bench"))]
 mod util;
+
+mod simd;
 
 pub const PLUGIN_IDENTIFIER: &str = "com.soichiro.zoomvtools";
 pub const PLUGIN_NAME: &str = "zoomvtools";

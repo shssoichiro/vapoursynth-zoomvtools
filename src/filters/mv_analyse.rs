@@ -25,29 +25,15 @@ const PROP_MVANALYSISDATA: &str = "MVTools_MVAnalysisData";
 const PROP_VECTORS: &str = "MVTools_vectors";
 
 #[derive(Debug)]
-#[allow(dead_code)]
 pub struct Analyse<'core> {
     /// Super clip
     node: Node<'core>,
-    /// Number of hierarchical levels in super clip frames. `Analyse` is needed
-    /// in all levels, but for other client functions single finest level is
-    /// enough (coarser levels are not used).
-    ///
-    /// Default `0` = auto, all levels are produced
-    levels: u16,
     /// search type chosen for refinement in the EPZ
     search_type: SearchType,
     search_type_coarse: SearchType,
     search_param: i32,
     /// search radius at finest level
     pel_search: i32,
-    /// set to true, it allows to take chroma into account when doing the motion estimation
-    chroma: bool,
-    /// A preset of these parameters values.
-    /// It allows easy to switch default values of all "true motion" parameters at once.
-    /// Set it true for true motion search (high vector coherence),
-    /// set it false to search motion vectors with best SAD.
-    truemotion: bool,
     /// Motion vector cost factor
     lambda: u32,
     /// SAD limit for lambda usage
@@ -86,7 +72,6 @@ pub struct Analyse<'core> {
     analysis_data: MVAnalysisData,
     analysis_data_divided: Option<MVAnalysisData>,
     format: Format<'core>,
-    yuv_mode: MVPlaneSet,
     super_hpad: usize,
     super_vpad: usize,
     super_pel: Subpel,
@@ -330,11 +315,6 @@ impl<'core> Analyse<'core> {
         }
         let bits_per_sample =
             NonZeroU8::new(format.bits_per_sample()).expect("VS should not return 0 BPP");
-        let yuv_mode = if chroma {
-            MVPlaneSet::YUVPLANES
-        } else {
-            MVPlaneSet::YPLANE
-        };
         let pixel_max = (1u32 << bits_per_sample.get()) - 1;
         lambda_sad = (lambda_sad as f32 * pixel_max as f32 / 255.0 + 0.5) as u32;
         bad_sad = (bad_sad as f32 * pixel_max as f32 / 255.0 + 0.5) as u64;
@@ -533,14 +513,11 @@ impl<'core> Analyse<'core> {
 
         Ok(Self {
             node: super_,
-            levels: levels.map_or(Ok(0), u16::try_from)?,
             search_type,
             search_type_coarse: search_coarse
                 .map_or(Ok(SearchType::Exhaustive), SearchType::try_from)?,
             search_param,
             pel_search: pel_search as i32,
-            chroma,
-            truemotion,
             lambda,
             lambda_sad,
             penalty_level: plevel.map_or_else(
@@ -568,7 +545,6 @@ impl<'core> Analyse<'core> {
             analysis_data,
             analysis_data_divided,
             format,
-            yuv_mode,
             super_hpad,
             super_vpad,
             super_pel,

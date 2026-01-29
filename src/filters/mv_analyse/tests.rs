@@ -66,7 +66,6 @@ fn analyse_new_defaults() {
     .expect("Failed to create Analyse struct");
 
     // Verify default parameter values
-    assert_eq!(analyse.levels, 0, "Default levels should be 0 (auto)");
     assert_eq!(
         analyse.search_type,
         SearchType::Hex2,
@@ -82,11 +81,6 @@ fn analyse_new_defaults() {
         analyse.pel_search, 2,
         "Default pel_search should equal super_pel (2)"
     );
-    assert!(
-        analyse.chroma,
-        "Default chroma should be true for YUV format"
-    );
-    assert!(analyse.truemotion, "Default truemotion should be true");
     assert_eq!(
         analyse.penalty_level,
         PenaltyScaling::Linear,
@@ -146,11 +140,6 @@ fn analyse_new_defaults() {
         analyse.format.bits_per_sample(),
         8,
         "Format should be 8-bit"
-    );
-    assert_eq!(
-        analyse.yuv_mode,
-        MVPlaneSet::YUVPLANES,
-        "YUV mode should include all planes for chroma=true"
     );
     assert_eq!(
         analyse.super_hpad, 16,
@@ -838,7 +827,6 @@ fn analyse_new_truemotion_false() {
     )
     .unwrap();
 
-    assert!(!analyse.truemotion, "Truemotion should be false");
     assert_eq!(
         analyse.penalty_new, 0,
         "Penalty_new should be 0 for truemotion=false"
@@ -946,38 +934,10 @@ fn analyse_new_chroma_disabled() {
     )
     .unwrap();
 
-    assert!(!analyse.chroma, "Chroma should be false");
-    assert_eq!(
-        analyse.yuv_mode,
-        MVPlaneSet::YPLANE,
-        "YUV mode should be Y-plane only"
-    );
     let expected_flags = MotionFlags::empty(); // No chroma flag
     assert_eq!(
         analyse.analysis_data.motion_flags, expected_flags,
         "Motion flags should not include chroma"
-    );
-}
-
-#[test]
-fn analyse_new_grayscale_format() {
-    let env = create_test_env(672, 2750, PresetFormat::Gray8, 10, 480, 16, 8, 1, 2, 16).unwrap();
-    let (node, _) = env.get_output(0).unwrap();
-
-    let analyse = Analyse::new(
-        node, None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-        None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-    )
-    .unwrap();
-
-    assert!(
-        !analyse.chroma,
-        "Chroma should be automatically disabled for grayscale"
-    );
-    assert_eq!(
-        analyse.yuv_mode,
-        MVPlaneSet::YPLANE,
-        "YUV mode should be Y-plane only for grayscale"
     );
 }
 
