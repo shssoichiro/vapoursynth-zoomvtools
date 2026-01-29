@@ -80,7 +80,7 @@ pub struct Analyse<'core> {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct MVAnalysisData {
+pub(crate) struct MVAnalysisData {
     /// horizontal block size in pixels
     pub blk_size_x: NonZeroUsize,
     /// vertical block size in pixels
@@ -260,10 +260,12 @@ impl<'core> Analyse<'core> {
             | (64, 64)
             | (128, 64)
             | (128, 128) => (),
-            _ => bail!(
-                "Analyse: the block size must be 4x4, 8x4, 8x8, 16x2, 16x8, 16x16, 32x16, 32x32, \
-                 64x32, 64x64, 128x64, or 128x128."
-            ),
+            _ => {
+                bail!(
+                    "Analyse: the block size must be 4x4, 8x4, 8x8, 16x2, 16x8, 16x16, 32x16, \
+                     32x32, 64x32, 64x64, 128x64, or 128x128."
+                );
+            }
         }
 
         if penalty_new > 256 {

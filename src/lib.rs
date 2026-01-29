@@ -128,6 +128,8 @@ use vapoursynth::{
     plugins::{Filter, FilterArgument, Metadata},
 };
 
+use crate::filters::Recalculate;
+
 #[cfg(test)]
 #[macro_use]
 mod tests;
@@ -366,8 +368,6 @@ make_filter_function! {
         dct: Option<i64>,
         clip: Option<Node<'core>>,
     ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
-        // `opt` exists for compatibility purposes, but will not be used.
-        // `clip` exists for compatibility purposes, but it was never used in the original plugin.
         let mvanalyse = Analyse::new(
             super_clip,
             blksize,
@@ -401,6 +401,62 @@ make_filter_function! {
         )?;
 
         Ok(Some(Box::new(mvanalyse)))
+    }
+}
+
+// `opt` exists for compatibility purposes, but will not be used.
+make_filter_function! {
+    RecalculateFunction, "Recalculate"
+    #[allow(unused_variables)]
+    fn create_recalculate<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        super_clip: Node<'core>,
+        vectors: Node<'core>,
+        thsad: Option<i64>,
+        smooth: Option<i64>,
+        blksize: Option<i64>,
+        blksizev: Option<i64>,
+        search: Option<i64>,
+        searchparam: Option<i64>,
+        lambda: Option<i64>,
+        chroma: Option<i64>,
+        truemotion: Option<i64>,
+        pnew: Option<i64>,
+        overlap: Option<i64>,
+        overlapv: Option<i64>,
+        divide: Option<i64>,
+        opt: Option<i64>,
+        meander: Option<i64>,
+        fields: Option<i64>,
+        tff: Option<i64>,
+        dct: Option<i64>,
+        clip: Option<Node<'core>>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvrecalculate = Recalculate::new(
+            super_clip,
+            vectors,
+            thsad,
+            smooth,
+            blksize,
+            blksizev,
+            search,
+            searchparam,
+            lambda,
+            chroma,
+            truemotion,
+            pnew,
+            overlap,
+            overlapv,
+            divide,
+            meander,
+            fields,
+            tff,
+            dct,
+            clip,
+        )?;
+
+        Ok(Some(Box::new(mvrecalculate)))
     }
 }
 
@@ -477,7 +533,6 @@ make_filter_function! {
         pelclip: Option<Node<'core>>,
         opt: Option<i64>,
     ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
-        // `opt` exists for compatibility purposes, but will not be used.
         let mvsuper = Super::new(clip, hpad, vpad, pel, levels, chroma, sharp, rfilter, pelclip)?;
 
         Ok(Some(Box::new(mvsuper)))
@@ -493,6 +548,7 @@ export_vapoursynth_plugin! {
     },
     [
         AnalyseFunction::new(),
+        RecalculateFunction::new(),
         SuperFunction::new()
     ]
 }
