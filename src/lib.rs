@@ -195,6 +195,140 @@ mod simd;
 pub const PLUGIN_IDENTIFIER: &str = "com.soichiro.zoomvtools";
 pub const PLUGIN_NAME: &str = "zoomvtools";
 
+// # Analyse
+//
+// Performs block-matching motion estimation on a prepared super clip, producing
+// motion vector data for use by compensation functions.
+//
+// The motion vectors describe how blocks of pixels move between frames. These
+// vectors can then be used by other filters for tasks like temporal denoising,
+// frame interpolation, or motion compensation.
+//
+// # Arguments
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. This
+//   provides the multi-resolution representation needed for hierarchical motion search.
+//
+// * `blksize` - Horizontal block size in pixels. Valid values: 4, 8, 16, 32.
+//   Larger blocks are less sensitive to noise and faster, but less accurate for
+//   complex motion. Default: 8.
+//
+// * `blksizev` - Vertical block size in pixels. Valid values: 4, 8, 16, 32.
+//   Default: same as `blksize`.
+//
+// * `levels` - Number of hierarchical levels to use for motion search. 0 means
+//   use all available levels from the super clip. Positive values specify exact
+//   number of levels. Default: 0.
+//
+// * `search` - Motion search algorithm:
+//   - 0: OneTimeSearch - single step search, `searchparam` is the step size
+//   - 1: NStepSearch - N-step search where N = `searchparam`
+//   - 2: Logarithmic/Diamond search
+//   - 3: Exhaustive search - slowest but finds best SAD match
+//   - 4: Hexagon search (default) - good balance of speed and quality
+//   - 5: UMH (Uneven Multi Hexagon) search - similar to x264
+//   - 6: Horizontal exhaustive search
+//   - 7: Vertical exhaustive search
+//   Default: 4.
+//
+// * `searchparam` - Search parameter controlling radius or step size depending
+//   on search algorithm. Default: 2.
+//
+// * `pelsearch` - Subpixel search radius at finest level. Default: 0.
+//
+// * `isb` - Search direction as boolean (0/1). When false (0), performs forward
+//   search (motion from previous frame to current). When true (1), performs
+//   backward search (motion from following frame to current). Default: 0 (false).
+//
+// * `lambda` - Motion vector coherence penalty. Higher values produce smoother,
+//   more coherent vector fields at the cost of potentially higher SAD. Default
+//   depends on `truemotion`: 0 when false, `1000 * blksize * blksizev / 64` when true.
+//
+// * `chroma` - Whether to include chroma planes in SAD calculations (0/1).
+//   Default: 1 (true).
+//
+// * `delta` - Frame interval for motion search. 1 means adjacent frames, 2 means
+//   every other frame, etc. Negative or zero values specify a fixed reference
+//   frame index. Default: 1.
+//
+// * `truemotion` - Preset mode as boolean (0/1). When true (1), optimizes for
+//   coherent, physically plausible motion fields. When false (0), optimizes
+//   purely for lowest SAD values. This affects defaults for lambda, lsad, pnew,
+//   plevel, and global. Default: 1 (true).
+//
+// * `lsad` - SAD limit for lambda usage. Lambda penalty is reduced when the
+//   predictor's SAD exceeds this threshold. Default: 400 when truemotion=false,
+//   1200 when truemotion=true.
+//
+// * `plevel` - Lambda level scaling mode:
+//   - 0: No scaling
+//   - 1: Linear scaling with hierarchical level
+//   - 2: Quadratic scaling with hierarchical level
+//   Default: 0 when truemotion=false, 1 when truemotion=true.
+//
+// * `global` - Whether to estimate and use global motion (pan/shift) as an
+//   additional predictor (0/1). Only estimates translation, not zoom or rotation.
+//   Default: 0 (false) when truemotion=false, 1 (true) when truemotion=true.
+//
+// * `pnew` - Relative penalty (scaled to 256) for accepting a new candidate
+//   vector. A new vector must have `SAD + SAD * pnew / 256` lower than the
+//   current best to be accepted. Default: 0 when truemotion=false, 50 when
+//   truemotion=true.
+//
+// * `pzero` - Relative penalty (scaled to 256) for the zero vector. Prevents
+//   replacing good predictors with zero vectors that have only slightly better
+//   SAD. Default: same as `pnew`.
+//
+// * `pglobal` - Relative penalty (scaled to 256) for the global motion vector
+//   predictor. Default: 0.
+//
+// * `overlap` - Horizontal block overlap in pixels. Must be even and at most
+//   half of `blksize`. Overlapping blocks provide finer motion detail. Default: 0.
+//
+// * `overlapv` - Vertical block overlap in pixels. Must be even and at most
+//   half of `blksizev`. Default: same as `overlap`.
+//
+// * `divide` - Post-processing block division mode:
+//   - 0: No division
+//   - 1: Divide each block into 4 subblocks, assign original vector to all
+//   - 2: Divide blocks and assign median vectors to subblocks
+//   Default: 0.
+//
+// * `badsad` - SAD threshold for identifying "bad" blocks that need extended
+//   search. Value is scaled to 8x8 block size. Default: 10000 (effectively
+//   disabled). Recommended: 1000-2000 for noisy content.
+//
+// * `badrange` - Extended search radius for bad blocks (in pixels). Positive
+//   values use UMH search, negative values use exhaustive search. Default: 24.
+//
+// * `meander` - Whether to alternate block scan direction in rows (0/1). When
+//   true, scans left-to-right then right-to-left alternately, which can improve
+//   motion field coherence. Default: 1 (true).
+//
+// * `trymany` - Whether to try starting searches from multiple predictors at
+//   coarser levels (0/1). Default: 0 (false).
+//
+// * `fields` - Whether the input is field-based video (0/1). When true and
+//   pel=2, automatically corrects motion vectors for vertical field shift.
+//   Default: 0 (false).
+//
+// * `tff` - Top field first flag for field-based video (0/1). Only used when
+//   `fields` is true. Indicates field order for proper motion vector correction.
+//
+// * `search_coarse` - Search algorithm to use at coarse (non-finest) hierarchical
+//   levels. Uses same values as `search`. Default: 3 (exhaustive).
+//
+// * `dct` - Block difference calculation mode:
+//   - 0: SAD (Sum of Absolute Differences) - spatial domain
+//   - 1-4: Various DCT-based metrics for handling brightness changes
+//   - 5-10: SATD (Sum of Absolute Transformed Differences) variants
+//   Default: 0.
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+//
+// * `clip` - Alternative clip for analysis. Exists for compatibility with
+//   original MVTools; this parameter was never used in the original plugin.
 make_filter_function! {
     AnalyseFunction, "Analyse"
     fn create_analyse<'core>(
@@ -270,6 +404,62 @@ make_filter_function! {
     }
 }
 
+// # Super
+//
+// Prepares a hierarchical multi-level "super" clip from source video for use by
+// motion estimation and compensation functions.
+//
+// The super clip contains multiple scaled-down versions of the input video,
+// forming a pyramid structure. This enables hierarchical motion search, where
+// motion is first estimated at coarse scales and then refined at finer scales.
+// The super clip also includes padding and optional subpixel interpolation.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to process.
+//
+// * `hpad` - Horizontal padding in pixels added to each side of frames.
+//   Padding allows motion estimation to work properly at frame borders where
+//   blocks would otherwise extend outside the frame. Default: 8.
+//
+// * `vpad` - Vertical padding in pixels added to top and bottom of frames.
+//   Default: 8.
+//
+// * `pel` - Subpixel motion estimation precision:
+//   - 1: Full pixel precision only
+//   - 2: Half-pixel precision (default)
+//   - 4: Quarter-pixel precision
+//   Higher precision gives more accurate motion vectors but requires more
+//   memory and computation. Default: 2.
+//
+// * `levels` - Number of hierarchical pyramid levels to create. Each level is
+//   half the resolution of the previous. 0 means automatically use all possible
+//   levels based on block size. Default: 0.
+//
+// * `chroma` - Whether to process chroma (color) planes (0/1). When false, only
+//   the luma plane is included in the super clip. Default: 1 (true).
+//
+// * `sharp` - Subpixel interpolation method for pel > 1:
+//   - 0: Bilinear (soft, fast)
+//   - 1: Bicubic (sharper)
+//   - 2: Wiener (sharpest, default)
+//   Default: 2.
+//
+// * `rfilter` - Hierarchical reduction (downscaling) filter:
+//   - 0: Simple averaging (fastest)
+//   - 1: Triangle filter
+//   - 2: Bilinear filter (default)
+//   - 3: Quadratic filter
+//   - 4: Cubic filter (smoothest)
+//   Higher values produce progressively smoother downscaled levels. Default: 2.
+//
+// * `pelclip` - Optional externally upsampled clip to use instead of internal
+//   interpolation when pel > 1. Allows using custom upscaling algorithms like
+//   nnedi3. The pelclip must be pel times the resolution of the source clip.
+//   Default: None (use internal interpolation).
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
 make_filter_function! {
     SuperFunction, "Super"
     #[allow(unused_variables)]
