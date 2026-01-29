@@ -27,6 +27,11 @@ install-debug:
     cargo build
     sudo cp target/debug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
 
+# Install release-with-debuginfo build
+install-relwithdebug:
+    cargo build --profile relwithdebug
+    sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
+
 # Run the benchmark suite
 bench:
     cargo bench --features bench

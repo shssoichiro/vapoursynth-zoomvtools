@@ -77,3 +77,7 @@ no_simd = []
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+[profile.relwithdebug]
+inherits = "release"
+debug = true
