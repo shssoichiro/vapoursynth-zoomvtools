@@ -39,3 +39,7 @@ Zoomy MV tools, written in Rust.
 - [ ] DepanEstimate
 - [ ] DepanCompensate
 - [ ] DepanStabilise
+
+## AI Disclosure
+
+AI tooling has been used to assist in some aspects such as documentation, testing, and debugging. The filter code has been manually ported from the C plugin by a human.
