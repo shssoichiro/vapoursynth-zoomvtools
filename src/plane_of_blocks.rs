@@ -424,6 +424,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         } else {
             &[]
         };
+        let src_plane_y = plane_with_padding::<T>(src_frame_data, 0)?;
 
         // Functions using float must not be used here
         // TODO: why?
@@ -523,7 +524,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         self.ref_pitch[0],
                     ) as i64
                         - (self.block_fns.luma_sum)(
-                            &plane_with_padding::<T>(src_frame_data, 0)?[self.src_offset[0]..],
+                            &src_plane_y[self.src_offset[0]..],
                             self.src_pitch[0],
                         ) as i64;
                 }
