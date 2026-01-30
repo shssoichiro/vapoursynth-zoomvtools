@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
     format::{ColorFamily, Format, SampleType},
-    frame::{FrameRef, FrameRefMut},
+    frame::{Frame, FrameRef, FrameRefMut},
     node::Node,
     plugins::Filter,
 };
@@ -132,6 +132,24 @@ impl MVAnalysisData {
             )
             .to_vec()
         }
+    }
+
+    pub(crate) fn from_vector_clip<'core>(
+        vectors: &Node<'core>,
+        filter_name: &str,
+        vector_name: &str,
+    ) -> Result<Self> {
+        let evil = match vectors.get_frame(0) {
+            Ok(frame) => frame,
+            Err(e) => {
+                bail!(
+                    "{filter_name}: failed to retrieve first frame from {vector_name}. Error \
+                     message: {e}"
+                );
+            }
+        };
+
+        todo!()
     }
 }
 

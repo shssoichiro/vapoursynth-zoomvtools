@@ -8,9 +8,6 @@ use crate::{
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
 };
 
-#[derive(Debug, Clone, Copy)]
-pub struct MVRecalculateData {}
-
 #[derive(Debug)]
 pub struct Recalculate<'core> {
     /// Input clip
@@ -62,7 +59,6 @@ impl<'core> Recalculate<'core> {
         fields: Option<i64>,
         tff: Option<i64>,
         dct: Option<i64>,
-        clip: Option<Node<'core>>,
     ) -> Result<Self> {
         let th_sad = thsad.map_or(Ok(200), u64::try_from)?;
         let smooth = smooth.is_none_or(|smooth| smooth > 0);
@@ -70,9 +66,9 @@ impl<'core> Recalculate<'core> {
         let blk_size_y = blksizev.map_or(Ok(blk_size_x), usize::try_from)?;
         let search_type = search.map_or(Ok(SearchType::Hex2), SearchType::try_from)?;
         let mut search_param = searchparam.map_or(Ok(2), i32::try_from)?;
-        let mut chroma = chroma.is_none_or(|chroma| chroma > 0);
-        let mut truemotion = truemotion.is_none_or(|truemotion| truemotion > 0);
-        let mut lambda = lambda.map_or(
+        let chroma = chroma.is_none_or(|chroma| chroma > 0);
+        let truemotion = truemotion.is_none_or(|truemotion| truemotion > 0);
+        let lambda = lambda.map_or(
             Ok(if truemotion {
                 (1000 * blk_size_x * blk_size_y / 64) as u32
             } else {
@@ -223,13 +219,14 @@ impl<'core> Recalculate<'core> {
         let pixel_max = (1u32 << info.format.bits_per_sample()) - 1;
         let th_sad = (th_sad as f64 * pixel_max as f64 / 255.0 + 0.5) as u64;
         let lambda = (lambda as f64 * pixel_max as f64 / 255.0 + 0.5) as u32;
-        let vectors_data = data_from_vector_clip(&vectors, filter_name, "vectors")?;
+        let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "Recalculate", "vectors")?;
 
         // normalize threshold to block size
         let reference_block_size = 8 * 8;
         let mut th_sad = th_sad * (blk_size_x * blk_size_y) as u64 / reference_block_size;
         if chroma {
-            th_sad += th_sad / (vectors_data.x_ratio_uv * vectors_data.y_ratio_uv) * 2;
+            th_sad +=
+                th_sad / (vectors_data.x_ratio_uv.get() * vectors_data.y_ratio_uv.get()) as u64 * 2;
         }
         let mut motion_flags = MotionFlags::empty();
         if vectors_data.is_backward {
@@ -246,13 +243,13 @@ impl<'core> Recalculate<'core> {
             vapoursynth::prelude::Property::Constant(res) => res,
         };
         let super_width = resolution.width;
-        if super_height.get() != vectors_data.height
-            || super_width - 2 * super_hpad != vectors_data.width
+        if super_height != vectors_data.height
+            || super_width - 2 * super_hpad != vectors_data.width.get()
         {
             bail!("Recalculate: wrong frame size.");
         }
-        let blk_x = (vectors_data.width - overlap_x) / (blk_size_x - overlap_x);
-        let blk_y = (vectors_data.height - overlap_y) / (blk_size_y - overlap_y);
+        let blk_x = (vectors_data.width.get() - overlap_x) / (blk_size_x - overlap_x);
+        let blk_y = (vectors_data.height.get() - overlap_y) / (blk_size_y - overlap_y);
 
         let analysis_data = MVAnalysisData {
             blk_size_x: NonZeroUsize::new(blk_size_x)
@@ -268,8 +265,8 @@ impl<'core> Recalculate<'core> {
             height: vectors_data.height,
             overlap_x,
             overlap_y,
-            blk_x,
-            blk_y,
+            blk_x: NonZeroUsize::new(blk_x).expect("block count should not be zero"),
+            blk_y: NonZeroUsize::new(blk_y).expect("block count should not be zero"),
             bits_per_sample: NonZeroU8::new(info.format.bits_per_sample())
                 .expect("VS should not return 0 BPP"),
             y_ratio_uv: vectors_data.y_ratio_uv,

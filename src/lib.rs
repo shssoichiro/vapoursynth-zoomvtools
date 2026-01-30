@@ -405,6 +405,7 @@ make_filter_function! {
 }
 
 // `opt` exists for compatibility purposes, but will not be used.
+// `clip` exists for compatibility purposes but is not used in the original plugin.
 make_filter_function! {
     RecalculateFunction, "Recalculate"
     #[allow(unused_variables)]
@@ -453,7 +454,6 @@ make_filter_function! {
             fields,
             tff,
             dct,
-            clip,
         )?;
 
         Ok(Some(Box::new(mvrecalculate)))
