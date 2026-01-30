@@ -113,6 +113,9 @@ pub struct FilterParams {
     pub tff: Option<i64>,
     pub search_coarse: Option<i64>,
     pub dct: Option<i64>,
+    // Recalculate params
+    pub thsad: Option<i64>,
+    pub smooth: Option<i64>,
 }
 
 impl FilterParams {
@@ -227,6 +230,70 @@ impl FilterParams {
 
         parts.join(", ")
     }
+
+    /// Generate kwargs for Recalculate filter
+    /// Includes: thsad, smooth, blksize, blksizev, search, searchparam, lambda,
+    /// chroma, truemotion, pnew, overlap, overlapv, divide, meander, fields, tff, dct
+    pub fn to_recalculate_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        // Recalculate-specific params
+        if let Some(v) = self.thsad {
+            parts.push(format!("thsad={}", v));
+        }
+        if let Some(v) = self.smooth {
+            parts.push(format!("smooth={}", v));
+        }
+
+        // Shared params with Analyse
+        if let Some(v) = self.blksize {
+            parts.push(format!("blksize={}", v));
+        }
+        if let Some(v) = self.blksizev {
+            parts.push(format!("blksizev={}", v));
+        }
+        if let Some(v) = self.search {
+            parts.push(format!("search={}", v));
+        }
+        if let Some(v) = self.searchparam {
+            parts.push(format!("searchparam={}", v));
+        }
+        if let Some(v) = self.lambda {
+            parts.push(format!("lambda={}", v));
+        }
+        if let Some(v) = self.chroma_analyse {
+            parts.push(format!("chroma={}", v));
+        }
+        if let Some(v) = self.truemotion {
+            parts.push(format!("truemotion={}", v));
+        }
+        if let Some(v) = self.pnew {
+            parts.push(format!("pnew={}", v));
+        }
+        if let Some(v) = self.overlap {
+            parts.push(format!("overlap={}", v));
+        }
+        if let Some(v) = self.overlapv {
+            parts.push(format!("overlapv={}", v));
+        }
+        if let Some(v) = self.divide {
+            parts.push(format!("divide={}", v));
+        }
+        if let Some(v) = self.meander {
+            parts.push(format!("meander={}", v));
+        }
+        if let Some(v) = self.fields {
+            parts.push(format!("fields={}", v));
+        }
+        if let Some(v) = self.tff {
+            parts.push(format!("tff={}", v));
+        }
+        if let Some(v) = self.dct {
+            parts.push(format!("dct={}", v));
+        }
+
+        parts.join(", ")
+    }
 }
 
 pub fn generate_comparison_script(
@@ -302,4 +369,56 @@ r_super = core.zoomv.Super(clip{})
     }
 
     script
+}
+
+/// Generate a comparison script for Recalculate filter testing.
+/// This generates Super + Analyse (with default params) for both C and Rust,
+/// then applies Recalculate with the given params.
+pub fn generate_recalculate_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    recalculate_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let recalc_kwargs = if !recalculate_params.to_recalculate_kwargs().is_empty() {
+        format!(", {}", recalculate_params.to_recalculate_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: Super -> Analyse -> Recalculate
+c_super = core.mv.Super(clip{super_kwargs})
+c_vectors = core.mv.Analyse(c_super)
+c_recalc = core.mv.Recalculate(c_super, c_vectors{recalc_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> Recalculate
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_vectors = core.zoomv.Analyse(r_super)
+r_recalc = core.zoomv.Recalculate(r_super, r_vectors{recalc_kwargs})
+
+c_recalc.set_output(0)
+r_recalc.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        recalc_kwargs = recalc_kwargs,
+    )
 }

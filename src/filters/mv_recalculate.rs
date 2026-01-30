@@ -332,8 +332,8 @@ impl<'core> Filter<'core> for Recalculate<'core> {
 
     fn get_frame_initial(
         &self,
-        api: vapoursynth::prelude::API,
-        core: vapoursynth::core::CoreRef<'core>,
+        _api: vapoursynth::prelude::API,
+        _core: vapoursynth::core::CoreRef<'core>,
         context: vapoursynth::plugins::FrameContext,
         n: usize,
     ) -> anyhow::Result<Option<vapoursynth::prelude::FrameRef<'core>>> {
