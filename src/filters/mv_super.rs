@@ -305,7 +305,8 @@ impl<'core> Super<'core> {
             mode_yuv,
             self.x_ratio_uv,
             self.y_ratio_uv,
-            NonZeroU8::try_from(self.format.bits_per_sample())?,
+            // SAFETY: BPP can never be zero
+            unsafe { NonZeroU8::new_unchecked(self.format.bits_per_sample()) },
             &dest_pitch,
             self.format,
         )?;

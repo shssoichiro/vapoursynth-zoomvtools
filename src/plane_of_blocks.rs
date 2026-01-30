@@ -569,7 +569,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let mut size = self
             .blk_count
             .saturating_mul(
-                NonZeroUsize::new(size_of::<MotionVector>()).expect("type should be sized"),
+                // SAFETY: cannot be unsized
+                unsafe { NonZeroUsize::new_unchecked(size_of::<MotionVector>()) },
             )
             .saturating_add(size_of::<u32>());
 
@@ -578,8 +579,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.blk_count
                     .saturating_mul(
                         // reserve space for divided subblocks extra level
-                        NonZeroUsize::new(size_of::<MotionVector>() * 4)
-                            .expect("type should be sized"),
+                        // SAFETY: cannot be unsized
+                        unsafe { NonZeroUsize::new_unchecked(size_of::<MotionVector>() * 4) },
                     )
                     .saturating_add(size_of::<u32>())
                     .get(),

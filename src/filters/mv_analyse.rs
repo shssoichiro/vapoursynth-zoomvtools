@@ -315,8 +315,8 @@ impl<'core> Analyse<'core> {
         if format.color_family() == ColorFamily::Gray {
             chroma = false;
         }
-        let bits_per_sample =
-            NonZeroU8::new(format.bits_per_sample()).expect("VS should not return 0 BPP");
+        // SAFETY: Vapoursynth API cannot return 0 BPP
+        let bits_per_sample = unsafe { NonZeroU8::new_unchecked(format.bits_per_sample()) };
         let pixel_max = (1u32 << bits_per_sample.get()) - 1;
         lambda_sad = (lambda_sad as f32 * pixel_max as f32 / 255.0 + 0.5) as u32;
         bad_sad = (bad_sad as f32 * pixel_max as f32 / 255.0 + 0.5) as u64;
@@ -372,8 +372,13 @@ impl<'core> Analyse<'core> {
             },
         };
 
-        let x_ratio_uv = NonZeroU8::new(1 << format.sub_sampling_w()).expect("cannot be zero");
-        let y_ratio_uv = NonZeroU8::new(1 << format.sub_sampling_h()).expect("cannot be zero");
+        // SAFETY: This operation cannot be zero
+        let (x_ratio_uv, y_ratio_uv) = unsafe {
+            (
+                NonZeroU8::new_unchecked(1 << format.sub_sampling_w()),
+                NonZeroU8::new_unchecked(1 << format.sub_sampling_h()),
+            )
+        };
 
         // I like that this is called `evil`, but I don't really know a better way to handle it.
         let evil = match super_.get_frame(0) {
@@ -503,10 +508,11 @@ impl<'core> Analyse<'core> {
             div_data.blk_y = div_data
                 .blk_y
                 .saturating_mul(unsafe { NonZeroUsize::new_unchecked(2) });
-            div_data.blk_size_x = NonZeroUsize::new(div_data.blk_size_x.get() / 2)
-                .expect("block size cannot not be 1");
-            div_data.blk_size_y = NonZeroUsize::new(div_data.blk_size_y.get() / 2)
-                .expect("block size cannot not be 1");
+            // SAFETY: cannot be zero since minimum block size dimension is 4
+            unsafe {
+                div_data.blk_size_x = NonZeroUsize::new_unchecked(div_data.blk_size_x.get() / 2);
+                div_data.blk_size_y = NonZeroUsize::new_unchecked(div_data.blk_size_y.get() / 2);
+            }
             div_data.overlap_x /= 2;
             div_data.overlap_y /= 2;
             div_data.level_count += 1;
