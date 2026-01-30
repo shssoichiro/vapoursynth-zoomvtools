@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
     format::{ColorFamily, Format, SampleType},
-    frame::{Frame, FrameRef, FrameRefMut},
+    frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::Filter,
 };
@@ -148,8 +148,19 @@ impl MVAnalysisData {
                 );
             }
         };
+        let props = evil.props();
+        let data = props.get_data(PROP_MVANALYSISDATA)?;
+        if data.len() != size_of::<MVAnalysisPropData>() {
+            bail!(
+                "{filter_name}: Property {PROP_MVANALYSISDATA} in first frame of {vector_name} \
+                 has wrong size"
+            );
+        }
 
-        todo!()
+        // SAFETY: We verified the data is the correct size above
+        let data: MVAnalysisPropData =
+            unsafe { std::ptr::read_unaligned(data.as_ptr() as *const MVAnalysisPropData) };
+        Self::try_from(data)
     }
 }
 
@@ -199,6 +210,44 @@ impl From<MVAnalysisData> for MVAnalysisPropData {
             h_padding: value.h_padding as _,
             v_padding: value.v_padding as _,
         }
+    }
+}
+
+impl TryFrom<MVAnalysisPropData> for MVAnalysisData {
+    type Error = anyhow::Error;
+
+    fn try_from(value: MVAnalysisPropData) -> Result<Self> {
+        // Untrusted data, so we have to check for NonZero
+        Ok(MVAnalysisData {
+            blk_size_x: NonZeroUsize::new(value.blk_size_x as _)
+                .ok_or_else(|| anyhow!("blk_size_x prop must not be 0"))?,
+            blk_size_y: NonZeroUsize::new(value.blk_size_y as _)
+                .ok_or_else(|| anyhow!("blk_size_y prop must not be 0"))?,
+            pel: Subpel::try_from(value.pel as i64)?,
+            level_count: value.level_count as _,
+            delta_frame: value.delta_frame as _,
+            is_backward: value.is_backward > 0,
+            motion_flags: MotionFlags::from_bits(value.motion_flags as _)
+                .ok_or_else(|| anyhow!("motion_flags prop contained an unexpected value"))?,
+            width: NonZeroUsize::new(value.width as _)
+                .ok_or_else(|| anyhow!("width prop must not be 0"))?,
+            height: NonZeroUsize::new(value.height as _)
+                .ok_or_else(|| anyhow!("height prop must not be 0"))?,
+            overlap_x: value.overlap_x as _,
+            overlap_y: value.overlap_y as _,
+            blk_x: NonZeroUsize::new(value.blk_x as _)
+                .ok_or_else(|| anyhow!("blk_x prop must not be 0"))?,
+            blk_y: NonZeroUsize::new(value.blk_y as _)
+                .ok_or_else(|| anyhow!("blk_y prop must not be 0"))?,
+            bits_per_sample: NonZeroU8::new(value.bits_per_sample as _)
+                .ok_or_else(|| anyhow!("bits_per_sample prop must not be 0"))?,
+            y_ratio_uv: NonZeroU8::new(value.y_ratio_uv as _)
+                .ok_or_else(|| anyhow!("y_ratio_uv prop must not be 0"))?,
+            x_ratio_uv: NonZeroU8::new(value.x_ratio_uv as _)
+                .ok_or_else(|| anyhow!("x_ratio_uv prop must not be 0"))?,
+            h_padding: value.h_padding as _,
+            v_padding: value.v_padding as _,
+        })
     }
 }
 

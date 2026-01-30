@@ -274,9 +274,9 @@ impl<'core> Recalculate<'core> {
             h_padding: super_hpad,
             v_padding: super_vpad,
         };
-        let analysis_data_divided = if divide_extra != DivideMode::None {
+        let analysis_data_divided = (divide_extra != DivideMode::None).then(|| {
             let two = NonZeroUsize::new(2).expect("non-zero const");
-            Some(MVAnalysisData {
+            MVAnalysisData {
                 blk_x: analysis_data.blk_x.saturating_mul(two),
                 blk_y: analysis_data.blk_y.saturating_mul(two),
                 blk_size_x: NonZeroUsize::new(analysis_data.blk_size_x.get() / 2)
@@ -287,10 +287,8 @@ impl<'core> Recalculate<'core> {
                 overlap_y: analysis_data.overlap_y / 2,
                 level_count: analysis_data.level_count + 1,
                 ..analysis_data
-            })
-        } else {
-            None
-        };
+            }
+        });
 
         Ok(Self {
             node: super_,
@@ -323,16 +321,15 @@ impl<'core> Recalculate<'core> {
 }
 
 impl<'core> Filter<'core> for Recalculate<'core> {
-    #[expect(unused_variables)]
     fn video_info(
         &self,
-        api: vapoursynth::prelude::API,
-        core: vapoursynth::core::CoreRef<'core>,
+        _api: vapoursynth::prelude::API,
+        _core: vapoursynth::core::CoreRef<'core>,
     ) -> Vec<vapoursynth::video_info::VideoInfo<'core>> {
-        todo!()
+        let info = self.node.info();
+        vec![info]
     }
 
-    #[expect(unused_variables)]
     fn get_frame_initial(
         &self,
         api: vapoursynth::prelude::API,
@@ -340,10 +337,37 @@ impl<'core> Filter<'core> for Recalculate<'core> {
         context: vapoursynth::plugins::FrameContext,
         n: usize,
     ) -> anyhow::Result<Option<vapoursynth::prelude::FrameRef<'core>>> {
-        todo!()
+        self.vectors.request_frame_filter(context, n);
+
+        let offset = self.analysis_data.delta_frame;
+        let nref = if offset > 0 {
+            if self.analysis_data.is_backward {
+                n as isize + offset
+            } else {
+                n as isize - offset
+            }
+        } else {
+            -offset
+        };
+
+        if let Ok(nref) = usize::try_from(nref)
+            && nref < self.info.num_frames
+        {
+            if n < nref {
+                self.node.request_frame_filter(context, n);
+                self.node.request_frame_filter(context, nref);
+            } else {
+                self.node.request_frame_filter(context, nref);
+                self.node.request_frame_filter(context, n);
+            }
+        } else {
+            // too close to beginning/end of clip
+            self.node.request_frame_filter(context, n);
+        }
+
+        Ok(None)
     }
 
-    #[expect(unused_variables)]
     fn get_frame(
         &self,
         api: vapoursynth::prelude::API,
