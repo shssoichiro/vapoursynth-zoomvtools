@@ -8,7 +8,10 @@ use parameterized::parameterized;
 use vapoursynth::prelude::Environment;
 
 use crate::common::script_gen::{
-    ClipContentType, FilterParams, TestClipConfig, generate_recalculate_comparison_script,
+    ClipContentType,
+    FilterParams,
+    TestClipConfig,
+    generate_recalculate_comparison_script,
 };
 
 #[parameterized(

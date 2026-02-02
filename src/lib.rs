@@ -139,6 +139,8 @@ pub mod average;
 #[cfg(feature = "bench")]
 pub mod dct;
 #[cfg(feature = "bench")]
+pub mod fake;
+#[cfg(feature = "bench")]
 pub mod filters;
 #[cfg(feature = "bench")]
 pub mod group_of_planes;
@@ -167,6 +169,8 @@ pub mod util;
 mod average;
 #[cfg(not(feature = "bench"))]
 mod dct;
+#[cfg(not(feature = "bench"))]
+mod fake;
 #[cfg(not(feature = "bench"))]
 mod filters;
 #[cfg(not(feature = "bench"))]

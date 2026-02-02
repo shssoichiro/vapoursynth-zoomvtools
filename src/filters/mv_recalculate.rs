@@ -1,11 +1,20 @@
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::{Result, anyhow, bail};
-use vapoursynth::{node::Node, plugins::Filter, video_info::VideoInfo};
+use vapoursynth::{
+    core::CoreRef,
+    node::Node,
+    plugins::{Filter, FrameContext},
+    prelude::{API, FrameRef},
+    video_info::VideoInfo,
+};
 
 use crate::{
+    fake::group_of_planes::FakeGroupOfPlanes,
     filters::mv_analyse::MVAnalysisData,
+    group_of_planes::GroupOfPlanes,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
+    util::{Pixel, plane_with_padding},
 };
 
 #[derive(Debug)]
@@ -318,13 +327,96 @@ impl<'core> Recalculate<'core> {
             analysis_data_divided,
         })
     }
+
+    fn get_frame_internal<T: Pixel>(
+        &self,
+        core: CoreRef<'core>,
+        context: FrameContext,
+        n: usize,
+    ) -> Result<FrameRef<'core>> {
+        let vector_fields: GroupOfPlanes<T> = GroupOfPlanes::new(
+            self.analysis_data.blk_size_x,
+            self.analysis_data.blk_size_y,
+            self.analysis_data.level_count,
+            self.analysis_data.pel,
+            self.analysis_data.motion_flags,
+            self.analysis_data.overlap_x,
+            self.analysis_data.overlap_y,
+            self.analysis_data.blk_x,
+            self.analysis_data.blk_y,
+            self.analysis_data.x_ratio_uv,
+            self.analysis_data.y_ratio_uv,
+            self.divide_extra,
+            // SAFETY: Cannot be zero
+            unsafe { NonZeroU8::new_unchecked(self.info.format.bits_per_sample()) },
+        )?;
+
+        let mut ref_offsets = [0; 3];
+
+        let mut ref_pitch = [0; 3];
+
+        let offset = self.analysis_data.delta_frame;
+        let nref = if offset > 0 {
+            if self.analysis_data.is_backward {
+                n as isize + offset
+            } else {
+                n as isize - offset
+            }
+        } else {
+            -offset
+        };
+
+        let src = self
+            .node
+            .get_frame_filter(context, n)
+            .expect("frame should exist");
+        let src_props = src.props();
+
+        let mut src_top_field = match src_props.get_int("_Field") {
+            Ok(field) => field > 0,
+            Err(_) if self.fields && self.tff.is_none() => {
+                bail!(
+                    "Recalculate: _Field property not found in input frame. Therefore, you must \
+                     pass 'tff' argument."
+                );
+            }
+            _ => false,
+        };
+        // if `tff` was passed, it overrides `_Field`.
+        if let Some(tff) = self.tff {
+            src_top_field = tff;
+        }
+
+        let src_planes = (
+            plane_with_padding::<T>(&src, 0)?,
+            if self.chroma {
+                plane_with_padding::<T>(&src, 1).ok()
+            } else {
+                None
+            },
+            if self.chroma {
+                plane_with_padding::<T>(&src, 2).ok()
+            } else {
+                None
+            },
+        );
+        let src_pitches = [
+            src.stride(0),
+            if self.chroma { src.stride(1) } else { 0 },
+            if self.chroma { src.stride(2) } else { 0 },
+        ];
+
+        let fake_gop = FakeGroupOfPlanes::new(&self.analysis_data);
+
+        todo!()
+    }
 }
 
 impl<'core> Filter<'core> for Recalculate<'core> {
     fn video_info(
         &self,
-        _api: vapoursynth::prelude::API,
-        _core: vapoursynth::core::CoreRef<'core>,
+        _api: API,
+        _core: CoreRef<'core>,
     ) -> Vec<vapoursynth::video_info::VideoInfo<'core>> {
         let info = self.node.info();
         vec![info]
@@ -332,11 +424,11 @@ impl<'core> Filter<'core> for Recalculate<'core> {
 
     fn get_frame_initial(
         &self,
-        _api: vapoursynth::prelude::API,
-        _core: vapoursynth::core::CoreRef<'core>,
-        context: vapoursynth::plugins::FrameContext,
+        _api: API,
+        _core: CoreRef<'core>,
+        context: FrameContext,
         n: usize,
-    ) -> anyhow::Result<Option<vapoursynth::prelude::FrameRef<'core>>> {
+    ) -> anyhow::Result<Option<FrameRef<'core>>> {
         self.vectors.request_frame_filter(context, n);
 
         let offset = self.analysis_data.delta_frame;
@@ -370,11 +462,15 @@ impl<'core> Filter<'core> for Recalculate<'core> {
 
     fn get_frame(
         &self,
-        api: vapoursynth::prelude::API,
-        core: vapoursynth::core::CoreRef<'core>,
-        context: vapoursynth::plugins::FrameContext,
+        _api: API,
+        core: CoreRef<'core>,
+        context: FrameContext,
         n: usize,
-    ) -> anyhow::Result<vapoursynth::prelude::FrameRef<'core>> {
-        todo!()
+    ) -> anyhow::Result<FrameRef<'core>> {
+        match self.info.format.bytes_per_sample() {
+            1 => self.get_frame_internal::<u8>(core, context, n),
+            2 => self.get_frame_internal::<u16>(core, context, n),
+            _ => bail!("Recalculate: does not support clips greater than 16 bits"),
+        }
     }
 }

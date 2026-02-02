@@ -1,0 +1,71 @@
+use std::num::NonZeroUsize;
+
+use crate::{fake::plane_of_blocks::FakePlaneOfBlocks, filters::MVAnalysisData, params::Subpel};
+
+pub struct FakeGroupOfPlanes {
+    pub level_count: usize,
+    pub validity: bool,
+    pub planes: Vec<FakePlaneOfBlocks>,
+}
+
+impl FakeGroupOfPlanes {
+    pub fn new(analysis_data: &MVAnalysisData) -> Self {
+        let blk_x1 = analysis_data.blk_x;
+        let blk_y1 = analysis_data.blk_y;
+        // SAFETY: overlap cannot be gte block size
+        let width_b = unsafe {
+            NonZeroUsize::new_unchecked(analysis_data.blk_size_x.get() - analysis_data.overlap_x)
+                .saturating_mul(blk_x1)
+                .saturating_add(analysis_data.overlap_x)
+        };
+        // SAFETY: overlap cannot be gte block size
+        let height_b = unsafe {
+            NonZeroUsize::new_unchecked(analysis_data.blk_size_y.get() - analysis_data.overlap_y)
+                .saturating_mul(blk_y1)
+                .saturating_add(analysis_data.overlap_y)
+        };
+
+        let mut planes = Vec::with_capacity(analysis_data.level_count);
+        planes.push(FakePlaneOfBlocks::new(
+            analysis_data.blk_size_x,
+            analysis_data.blk_size_y,
+            analysis_data.pel,
+            analysis_data.overlap_x,
+            analysis_data.overlap_y,
+            blk_x1,
+            blk_y1,
+        ));
+
+        for i in 1..analysis_data.level_count {
+            // SAFETY: overlap cannot be gte scaled block size
+            let blk_x1 = unsafe {
+                NonZeroUsize::new_unchecked(
+                    ((width_b.get() >> i) - analysis_data.overlap_x)
+                        / (analysis_data.blk_size_x.get() - analysis_data.overlap_x),
+                )
+            };
+            // SAFETY: overlap cannot be gte scaled block size
+            let blk_y1 = unsafe {
+                NonZeroUsize::new_unchecked(
+                    ((height_b.get() >> i) - analysis_data.overlap_y)
+                        / (analysis_data.blk_size_y.get() - analysis_data.overlap_y),
+                )
+            };
+            planes.push(FakePlaneOfBlocks::new(
+                analysis_data.blk_size_x,
+                analysis_data.blk_size_y,
+                Subpel::Full,
+                analysis_data.overlap_x,
+                analysis_data.overlap_y,
+                blk_x1,
+                blk_y1,
+            ));
+        }
+
+        Self {
+            level_count: analysis_data.level_count,
+            validity: false,
+            planes,
+        }
+    }
+}

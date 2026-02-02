@@ -8,10 +8,12 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
+    core::CoreRef,
     format::{ColorFamily, Format, SampleType},
     frame::{FrameRef, FrameRefMut},
     node::Node,
-    plugins::Filter,
+    plugins::{Filter, FrameContext},
+    prelude::API,
 };
 
 use crate::{
@@ -80,7 +82,7 @@ pub struct Analyse<'core> {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct MVAnalysisData {
+pub struct MVAnalysisData {
     /// horizontal block size in pixels
     pub blk_size_x: NonZeroUsize,
     /// vertical block size in pixels
@@ -630,8 +632,8 @@ impl<'core> Analyse<'core> {
 
     fn get_frame_internal<T: Pixel>(
         &self,
-        core: vapoursynth::core::CoreRef<'core>,
-        context: vapoursynth::plugins::FrameContext,
+        core: CoreRef<'core>,
+        context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
         let mut vector_fields = GroupOfPlanes::<T>::new(
@@ -819,8 +821,8 @@ impl<'core> Analyse<'core> {
 impl<'core> Filter<'core> for Analyse<'core> {
     fn video_info(
         &self,
-        _api: vapoursynth::prelude::API,
-        _core: vapoursynth::core::CoreRef<'core>,
+        _api: API,
+        _core: CoreRef<'core>,
     ) -> Vec<vapoursynth::video_info::VideoInfo<'core>> {
         let info = self.node.info();
         vec![info]
@@ -828,11 +830,11 @@ impl<'core> Filter<'core> for Analyse<'core> {
 
     fn get_frame_initial(
         &self,
-        _api: vapoursynth::prelude::API,
-        _core: vapoursynth::core::CoreRef<'core>,
-        context: vapoursynth::plugins::FrameContext,
+        _api: API,
+        _core: CoreRef<'core>,
+        context: FrameContext,
         n: usize,
-    ) -> std::result::Result<Option<vapoursynth::prelude::FrameRef<'core>>, anyhow::Error> {
+    ) -> std::result::Result<Option<FrameRef<'core>>, anyhow::Error> {
         if self.analysis_data.delta_frame > 0 {
             let offset = if self.analysis_data.is_backward {
                 self.analysis_data.delta_frame
@@ -875,11 +877,11 @@ impl<'core> Filter<'core> for Analyse<'core> {
 
     fn get_frame(
         &self,
-        _api: vapoursynth::prelude::API,
-        core: vapoursynth::core::CoreRef<'core>,
-        context: vapoursynth::plugins::FrameContext,
+        _api: API,
+        core: CoreRef<'core>,
+        context: FrameContext,
         n: usize,
-    ) -> std::result::Result<vapoursynth::prelude::FrameRef<'core>, anyhow::Error> {
+    ) -> std::result::Result<FrameRef<'core>, anyhow::Error> {
         match self.format.bytes_per_sample() {
             1 => self.get_frame_internal::<u8>(core, context, n),
             2 => self.get_frame_internal::<u16>(core, context, n),
