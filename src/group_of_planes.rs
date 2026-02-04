@@ -4,9 +4,11 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use vapoursynth::frame::Frame;
+use vapoursynth::{frame::Frame, prelude::FrameRef};
 
 use crate::{
+    dct::DctHelper,
+    fake::group_of_planes::FakeGroupOfPlanes,
     mv::{MV_SIZE, MotionVector},
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MotionFlags, PenaltyScaling, SearchType, Subpel},
@@ -247,6 +249,27 @@ impl<T: Pixel> GroupOfPlanes<T> {
         }
 
         Ok(vectors)
+    }
+
+    pub(crate) fn recalculate_mvs(
+        &mut self,
+        fake_gop: &FakeGroupOfPlanes,
+        src_gof: &MVGroupOfFrames,
+        src: &FrameRef<'_>,
+        ref_gof: &MVGroupOfFrames,
+        r#ref: &FrameRef<'_>,
+        search_type: SearchType,
+        search_param: i32,
+        lambda: u32,
+        penalty_new: u16,
+        field_shift: i32,
+        th_sad: u64,
+        as_mut: Option<&mut DctHelper>,
+        dct_mode: DctMode,
+        smooth: bool,
+        meander: bool,
+    ) -> Result<MvsOutput> {
+        todo!()
     }
 
     pub fn extra_divide(&self, out: &mut MvsOutput) {

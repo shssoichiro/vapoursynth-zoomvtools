@@ -23,8 +23,8 @@ use crate::{
     util::Pixel,
 };
 
-const PROP_MVANALYSISDATA: &str = "MVTools_MVAnalysisData";
-const PROP_VECTORS: &str = "MVTools_vectors";
+pub const PROP_MVANALYSISDATA: &str = "MVTools_MVAnalysisData";
+pub const PROP_VECTORS: &str = "MVTools_vectors";
 
 #[derive(Debug)]
 pub struct Analyse<'core> {

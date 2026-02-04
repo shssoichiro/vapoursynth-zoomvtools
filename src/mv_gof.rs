@@ -7,7 +7,7 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
 use smallvec::SmallVec;
-use vapoursynth::{format::Format, frame::Frame};
+use vapoursynth::{format::Format, frame::Frame, prelude::FrameRef};
 
 use crate::{
     mv_frame::MVFrame,
@@ -119,5 +119,9 @@ impl MVGroupOfFrames {
 
     pub fn refine<T: Pixel>(&mut self, mode: MVPlaneSet, subpel: SubpelMethod, frame: &mut Frame) {
         self.frames[0].refine::<T>(mode, subpel, frame);
+    }
+
+    pub(crate) fn update(&mut self, src: &FrameRef<'_>, src_pitch: [NonZeroUsize; 3]) {
+        todo!()
     }
 }

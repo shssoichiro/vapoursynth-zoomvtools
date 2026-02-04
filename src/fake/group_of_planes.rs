@@ -68,4 +68,8 @@ impl FakeGroupOfPlanes {
             planes,
         }
     }
+
+    pub(crate) fn update(&mut self, vectors_data: &[u8]) {
+        todo!()
+    }
 }
