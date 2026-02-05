@@ -485,8 +485,8 @@ impl<'core> Recalculate<'core> {
                     self.info.format,
                 )?;
 
-                src_gof.update(&src, src_pitch);
-                ref_gof.update(&ref_, ref_pitch);
+                src_gof.update(src_pitch);
+                ref_gof.update(ref_pitch);
 
                 let mut dct_helper = if (1..=4).contains(&(self.dct_mode as _)) {
                     Some(DctHelper::new(

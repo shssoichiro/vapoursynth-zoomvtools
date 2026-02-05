@@ -128,30 +128,30 @@ impl MVGroupOfFrames {
 
     pub(crate) fn update(
         &mut self,
-        src: &FrameRef,
         src_pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
     ) {
         let mut plane_offsets = [0; 3];
         for i in 0..self.level_count {
             for plane in 0..3 {
-                let pitch = match plane {
-                    0 => src_pitch.0,
-                    1 => src_pitch.1.expect("should be set here"),
-                    2 => src_pitch.2.expect("should be set here"),
+                if let Some(pitch) = match plane {
+                    0 => Some(src_pitch.0),
+                    1 => src_pitch.1,
+                    2 => src_pitch.2,
                     _ => unreachable!(),
-                };
-                plane_offsets[plane] = plane_super_offset(
-                    plane > 0,
-                    self.height[plane],
-                    i,
-                    self.pel,
-                    self.vpad[plane],
-                    pitch,
-                    self.y_ratio_uv,
-                );
+                } {
+                    plane_offsets[plane] = plane_super_offset(
+                        plane > 0,
+                        self.height[plane],
+                        i,
+                        self.pel,
+                        self.vpad[plane],
+                        pitch,
+                        self.y_ratio_uv,
+                    );
+                }
             }
 
-            self.frames[i].update(src, plane_offsets, src_pitch);
+            self.frames[i].update(plane_offsets, src_pitch);
         }
     }
 }

@@ -5,6 +5,7 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
 use smallvec::SmallVec;
+use vapoursynth::prelude::FrameRef;
 
 use crate::{
     average::average2,
@@ -512,6 +513,23 @@ impl MVPlane {
         x >>= 2;
         y >>= 2;
         (self.subpel_window_offsets[idx] as i32 + x + y * self.pitch.get() as i32) as usize
+    }
+
+    pub(crate) fn update(&mut self, src_offset: usize, pitch: NonZeroUsize) {
+        self.pitch = pitch;
+        self.offset_padding = self.pitch.get() * self.vpad + self.hpad;
+
+        for i in 0..(self.pel as usize).pow(2) {
+            self.subpel_window_offsets[i] =
+                src_offset + i * self.pitch.get() * self.padded_height.get();
+        }
+        self.reset_state();
+    }
+
+    fn reset_state(&mut self) {
+        self.is_refined = false;
+        self.is_filled = false;
+        self.is_padded = false;
     }
 }
 

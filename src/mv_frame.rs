@@ -144,10 +144,18 @@ impl MVFrame {
 
     pub(crate) fn update(
         &mut self,
-        src: &FrameRef,
         plane_offsets: [usize; 3],
         src_pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
     ) {
-        todo!()
+        for i in 0..3 {
+            if let Some(pitch) = match i {
+                0 => Some(src_pitch.0),
+                1 => src_pitch.1,
+                2 => src_pitch.2,
+                _ => unreachable!(),
+            } {
+                self.planes[i].update(plane_offsets[i], pitch);
+            }
+        }
     }
 }
