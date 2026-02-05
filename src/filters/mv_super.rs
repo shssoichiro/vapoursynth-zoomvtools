@@ -288,13 +288,16 @@ impl<'core> Super<'core> {
             MVPlaneSet::YPLANE
         };
         // SAFETY: strides must be at least width and non-zero
-        let dest_pitch = unsafe {
-            [
-                NonZeroUsize::new_unchecked(dest.stride(0) / bytes_per_sample),
-                NonZeroUsize::new_unchecked(dest.stride(1) / bytes_per_sample),
-                NonZeroUsize::new_unchecked(dest.stride(2) / bytes_per_sample),
-            ]
-        };
+        let dest_pitch = (
+            // SAFETY: stride cannot be 0
+            unsafe { NonZeroUsize::new_unchecked(dest.stride(0) / size_of::<T>()) },
+            // SAFETY: stride cannot be 0
+            self.chroma
+                .then(|| unsafe { NonZeroUsize::new_unchecked(dest.stride(1) / size_of::<T>()) }),
+            // SAFETY: stride cannot be 0
+            self.chroma
+                .then(|| unsafe { NonZeroUsize::new_unchecked(dest.stride(2) / size_of::<T>()) }),
+        );
         let mut src_gof = MVGroupOfFrames::new(
             self.levels,
             self.width,
@@ -307,7 +310,7 @@ impl<'core> Super<'core> {
             self.y_ratio_uv,
             // SAFETY: BPP can never be zero
             unsafe { NonZeroU8::new_unchecked(self.format.bits_per_sample()) },
-            &dest_pitch,
+            dest_pitch,
             self.format,
         )?;
 

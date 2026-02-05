@@ -41,7 +41,7 @@ impl MVGroupOfFrames {
         x_ratio_uv: NonZeroU8,
         y_ratio_uv: NonZeroU8,
         bits_per_sample: NonZeroU8,
-        pitch: &[NonZeroUsize; 3],
+        pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
         format: Format,
     ) -> Result<Self> {
         // SAFETY: Width must be at least the value of its ratio
@@ -78,7 +78,12 @@ impl MVGroupOfFrames {
                     i,
                     this.pel,
                     this.vpad[plane],
-                    pitch[plane],
+                    match i {
+                        0 => pitch.0,
+                        1 => pitch.1.expect("should be set here"),
+                        2 => pitch.2.expect("should be set here"),
+                        _ => unreachable!(),
+                    },
                     this.y_ratio_uv,
                 );
                 plane_offsets.push(offset);
@@ -121,7 +126,32 @@ impl MVGroupOfFrames {
         self.frames[0].refine::<T>(mode, subpel, frame);
     }
 
-    pub(crate) fn update(&mut self, src: &FrameRef<'_>, src_pitch: [NonZeroUsize; 3]) {
-        todo!()
+    pub(crate) fn update(
+        &mut self,
+        src: &FrameRef,
+        src_pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
+    ) {
+        let mut plane_offsets = [0; 3];
+        for i in 0..self.level_count {
+            for plane in 0..3 {
+                let pitch = match plane {
+                    0 => src_pitch.0,
+                    1 => src_pitch.1.expect("should be set here"),
+                    2 => src_pitch.2.expect("should be set here"),
+                    _ => unreachable!(),
+                };
+                plane_offsets[plane] = plane_super_offset(
+                    plane > 0,
+                    self.height[plane],
+                    i,
+                    self.pel,
+                    self.vpad[plane],
+                    pitch,
+                    self.y_ratio_uv,
+                );
+            }
+
+            self.frames[i].update(src, plane_offsets, src_pitch);
+        }
     }
 }

@@ -5,7 +5,7 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
 use smallvec::SmallVec;
-use vapoursynth::frame::Frame;
+use vapoursynth::{frame::Frame, prelude::FrameRef};
 
 use crate::{
     mv_plane::MVPlane,
@@ -31,7 +31,7 @@ impl MVFrame {
         y_ratio_uv: NonZeroU8,
         bits_per_sample: NonZeroU8,
         plane_offsets: &SmallVec<[usize; 3]>,
-        pitch: &[NonZeroUsize; 3],
+        pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
     ) -> Result<Self> {
         // SAFETY: Width must be at least the value of its ratio
         let chroma_width =
@@ -61,7 +61,12 @@ impl MVFrame {
                 vpad[i],
                 bits_per_sample,
                 plane_offsets[i],
-                pitch[i],
+                match i {
+                    0 => pitch.0,
+                    1 => pitch.1.expect("should be set here"),
+                    2 => pitch.2.expect("should be set here"),
+                    _ => unreachable!(),
+                },
             )?;
             planes.push(plane);
         }
@@ -135,5 +140,14 @@ impl MVFrame {
                 );
             }
         }
+    }
+
+    pub(crate) fn update(
+        &mut self,
+        src: &FrameRef,
+        plane_offsets: [usize; 3],
+        src_pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
+    ) {
+        todo!()
     }
 }

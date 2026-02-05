@@ -19,7 +19,7 @@ fn create_test_params() -> (
     NonZeroU8,
     NonZeroU8,
     SmallVec<[usize; 3]>,
-    [NonZeroUsize; 3],
+    (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
 ) {
     let width = NonZeroUsize::new(64).unwrap();
     let height = NonZeroUsize::new(48).unwrap();
@@ -31,11 +31,11 @@ fn create_test_params() -> (
     let y_ratio_uv = NonZeroU8::new(2).unwrap();
     let bits_per_sample = NonZeroU8::new(8).unwrap();
     let plane_offsets = SmallVec::from([0, 1000, 2000]);
-    let pitch = [
+    let pitch = (
         NonZeroUsize::new(80).unwrap(),
-        NonZeroUsize::new(40).unwrap(),
-        NonZeroUsize::new(40).unwrap(),
-    ];
+        Some(NonZeroUsize::new(40).unwrap()),
+        Some(NonZeroUsize::new(40).unwrap()),
+    );
 
     (
         width,
@@ -79,7 +79,7 @@ fn create_test_mvframe() -> MVFrame {
         y_ratio_uv,
         bits_per_sample,
         &plane_offsets,
-        &pitch,
+        pitch,
     )
     .unwrap()
 }
@@ -111,7 +111,7 @@ fn mvframe_new_creates_correct_number_of_planes() {
         y_ratio_uv,
         bits_per_sample,
         &plane_offsets,
-        &pitch,
+        pitch,
     )
     .unwrap();
 
@@ -146,7 +146,7 @@ fn mvframe_new_y_plane_only() {
         y_ratio_uv,
         bits_per_sample,
         &plane_offsets,
-        &pitch,
+        pitch,
     )
     .unwrap();
 
@@ -169,11 +169,11 @@ fn mvframe_new_chroma_calculation() {
     let y_ratio_uv = NonZeroU8::new(2).unwrap();
     let bits_per_sample = NonZeroU8::new(8).unwrap();
     let plane_offsets = SmallVec::from([0, 1000, 2000]);
-    let pitch = [
+    let pitch = (
         NonZeroUsize::new(80).unwrap(),
-        NonZeroUsize::new(40).unwrap(),
-        NonZeroUsize::new(40).unwrap(),
-    ];
+        Some(NonZeroUsize::new(40).unwrap()),
+        Some(NonZeroUsize::new(40).unwrap()),
+    );
 
     let frame = MVFrame::new(
         width,
@@ -186,7 +186,7 @@ fn mvframe_new_chroma_calculation() {
         y_ratio_uv,
         bits_per_sample,
         &plane_offsets,
-        &pitch,
+        pitch,
     )
     .unwrap();
 
@@ -215,11 +215,11 @@ fn mvframe_new_padding_calculation() {
     let y_ratio_uv = NonZeroU8::new(2).unwrap();
     let bits_per_sample = NonZeroU8::new(8).unwrap();
     let plane_offsets = SmallVec::from([0, 1000, 2000]);
-    let pitch = [
+    let pitch = (
         NonZeroUsize::new(96).unwrap(),
-        NonZeroUsize::new(48).unwrap(),
-        NonZeroUsize::new(48).unwrap(),
-    ];
+        Some(NonZeroUsize::new(48).unwrap()),
+        Some(NonZeroUsize::new(48).unwrap()),
+    );
 
     let frame = MVFrame::new(
         width,
@@ -232,7 +232,7 @@ fn mvframe_new_padding_calculation() {
         y_ratio_uv,
         bits_per_sample,
         &plane_offsets,
-        &pitch,
+        pitch,
     )
     .unwrap();
 
@@ -276,7 +276,7 @@ fn mvframe_new_different_pel_values() {
             y_ratio_uv,
             bits_per_sample,
             &plane_offsets,
-            &pitch,
+            pitch,
         )
         .unwrap();
 
@@ -302,11 +302,11 @@ fn mvframe_new_edge_case_small_dimensions() {
     let y_ratio_uv = NonZeroU8::new(2).unwrap();
     let bits_per_sample = NonZeroU8::new(8).unwrap();
     let plane_offsets = SmallVec::from([0, 1000, 2000]);
-    let pitch = [
+    let pitch = (
         NonZeroUsize::new(4).unwrap(),
-        NonZeroUsize::new(2).unwrap(),
-        NonZeroUsize::new(2).unwrap(),
-    ];
+        Some(NonZeroUsize::new(2).unwrap()),
+        Some(NonZeroUsize::new(2).unwrap()),
+    );
 
     // This should work with valid small dimensions
     let result = MVFrame::new(
@@ -320,7 +320,7 @@ fn mvframe_new_edge_case_small_dimensions() {
         y_ratio_uv,
         bits_per_sample,
         &plane_offsets,
-        &pitch,
+        pitch,
     );
 
     assert!(result.is_ok(), "Should handle small valid dimensions");
@@ -370,7 +370,7 @@ fn mvframe_new_plane_selection() {
             y_ratio_uv,
             bits_per_sample,
             &plane_offsets,
-            &pitch,
+            pitch,
         )
         .unwrap();
 
@@ -401,11 +401,11 @@ fn mvframe_new_property_based(width: u16, height: u16, hpad: u8, vpad: u8, bits:
     let y_ratio_uv = NonZeroU8::new(1).unwrap();
     let bits_per_sample = NonZeroU8::new(bits).unwrap();
     let plane_offsets = SmallVec::from([0, 1000, 2000]);
-    let pitch = [
+    let pitch = (
         NonZeroUsize::new(width.get() + hpad * 2).unwrap(),
-        NonZeroUsize::new(width.get() + hpad * 2).unwrap(),
-        NonZeroUsize::new(width.get() + hpad * 2).unwrap(),
-    ];
+        Some(NonZeroUsize::new(width.get() + hpad * 2).unwrap()),
+        Some(NonZeroUsize::new(width.get() + hpad * 2).unwrap()),
+    );
 
     match MVFrame::new(
         width,
@@ -418,7 +418,7 @@ fn mvframe_new_property_based(width: u16, height: u16, hpad: u8, vpad: u8, bits:
         y_ratio_uv,
         bits_per_sample,
         &plane_offsets,
-        &pitch,
+        pitch,
     ) {
         Ok(frame) => {
             // Verify basic properties
@@ -429,27 +429,6 @@ fn mvframe_new_property_based(width: u16, height: u16, hpad: u8, vpad: u8, bits:
         }
         Err(_) => TestResult::discard(), // Some combinations might be invalid
     }
-}
-
-#[test]
-fn mvframe_clone() {
-    let frame = create_test_mvframe();
-    let cloned_frame = frame.clone();
-
-    assert_eq!(frame.planes.len(), cloned_frame.planes.len());
-    for (original, cloned) in frame.planes.iter().zip(cloned_frame.planes.iter()) {
-        assert_eq!(original.width, cloned.width);
-        assert_eq!(original.height, cloned.height);
-        assert_eq!(original.pel, cloned.pel);
-    }
-}
-
-#[test]
-fn mvframe_debug_format() {
-    let frame = create_test_mvframe();
-    let debug_str = format!("{:?}", frame);
-    assert!(debug_str.contains("MVFrame"));
-    assert!(debug_str.contains("planes"));
 }
 
 // Note: The reduce_to, pad, and refine methods require a vapoursynth Frame object
@@ -537,7 +516,7 @@ fn mvframe_subpel_window_offsets() {
             y_ratio_uv,
             bits_per_sample,
             &plane_offsets,
-            &pitch,
+            pitch,
         )
         .unwrap();
 

@@ -29,6 +29,7 @@ pub struct Recalculate<'core> {
     smooth: bool,
     search_type: SearchType,
     search_param: i32,
+    chroma: bool,
     lambda: u32,
     penalty_new: u16,
     dct_mode: DctMode,
@@ -306,6 +307,7 @@ impl<'core> Recalculate<'core> {
             smooth,
             search_type,
             search_param,
+            chroma,
             lambda,
             penalty_new,
             dct_mode,
@@ -430,22 +432,30 @@ impl<'core> Recalculate<'core> {
                     };
                 }
 
-                let src_pitch = [
+                let src_pitch = (
                     // SAFETY: stride cannot be 0
                     unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
                     // SAFETY: stride cannot be 0
-                    unsafe { NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>()) },
+                    self.chroma.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
+                    }),
                     // SAFETY: stride cannot be 0
-                    unsafe { NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>()) },
-                ];
-                let ref_pitch = [
+                    self.chroma.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
+                    }),
+                );
+                let ref_pitch = (
                     // SAFETY: stride cannot be 0
                     unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
                     // SAFETY: stride cannot be 0
-                    unsafe { NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>()) },
+                    self.chroma.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
+                    }),
                     // SAFETY: stride cannot be 0
-                    unsafe { NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>()) },
-                ];
+                    self.chroma.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
+                    }),
+                );
                 let mut src_gof = MVGroupOfFrames::new(
                     self.super_levels,
                     self.analysis_data.width,
@@ -457,7 +467,7 @@ impl<'core> Recalculate<'core> {
                     self.analysis_data.x_ratio_uv,
                     self.analysis_data.y_ratio_uv,
                     self.analysis_data.bits_per_sample,
-                    &src_pitch,
+                    src_pitch,
                     self.info.format,
                 )?;
                 let mut ref_gof = MVGroupOfFrames::new(
@@ -471,7 +481,7 @@ impl<'core> Recalculate<'core> {
                     self.analysis_data.x_ratio_uv,
                     self.analysis_data.y_ratio_uv,
                     self.analysis_data.bits_per_sample,
-                    &ref_pitch,
+                    ref_pitch,
                     self.info.format,
                 )?;
 
