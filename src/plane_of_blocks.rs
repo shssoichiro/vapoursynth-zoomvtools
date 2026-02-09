@@ -11,6 +11,7 @@ use vapoursynth::frame::Frame;
 
 use crate::{
     dct::DctHelper,
+    fake::group_of_planes::FakeGroupOfPlanes,
     mv::{CheckMVFlags, MotionVector},
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
@@ -374,6 +375,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             sad: global_mv.sad,
         };
 
+        // write the plane's header
         let plane_data_size =
             (size_of::<i32>() + self.blk_count.get() * size_of::<MotionVector>()) as i32;
         out.block_data[out_idx..][..size_of::<i32>()]
@@ -438,6 +440,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.blk_x.get() as i32 - 1
             };
             if self.blk_scan_dir == 1 {
+                // start with leftmost block
                 self.x[0] = src_frame.planes[0].hpad as i32;
                 if self.chroma {
                     self.x[1] = src_frame.planes[1].hpad as i32;
@@ -562,6 +565,271 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
 
         Ok(())
+    }
+
+    pub(crate) fn recalculate_mvs<'a>(
+        &mut self,
+        out_idx: usize,
+        fake_gop: &FakeGroupOfPlanes,
+        src_frame: &'a MVFrame,
+        src_frame_data: &'a Frame<'a>,
+        ref_frame: &'a MVFrame,
+        ref_frame_data: &'a Frame<'a>,
+        search_type: SearchType,
+        search_param: i32,
+        lambda: u32,
+        penalty_new: u16,
+        out: &'a mut MvsOutput,
+        field_shift: i32,
+        th_sad: u64,
+        dct_helper: Option<DctHelper>,
+        dct_mode: DctMode,
+        smooth: bool,
+        meander: bool,
+    ) -> Result<()> {
+        let args = RecalculateMvsArgs {
+            out_idx,
+            fake_gop,
+            src_frame,
+            src_frame_data,
+            ref_frame,
+            ref_frame_data,
+            search_type,
+            search_param,
+            lambda,
+            penalty_new,
+            out,
+            field_shift,
+            th_sad,
+            dct_helper,
+            dct_mode,
+            smooth,
+            meander,
+        };
+        match (u8::from(dct_mode), self.log_pel) {
+            (0, 0) => self.recalculate_mvs_internal::<0, 0>(args),
+            (1, 0) => self.recalculate_mvs_internal::<1, 0>(args),
+            (2, 0) => self.recalculate_mvs_internal::<2, 0>(args),
+            (3, 0) => self.recalculate_mvs_internal::<3, 0>(args),
+            (4, 0) => self.recalculate_mvs_internal::<4, 0>(args),
+            (5, 0) => self.recalculate_mvs_internal::<5, 0>(args),
+            (6, 0) => self.recalculate_mvs_internal::<6, 0>(args),
+            (7, 0) => self.recalculate_mvs_internal::<7, 0>(args),
+            (8, 0) => self.recalculate_mvs_internal::<8, 0>(args),
+            (9, 0) => self.recalculate_mvs_internal::<9, 0>(args),
+            (10, 0) => self.recalculate_mvs_internal::<10, 0>(args),
+            (0, 1) => self.recalculate_mvs_internal::<0, 1>(args),
+            (1, 1) => self.recalculate_mvs_internal::<1, 1>(args),
+            (2, 1) => self.recalculate_mvs_internal::<2, 1>(args),
+            (3, 1) => self.recalculate_mvs_internal::<3, 1>(args),
+            (4, 1) => self.recalculate_mvs_internal::<4, 1>(args),
+            (5, 1) => self.recalculate_mvs_internal::<5, 1>(args),
+            (6, 1) => self.recalculate_mvs_internal::<6, 1>(args),
+            (7, 1) => self.recalculate_mvs_internal::<7, 1>(args),
+            (8, 1) => self.recalculate_mvs_internal::<8, 1>(args),
+            (9, 1) => self.recalculate_mvs_internal::<9, 1>(args),
+            (10, 1) => self.recalculate_mvs_internal::<10, 1>(args),
+            (0, 2) => self.recalculate_mvs_internal::<0, 2>(args),
+            (1, 2) => self.recalculate_mvs_internal::<1, 2>(args),
+            (2, 2) => self.recalculate_mvs_internal::<2, 2>(args),
+            (3, 2) => self.recalculate_mvs_internal::<3, 2>(args),
+            (4, 2) => self.recalculate_mvs_internal::<4, 2>(args),
+            (5, 2) => self.recalculate_mvs_internal::<5, 2>(args),
+            (6, 2) => self.recalculate_mvs_internal::<6, 2>(args),
+            (7, 2) => self.recalculate_mvs_internal::<7, 2>(args),
+            (8, 2) => self.recalculate_mvs_internal::<8, 2>(args),
+            (9, 2) => self.recalculate_mvs_internal::<9, 2>(args),
+            (10, 2) => self.recalculate_mvs_internal::<10, 2>(args),
+            _ => unreachable!(),
+        }
+    }
+
+    fn recalculate_mvs_internal<const DCT_MODE: u8, const LOG_PEL: usize>(
+        &mut self,
+        args: RecalculateMvsArgs,
+    ) -> Result<()> {
+        let RecalculateMvsArgs {
+            out_idx,
+            fake_gop,
+            src_frame,
+            src_frame_data,
+            ref_frame,
+            ref_frame_data,
+            search_type,
+            search_param,
+            lambda,
+            penalty_new,
+            out,
+            field_shift,
+            th_sad,
+            dct_helper,
+            dct_mode,
+            smooth,
+            meander,
+        } = args;
+
+        self.dct = dct_helper;
+        self.dct_mode = Some(dct_mode);
+        // min(16,abs(*pmeanLumaChange)/(nBlkSizeX*nBlkSizeY));
+        // equal dct and spatial weights for meanLumaChange=8 (empirical)
+        self.dct_weight_16 = 8;
+        self.zero_mv_field_shifted.x = 0;
+        self.zero_mv_field_shifted.y = field_shift;
+        // there is no global
+        self.global_mv_predictor.x = 0;
+        self.global_mv_predictor.y = field_shift;
+        self.global_mv_predictor.sad = i64::MAX;
+
+        // write the plane's header
+        let plane_data_size =
+            (size_of::<i32>() + self.blk_count.get() * size_of::<MotionVector>()) as i32;
+        out.block_data[out_idx..][..size_of::<i32>()]
+            .copy_from_slice(&plane_data_size.to_le_bytes());
+
+        // SAFETY: We only modify the contents of this data within this function,
+        // so we control the layout.
+        let blk_data: &mut [MotionVector] = unsafe {
+            let data = &mut out.block_data[(out_idx + size_of::<i32>())..];
+            &mut *slice_from_raw_parts_mut(
+                data.as_mut_ptr().cast(),
+                data.len() / size_of::<MotionVector>(),
+            )
+        };
+        self.y[0] = src_frame.planes[0].vpad as i32;
+        if (src_frame.yuv_mode & MVPlaneSet::UPLANE).bits() > 0 {
+            self.y[1] = src_frame.planes[1].vpad as i32;
+        }
+        if (src_frame.yuv_mode & MVPlaneSet::VPLANE).bits() > 0 {
+            self.y[2] = src_frame.planes[2].vpad as i32;
+        }
+        self.src_pitch[0] = src_frame.planes[0].pitch;
+        if self.chroma {
+            self.src_pitch[1] = src_frame.planes[1].pitch;
+            self.src_pitch[2] = src_frame.planes[2].pitch;
+        }
+        self.ref_pitch[0] = ref_frame.planes[0].pitch;
+        if self.chroma {
+            self.ref_pitch[1] = ref_frame.planes[1].pitch;
+            self.ref_pitch[2] = ref_frame.planes[2].pitch;
+        }
+        self.search_type = search_type;
+        self.search_param = search_param;
+        let lambda_level = lambda / (1u32 << LOG_PEL).pow(2);
+
+        // get old vectors plane
+        let plane = &fake_gop.planes[0];
+        let blk_x_old = plane.blk_x;
+        let blk_y_old = plane.blk_y;
+        let blk_size_x_old = plane.blk_size_x;
+        let blk_size_y_old = plane.blk_size_y;
+        let overlap_x_old = plane.overlap_x;
+        let overlap_y_old = plane.overlap_y;
+        let step_x_old = blk_size_x_old.get() - overlap_x_old;
+        let step_y_old = blk_size_y_old.get() - overlap_y_old;
+        let pel_old = plane.pel;
+        let log_pel_old = (pel_old as i32).ilog2();
+
+        // Functions using float must not be used here
+        // TODO: why?
+        for blk_y in 0..self.blk_y.get() {
+            self.blk_y_i = blk_y;
+            self.blk_scan_dir = if blk_y % 2 == 0 || !meander { 1 } else { -1 };
+            // meander (alternate) scan blocks (even row left to right, odd row right to left)
+            let blk_x_start: i32 = if blk_y % 2 == 0 || !meander {
+                0
+            } else {
+                self.blk_x.get() as i32 - 1
+            };
+            if self.blk_scan_dir == 1 {
+                // start with leftmost block
+                self.x[0] = src_frame.planes[0].hpad as i32;
+                if self.chroma {
+                    self.x[1] = src_frame.planes[1].hpad as i32;
+                    self.x[2] = src_frame.planes[2].hpad as i32;
+                }
+            } else {
+                // start with rightmost block, but it is already set at prev row
+                self.x[0] = (src_frame.planes[0].hpad
+                    + (self.blk_size_x.get() - self.overlap_x) * (self.blk_x.get() - 1))
+                    as i32;
+                if self.chroma {
+                    self.x[1] = (src_frame.planes[1].hpad
+                        + (self.blk_size_x.get() - self.overlap_x) / self.x_ratio_uv.get() as usize
+                            * (self.blk_x.get() - 1)) as i32;
+                    self.x[2] = (src_frame.planes[2].hpad
+                        + (self.blk_size_x.get() - self.overlap_x) / self.x_ratio_uv.get() as usize
+                            * (self.blk_x.get() - 1)) as i32;
+                }
+            }
+
+            for iblk_x in 0..self.blk_x.get() {
+                let blk_x =
+                    (blk_x_start as isize + iblk_x as isize * self.blk_scan_dir as isize) as usize;
+                self.blk_x_i = blk_x;
+                self.blk_idx = (self.blk_y_i * self.blk_x.get()) + blk_x;
+
+                self.src_offset[0] = src_frame.planes[0].get_pel_offset(self.x[0], self.y[0]);
+                if self.chroma {
+                    self.src_offset[1] = src_frame.planes[1].get_pel_offset(self.x[1], self.y[1]);
+                    self.src_offset[2] = src_frame.planes[2].get_pel_offset(self.x[2], self.y[2]);
+                }
+                // In the C version they copy to a temp aligned array here.
+                // I don't think we need that since we are not using x264's ASM,
+                // and it's probably better for performance to not need to copy the data.
+                self.src_pitch[0] = src_frame.planes[0].pitch;
+                if self.chroma {
+                    self.src_pitch[1] = src_frame.planes[1].pitch;
+                    self.src_pitch[2] = src_frame.planes[2].pitch;
+                }
+
+                // TODO: (from C) should these be scaled by pel?
+                self.lambda = if blk_y == 0 { 0 } else { lambda_level };
+                self.penalty_new = penalty_new;
+
+                // compute search boundaries
+                self.dx_max = (src_frame.planes[0].padded_width.get() as i32
+                    - self.x[0]
+                    - self.blk_size_x.get() as i32)
+                    << LOG_PEL;
+                self.dy_max = (src_frame.planes[0].padded_height.get() as i32
+                    - self.y[0]
+                    - self.blk_size_y.get() as i32)
+                    << LOG_PEL;
+                self.dx_min = -(self.x[0] << LOG_PEL);
+                self.dy_min = -(self.y[0] << LOG_PEL);
+
+                // get and interplolate old vectors
+                todo!("c line 1501");
+
+                // increment indexes
+                if iblk_x < self.blk_x.get() - 1 {
+                    self.x[0] +=
+                        (self.blk_size_x.get() - self.overlap_x) as i32 * self.blk_scan_dir as i32;
+                    if (src_frame.yuv_mode & MVPlaneSet::UPLANE).bits() > 0 {
+                        self.x[1] += ((self.blk_size_x.get() - self.overlap_x)
+                            >> self.log_x_ratio_uv) as i32
+                            * self.blk_scan_dir as i32;
+                    }
+                    if (src_frame.yuv_mode & MVPlaneSet::VPLANE).bits() > 0 {
+                        self.x[2] += ((self.blk_size_x.get() - self.overlap_x)
+                            >> self.log_x_ratio_uv) as i32
+                            * self.blk_scan_dir as i32;
+                    }
+                }
+            }
+
+            self.y[0] += (self.blk_size_y.get() - self.overlap_y) as i32;
+            if (src_frame.yuv_mode & MVPlaneSet::UPLANE).bits() > 0 {
+                self.y[1] +=
+                    ((self.blk_size_y.get() - self.overlap_y) >> self.log_y_ratio_uv) as i32;
+            }
+            if (src_frame.yuv_mode & MVPlaneSet::VPLANE).bits() > 0 {
+                self.y[2] +=
+                    ((self.blk_size_y.get() - self.overlap_y) >> self.log_y_ratio_uv) as i32;
+            }
+        }
+
+        todo!()
     }
 
     #[must_use]
@@ -2526,4 +2794,24 @@ struct SearchMvsArgs<'a> {
     pub bad_range: i32,
     pub meander: bool,
     pub try_many: bool,
+}
+
+struct RecalculateMvsArgs<'a> {
+    out_idx: usize,
+    fake_gop: &'a FakeGroupOfPlanes,
+    src_frame: &'a MVFrame,
+    src_frame_data: &'a Frame<'a>,
+    ref_frame: &'a MVFrame,
+    ref_frame_data: &'a Frame<'a>,
+    search_type: SearchType,
+    search_param: i32,
+    lambda: u32,
+    penalty_new: u16,
+    out: &'a mut MvsOutput,
+    field_shift: i32,
+    th_sad: u64,
+    dct_helper: Option<DctHelper>,
+    dct_mode: DctMode,
+    smooth: bool,
+    meander: bool,
 }

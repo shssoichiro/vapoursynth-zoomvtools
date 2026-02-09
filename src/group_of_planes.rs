@@ -255,21 +255,58 @@ impl<T: Pixel> GroupOfPlanes<T> {
         &mut self,
         fake_gop: &FakeGroupOfPlanes,
         src_gof: &MVGroupOfFrames,
-        src: &FrameRef<'_>,
+        src_frame_data: &Frame,
         ref_gof: &MVGroupOfFrames,
-        r#ref: &FrameRef<'_>,
+        ref_frame_data: &Frame,
         search_type: SearchType,
         search_param: i32,
         lambda: u32,
         penalty_new: u16,
         field_shift: i32,
         th_sad: u64,
-        as_mut: Option<&mut DctHelper>,
+        dct_helper: Option<DctHelper>,
         dct_mode: DctMode,
         smooth: bool,
         meander: bool,
     ) -> Result<MvsOutput> {
-        todo!()
+        let mut out_idx = 0;
+        let size = self.get_array_size();
+        let mut vectors = MvsOutput {
+            validity: true,
+            block_data: vec![0; size].into_boxed_slice(),
+        };
+        // write group size
+        vectors.block_data[out_idx..][..size_of::<i32>()]
+            .copy_from_slice(&(size as i32).to_le_bytes());
+        out_idx += size_of::<i32>();
+        // write validity
+        let validity = vectors.validity;
+        vectors.block_data[out_idx..][..size_of::<i32>()]
+            .copy_from_slice(&(validity as i32).to_le_bytes());
+        out_idx += size_of::<i32>();
+
+        // Search the motion vectors, for the low details interpolations first
+        // Refining the search until we reach the highest detail interpolation.
+        self.planes[0].recalculate_mvs(
+            out_idx,
+            fake_gop,
+            &src_gof.frames[0],
+            src_frame_data,
+            &ref_gof.frames[0],
+            ref_frame_data,
+            search_type,
+            search_param,
+            lambda,
+            penalty_new,
+            &mut vectors,
+            field_shift,
+            th_sad,
+            dct_helper,
+            dct_mode,
+            smooth,
+            meander,
+        )?;
+        Ok(vectors)
     }
 
     pub fn extra_divide(&self, out: &mut MvsOutput) {
