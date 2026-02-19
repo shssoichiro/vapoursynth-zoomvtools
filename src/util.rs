@@ -7,9 +7,10 @@ mod satd;
 #[cfg(test)]
 mod tests;
 
-use std::{fmt::Display, num::NonZeroUsize};
+use std::{fmt::Display, num::NonZeroUsize, slice::SliceIndex};
 
 pub use block_functions::*;
+use cfg_if::cfg_if;
 #[cfg(feature = "bench")]
 pub use luma::*;
 pub use math::*;
@@ -101,6 +102,39 @@ pub fn vs_bitblt<T: Pixel>(
             let dest_start = i * dest_stride;
             dest[dest_start..dest_start + row_size]
                 .copy_from_slice(&src[src_start..src_start + row_size]);
+        }
+    }
+}
+
+#[allow(
+    clippy::inline_always,
+    reason = "intended as a thin runtime-elided wrapper"
+)]
+#[inline(always)]
+pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<[T]>>::Output {
+    cfg_if! {
+        if #[cfg(debug_assertions)] {
+            arr.get(index).expect("array index out of bounds")
+        } else {
+            unsafe{ arr.get_unchecked(index) }
+        }
+    }
+}
+
+#[allow(
+    clippy::inline_always,
+    reason = "intended as a thin runtime-elided wrapper"
+)]
+#[inline(always)]
+pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
+    arr: &mut [T],
+    index: I,
+) -> &mut <I as SliceIndex<[T]>>::Output {
+    cfg_if! {
+        if #[cfg(debug_assertions)] {
+            arr.get_mut(index).expect("array index out of bounds")
+        } else {
+            unsafe{ arr.get_unchecked_mut(index) }
         }
     }
 }

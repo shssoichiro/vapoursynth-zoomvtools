@@ -5,7 +5,7 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
 use smallvec::SmallVec;
-use vapoursynth::{frame::Frame, prelude::FrameRef};
+use vapoursynth::frame::Frame;
 
 use crate::{
     mv_plane::MVPlane,

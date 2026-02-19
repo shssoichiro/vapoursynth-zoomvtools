@@ -15,7 +15,11 @@ pub use bilinear::{
 };
 pub use wiener::{refine_horizontal_wiener, refine_vertical_wiener};
 
-use crate::{mv_plane::MVPlane, pad::pad_reference_frame, util::Pixel};
+use crate::{
+    mv_plane::MVPlane,
+    pad::pad_reference_frame,
+    util::{Pixel, get_dbg, get_dbg_mut},
+};
 
 /// Function pointer type for sub-pixel refinement functions.
 ///
@@ -61,16 +65,17 @@ impl MVPlane {
             p3 += offset;
         }
 
+        #[warn(clippy::indexing_slicing, reason = "hot loop, use get_dbg")]
         for _h in 0..self.height.get() {
             for w in 0..self.width.get() {
-                dest[p1 + w] = src_2x[(w << 1) + 1];
-                dest[p2 + w] = src_2x[(w << 1) + src_2x_pitch.get()];
-                dest[p3 + w] = src_2x[(w << 1) + src_2x_pitch.get() + 1];
+                *get_dbg_mut(dest, p1 + w) = *get_dbg(src_2x, (w << 1) + 1);
+                *get_dbg_mut(dest, p2 + w) = *get_dbg(src_2x, (w << 1) + src_2x_pitch.get());
+                *get_dbg_mut(dest, p3 + w) = *get_dbg(src_2x, (w << 1) + src_2x_pitch.get() + 1);
             }
             p1 += self.pitch.get();
             p2 += self.pitch.get();
             p3 += self.pitch.get();
-            src_2x = &src_2x[src_2x_pitch.get() * 2..];
+            src_2x = get_dbg(src_2x, src_2x_pitch.get() * 2..);
         }
 
         if !is_ext_padded {
@@ -131,28 +136,36 @@ impl MVPlane {
             }
         }
 
+        #[warn(clippy::indexing_slicing, reason = "hot loop, use get_dbg")]
         for _h in 0..self.height.get() {
             for w in 0..self.width.get() {
-                dest[pp[1] + w] = src_2x[(w << 2) + 1];
-                dest[pp[2] + w] = src_2x[(w << 2) + 2];
-                dest[pp[3] + w] = src_2x[(w << 2) + 3];
-                dest[pp[4] + w] = src_2x[(w << 2) + src_2x_pitch.get()];
-                dest[pp[5] + w] = src_2x[(w << 2) + src_2x_pitch.get() + 1];
-                dest[pp[6] + w] = src_2x[(w << 2) + src_2x_pitch.get() + 2];
-                dest[pp[7] + w] = src_2x[(w << 2) + src_2x_pitch.get() + 3];
-                dest[pp[8] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 2];
-                dest[pp[9] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 2 + 1];
-                dest[pp[10] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 2 + 2];
-                dest[pp[11] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 2 + 3];
-                dest[pp[12] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 3];
-                dest[pp[13] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 3 + 1];
-                dest[pp[14] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 3 + 2];
-                dest[pp[15] + w] = src_2x[(w << 2) + src_2x_pitch.get() * 3 + 3];
+                *get_dbg_mut(dest, pp[1] + w) = *get_dbg(src_2x, (w << 2) + 1);
+                *get_dbg_mut(dest, pp[2] + w) = *get_dbg(src_2x, (w << 2) + 2);
+                *get_dbg_mut(dest, pp[3] + w) = *get_dbg(src_2x, (w << 2) + 3);
+                *get_dbg_mut(dest, pp[4] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get());
+                *get_dbg_mut(dest, pp[5] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() + 1);
+                *get_dbg_mut(dest, pp[6] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() + 2);
+                *get_dbg_mut(dest, pp[7] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() + 3);
+                *get_dbg_mut(dest, pp[8] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2);
+                *get_dbg_mut(dest, pp[9] + w) =
+                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 1);
+                *get_dbg_mut(dest, pp[10] + w) =
+                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 2);
+                *get_dbg_mut(dest, pp[11] + w) =
+                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 3);
+                *get_dbg_mut(dest, pp[12] + w) =
+                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3);
+                *get_dbg_mut(dest, pp[13] + w) =
+                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 1);
+                *get_dbg_mut(dest, pp[14] + w) =
+                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 2);
+                *get_dbg_mut(dest, pp[15] + w) =
+                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 3);
             }
             for ppi in pp[1..16].iter_mut() {
                 *ppi += self.pitch.get();
             }
-            src_2x = &src_2x[src_2x_pitch.get() * 4..];
+            src_2x = get_dbg(src_2x, src_2x_pitch.get() * 4..);
         }
 
         if !is_ext_padded {

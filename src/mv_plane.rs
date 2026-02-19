@@ -5,7 +5,6 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
 use smallvec::SmallVec;
-use vapoursynth::prelude::FrameRef;
 
 use crate::{
     average::average2,

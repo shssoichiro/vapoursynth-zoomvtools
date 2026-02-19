@@ -1,4 +1,5 @@
 #![allow(clippy::undocumented_unsafe_blocks)]
+#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
 
 #[cfg(target_arch = "x86")]
 use std::arch::x86::*;
@@ -6,7 +7,7 @@ use std::arch::x86::*;
 use std::arch::x86_64::*;
 use std::{mem::size_of, num::NonZeroUsize};
 
-use crate::util::Pixel;
+use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
 #[target_feature(enable = "avx2")]
 pub(super) fn reduce_bilinear<T: Pixel>(
@@ -243,7 +244,7 @@ unsafe fn reduce_bilinear_horizontal_inplace_u8(
         let mut x = 1;
 
         // We can process 16 output pixels at a time (64 input pixels)
-        while x + 16 <= dest_width - 1 {
+        while x + 16 < dest_width {
             // Load 64 input pixels for 16 output pixels
             // We need to load with proper alignment for shuffles
             let mut results = [0u8; 16];
@@ -254,12 +255,12 @@ unsafe fn reduce_bilinear_horizontal_inplace_u8(
                 let b = *dest_ptr.add(idx * 2) as u16;
                 let c = *dest_ptr.add(idx * 2 + 1) as u16;
                 let d = *dest_ptr.add(idx * 2 + 2) as u16;
-                results[i] = ((a + (b + c) * 3 + d + 4) / 8) as u8;
+                *get_dbg_mut(&mut results, i) = ((a + (b + c) * 3 + d + 4) / 8) as u8;
             }
 
             // Store results
             for i in 0..16 {
-                *dest_ptr.add(x + i) = results[i];
+                *dest_ptr.add(x + i) = *get_dbg(&results, i);
             }
 
             x += 16;
@@ -471,7 +472,7 @@ unsafe fn reduce_bilinear_horizontal_inplace_u16(
         let mut x = 1;
 
         // Process 8 output pixels at a time (32 input pixels)
-        while x + 8 <= dest_width - 1 {
+        while x + 8 < dest_width {
             let mut results = [0u16; 8];
 
             for i in 0..8 {
@@ -480,12 +481,12 @@ unsafe fn reduce_bilinear_horizontal_inplace_u16(
                 let b = *dest_ptr.add(idx * 2) as u32;
                 let c = *dest_ptr.add(idx * 2 + 1) as u32;
                 let d = *dest_ptr.add(idx * 2 + 2) as u32;
-                results[i] = ((a + (b + c) * 3 + d + 4) / 8) as u16;
+                *get_dbg_mut(&mut results, i) = ((a + (b + c) * 3 + d + 4) / 8) as u16;
             }
 
             // Store results
             for i in 0..8 {
-                *dest_ptr.add(x + i) = results[i];
+                *dest_ptr.add(x + i) = *get_dbg(&results, i);
             }
 
             x += 8;

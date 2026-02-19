@@ -1,3 +1,5 @@
+#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
+
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
@@ -7,7 +9,7 @@ use fftw::{
 };
 use num_traits::clamp;
 
-use crate::util::{Pixel, round_ties_to_even};
+use crate::util::{Pixel, get_dbg, get_dbg_mut, round_ties_to_even};
 
 pub struct DctHelper {
     size_x: NonZeroUsize,
@@ -71,8 +73,14 @@ impl DctHelper {
 
     fn pixels_to_float_src<T: Pixel>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
         for j in 0..(self.size_y.get()) {
-            let f_src = &mut self.src[j * self.size_x.get()..][..self.size_x.get()];
-            let p_src = &src_plane[j * src_pitch.get()..][..self.size_x.get()];
+            let f_src = get_dbg_mut(
+                get_dbg_mut(&mut self.src, j * self.size_x.get()..),
+                ..self.size_x.get(),
+            );
+            let p_src = get_dbg(
+                get_dbg(src_plane, j * src_pitch.get()..),
+                ..self.size_x.get(),
+            );
             for (f, p) in f_src.iter_mut().zip(p_src.iter()) {
                 *f = p.to_f32().expect("fits in f32");
             }
@@ -88,8 +96,11 @@ impl DctHelper {
         let pixel_half = 1 << (self.bits_per_sample.get() as usize - 1);
 
         for j in 0..(self.size_y.get()) {
-            let real_data = &real_data[j * self.size_x.get()..][..self.size_x.get()];
-            let dst = &mut dst[j * dst_pitch.get()..][..self.size_x.get()];
+            let real_data = get_dbg(
+                get_dbg(real_data, j * self.size_x.get()..),
+                ..self.size_x.get(),
+            );
+            let dst = get_dbg_mut(get_dbg_mut(dst, j * dst_pitch.get()..), ..self.size_x.get());
             for (f, p) in real_data.iter().zip(dst.iter_mut()) {
                 // to be compatible with integer DCTINT8
                 let f = *f * sqrt_2_div_2;
@@ -100,10 +111,11 @@ impl DctHelper {
         }
 
         // to be compatible with integer DCTINT8
-        let f = real_data[0] * 0.5;
+        let f = *get_dbg(real_data, 0) * 0.5;
         let integ = round_ties_to_even(f) as i32;
         // DC
-        dst[0] = T::from(clamp((integ >> self.dct_shift0) + pixel_half, 0, pixel_max))
-            .expect("clamp guarantees in range");
+        *get_dbg_mut(dst, 0) =
+            T::from(clamp((integ >> self.dct_shift0) + pixel_half, 0, pixel_max))
+                .expect("clamp guarantees in range");
     }
 }

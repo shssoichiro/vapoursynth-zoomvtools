@@ -1,4 +1,5 @@
 #![allow(clippy::undocumented_unsafe_blocks)]
+#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
 
 use std::num::{NonZeroU8, NonZeroUsize};
 

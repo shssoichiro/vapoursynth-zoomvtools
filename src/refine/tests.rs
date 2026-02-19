@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
+#![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
 use std::num::{NonZeroU8, NonZeroUsize};
 

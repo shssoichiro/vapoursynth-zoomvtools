@@ -1,3 +1,5 @@
+#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
+
 use std::num::NonZeroUsize;
 
 use crate::util::Pixel;

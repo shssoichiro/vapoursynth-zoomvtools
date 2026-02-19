@@ -488,7 +488,7 @@ impl<'core> Recalculate<'core> {
                 src_gof.update(src_pitch);
                 ref_gof.update(ref_pitch);
 
-                let mut dct_helper = if (1..=4).contains(&(self.dct_mode as _)) {
+                let dct_helper = if (1..=4).contains(&(self.dct_mode as _)) {
                     Some(DctHelper::new(
                         self.analysis_data.blk_size_x,
                         self.analysis_data.blk_size_y,
@@ -510,7 +510,7 @@ impl<'core> Recalculate<'core> {
                     self.penalty_new,
                     field_shift,
                     self.th_sad,
-                    dct_helper.as_mut(),
+                    dct_helper,
                     self.dct_mode,
                     self.smooth,
                     self.meander,

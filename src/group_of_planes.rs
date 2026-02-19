@@ -4,7 +4,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use vapoursynth::{frame::Frame, prelude::FrameRef};
+use vapoursynth::frame::Frame;
 
 use crate::{
     dct::DctHelper,
@@ -13,7 +13,7 @@ use crate::{
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MotionFlags, PenaltyScaling, SearchType, Subpel},
     plane_of_blocks::{MvsOutput, PlaneOfBlocks},
-    util::{Pixel, median},
+    util::{Pixel, get_dbg, get_dbg_mut, median},
 };
 
 #[allow(dead_code)]
@@ -432,6 +432,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
     }
 }
 
+#[warn(clippy::indexing_slicing, reason = "hot function, use get_dbg")]
 fn extra_divide_block_data(
     out: &mut MvsOutput,
     in_idx: usize,
@@ -442,7 +443,7 @@ fn extra_divide_block_data(
     // SAFETY: Size is checked
     let mut block: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            out.block_data[in_idx + bx * MV_SIZE..][..MV_SIZE]
+            get_dbg(get_dbg(&out.block_data, in_idx + bx * MV_SIZE..), ..MV_SIZE)
                 .try_into()
                 .expect("slice with incorrect length"),
         )
@@ -450,17 +451,27 @@ fn extra_divide_block_data(
     block.sad >>= 2;
 
     let block_bytes = block.bytes();
-    let data = &mut out.block_data[out_idx..];
+    let data = get_dbg_mut(&mut out.block_data, out_idx..);
     // top left subblock
-    data[bx * 2 * MV_SIZE..][..MV_SIZE].copy_from_slice(block_bytes);
+    get_dbg_mut(get_dbg_mut(data, bx * 2 * MV_SIZE..), ..MV_SIZE).copy_from_slice(block_bytes);
     // top right subblock
-    data[(bx * 2 + 1) * MV_SIZE..][..MV_SIZE].copy_from_slice(block_bytes);
+    get_dbg_mut(get_dbg_mut(data, (bx * 2 + 1) * MV_SIZE..), ..MV_SIZE)
+        .copy_from_slice(block_bytes);
     // bottom left subblock
-    data[(bx * 2 + blk_x * 2) * MV_SIZE..][..MV_SIZE].copy_from_slice(block_bytes);
+    get_dbg_mut(
+        get_dbg_mut(data, (bx * 2 + blk_x * 2) * MV_SIZE..),
+        ..MV_SIZE,
+    )
+    .copy_from_slice(block_bytes);
     // bottom right subblock
-    data[(bx * 2 + blk_x * 2 + 1) * MV_SIZE..][..MV_SIZE].copy_from_slice(block_bytes);
+    get_dbg_mut(
+        get_dbg_mut(data, (bx * 2 + blk_x * 2 + 1) * MV_SIZE..),
+        ..MV_SIZE,
+    )
+    .copy_from_slice(block_bytes);
 }
 
+#[warn(clippy::indexing_slicing, reason = "hot function, use get_dbg")]
 fn get_median(v: &mut MotionVector, v1: MotionVector, v2: MotionVector, v3: MotionVector) {
     v.x = median(v1.x, v2.x, v3.x);
     v.y = median(v1.y, v2.y, v3.y);
@@ -474,6 +485,7 @@ fn get_median(v: &mut MotionVector, v1: MotionVector, v2: MotionVector, v3: Moti
     v.y = v1.y;
 }
 
+#[warn(clippy::indexing_slicing, reason = "hot function, use get_dbg")]
 fn assign_median(
     out: &mut MvsOutput,
     in_idx: usize,
@@ -487,24 +499,30 @@ fn assign_median(
     // SAFETY: block data is always transmuted to and from `MotionVector`s
     let blkin_1: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            out.block_data[in_idx + in_1_offset * MV_SIZE..][..MV_SIZE]
-                .try_into()
-                .expect("slice with incorrect length"),
+            get_dbg(
+                get_dbg(&out.block_data, in_idx + in_1_offset * MV_SIZE..),
+                ..MV_SIZE,
+            )
+            .try_into()
+            .expect("slice with incorrect length"),
         )
     };
     // SAFETY: block data is always transmuted to and from `MotionVector`s
     let blkin_2: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            out.block_data[in_idx + in_2_offset * MV_SIZE..][..MV_SIZE]
-                .try_into()
-                .expect("slice with incorrect length"),
+            get_dbg(
+                get_dbg(&out.block_data, in_idx + in_2_offset * MV_SIZE..),
+                ..MV_SIZE,
+            )
+            .try_into()
+            .expect("slice with incorrect length"),
         )
     };
     // SAFETY: block data is always transmuted to and from `MotionVector`s
     let blkin_3: MotionVector = unsafe {
         let start_idx = (in_idx as isize + in_3_offset * MV_SIZE as isize) as usize;
         transmute::<[u8; MV_SIZE], _>(
-            out.block_data[start_idx..][..MV_SIZE]
+            get_dbg(get_dbg(&out.block_data, start_idx..), ..MV_SIZE)
                 .try_into()
                 .expect("slice with incorrect length"),
         )
@@ -512,11 +530,18 @@ fn assign_median(
     // SAFETY: block data is always transmuted to and from `MotionVector`s
     let mut blkout: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            out.block_data[out_idx + out_offset * MV_SIZE..][..MV_SIZE]
-                .try_into()
-                .expect("slice with incorrect length"),
+            get_dbg(
+                get_dbg(&out.block_data, out_idx + out_offset * MV_SIZE..),
+                ..MV_SIZE,
+            )
+            .try_into()
+            .expect("slice with incorrect length"),
         )
     };
     get_median(&mut blkout, blkin_1, blkin_2, blkin_3);
-    out.block_data[out_idx + out_offset * MV_SIZE..][..MV_SIZE].copy_from_slice(blkout.bytes());
+    get_dbg_mut(
+        get_dbg_mut(&mut out.block_data, out_idx + out_offset * MV_SIZE..),
+        ..MV_SIZE,
+    )
+    .copy_from_slice(blkout.bytes());
 }

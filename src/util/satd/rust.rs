@@ -1,3 +1,5 @@
+#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
+
 use std::{
     mem::size_of,
     num::NonZeroUsize,
@@ -6,7 +8,7 @@ use std::{
 
 use num_traits::{One, PrimInt, WrappingAdd};
 
-use crate::util::Pixel;
+use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
 #[must_use]
 #[cfg(any(test, feature = "bench"))]
@@ -61,15 +63,15 @@ pub(crate) fn get_satd_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
             // perf: branch is elided via generics at compile time
             sum += match size_of::<T>() {
                 1 => satd_8x4::<T, u16, u32>(
-                    &src[y * src_pitch.get() + x..],
+                    get_dbg(src, y * src_pitch.get() + x..),
                     src_pitch,
-                    &ref_[y * ref_pitch.get() + x..],
+                    get_dbg(ref_, y * ref_pitch.get() + x..),
                     ref_pitch,
                 ),
                 2 => satd_8x4::<T, u32, u64>(
-                    &src[y * src_pitch.get() + x..],
+                    get_dbg(src, y * src_pitch.get() + x..),
                     src_pitch,
-                    &ref_[y * ref_pitch.get() + x..],
+                    get_dbg(ref_, y * ref_pitch.get() + x..),
                     ref_pitch,
                 ),
                 _ => unreachable!(),
@@ -100,12 +102,12 @@ fn satd_4x4<
         let src_offset = i * src_pitch.get();
         let ref_offset = i * ref_pitch.get();
 
-        let src_row = &src[src_offset..src_offset + 4];
-        let ref_row = &ref_[ref_offset..ref_offset + 4];
+        let src_row = get_dbg(get_dbg(src, src_offset..), ..4);
+        let ref_row = get_dbg(get_dbg(ref_, ref_offset..), ..4);
 
         let diff = |idx: usize| -> SUM2 {
-            let s: i32 = src_row[idx].to_i32().expect("fits in i32");
-            let r: i32 = ref_row[idx].to_i32().expect("fits in i32");
+            let s: i32 = get_dbg(src_row, idx).to_i32().expect("fits in i32");
+            let r: i32 = get_dbg(ref_row, idx).to_i32().expect("fits in i32");
             SUM2::from_diff(s - r)
         };
 
@@ -115,15 +117,24 @@ fn satd_4x4<
         a[2] = diff(2);
         a[3] = diff(3);
         b[1] = (a[2] + a[3]) + ((a[2] - a[3]) << bits_per_sum);
-        tmp[i][0] = b[0] + b[1];
-        tmp[i][1] = b[0] - b[1];
+        *get_dbg_mut(get_dbg_mut(&mut tmp, i), 0) = b[0] + b[1];
+        *get_dbg_mut(get_dbg_mut(&mut tmp, i), 1) = b[0] - b[1];
     }
 
     let one = SUM2::one();
     let mask = (one << bits_per_sum) - one;
     for i in 0..2 {
         let [ref mut d0, ref mut d1, ref mut d2, ref mut d3] = a;
-        hadamard4(d0, d1, d2, d3, tmp[0][i], tmp[1][i], tmp[2][i], tmp[3][i]);
+        hadamard4(
+            d0,
+            d1,
+            d2,
+            d3,
+            *get_dbg(get_dbg(&tmp, 0), i),
+            *get_dbg(get_dbg(&tmp, 1), i),
+            *get_dbg(get_dbg(&tmp, 2), i),
+            *get_dbg(get_dbg(&tmp, 3), i),
+        );
         a[0] = abs2::<SUM1, SUM2>(a[0])
             + abs2::<SUM1, SUM2>(a[1])
             + abs2::<SUM1, SUM2>(a[2])
@@ -168,12 +179,12 @@ fn satd_8x4<
         let src_offset = i * src_pitch.get();
         let ref_offset = i * ref_pitch.get();
 
-        let src_row = &src[src_offset..src_offset + 8];
-        let ref_row = &ref_[ref_offset..ref_offset + 8];
+        let src_row = get_dbg(get_dbg(src, src_offset..), ..8);
+        let ref_row = get_dbg(get_dbg(ref_, ref_offset..), ..8);
 
         let diff = |idx: usize| -> SUM2 {
-            let s: i32 = src_row[idx].to_i32().expect("fits in i32");
-            let r: i32 = ref_row[idx].to_i32().expect("fits in i32");
+            let s: i32 = get_dbg(src_row, idx).to_i32().expect("fits in i32");
+            let r: i32 = get_dbg(ref_row, idx).to_i32().expect("fits in i32");
             SUM2::from_diff(s - r)
         };
 
@@ -181,13 +192,22 @@ fn satd_8x4<
         a[1] = diff(1).wrapping_add(&(diff(5) << bits_per_sum));
         a[2] = diff(2).wrapping_add(&(diff(6) << bits_per_sum));
         a[3] = diff(3).wrapping_add(&(diff(7) << bits_per_sum));
-        let [ref mut d0, ref mut d1, ref mut d2, ref mut d3] = tmp[i];
+        let [d0, d1, d2, d3] = get_dbg_mut(&mut tmp, i);
         hadamard4(d0, d1, d2, d3, a[0], a[1], a[2], a[3]);
     }
 
     for i in 0..4 {
         let [ref mut d0, ref mut d1, ref mut d2, ref mut d3] = a;
-        hadamard4(d0, d1, d2, d3, tmp[0][i], tmp[1][i], tmp[2][i], tmp[3][i]);
+        hadamard4(
+            d0,
+            d1,
+            d2,
+            d3,
+            *get_dbg(get_dbg(&tmp, 0), i),
+            *get_dbg(get_dbg(&tmp, 1), i),
+            *get_dbg(get_dbg(&tmp, 2), i),
+            *get_dbg(get_dbg(&tmp, 3), i),
+        );
         sum += abs2::<SUM1, SUM2>(a[0])
             + abs2::<SUM1, SUM2>(a[1])
             + abs2::<SUM1, SUM2>(a[2])

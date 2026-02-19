@@ -7,7 +7,7 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
 use smallvec::SmallVec;
-use vapoursynth::{format::Format, frame::Frame, prelude::FrameRef};
+use vapoursynth::{format::Format, frame::Frame};
 
 use crate::{
     mv_frame::MVFrame,
@@ -78,7 +78,7 @@ impl MVGroupOfFrames {
                     i,
                     this.pel,
                     this.vpad[plane],
-                    match i {
+                    match plane {
                         0 => pitch.0,
                         1 => pitch.1.expect("should be set here"),
                         2 => pitch.2.expect("should be set here"),

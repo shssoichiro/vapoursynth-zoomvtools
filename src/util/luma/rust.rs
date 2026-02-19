@@ -1,6 +1,8 @@
+#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
+
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::{Pixel, get_dbg};
 
 #[must_use]
 #[cfg(any(test, feature = "bench"))]
@@ -36,7 +38,7 @@ pub(crate) fn luma_sum_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
 ) -> u64 {
     let mut luma_sum = 0u64;
     for j in 0..HEIGHT {
-        let src_row = &src[j * src_pitch.get()..][..WIDTH];
+        let src_row = get_dbg(get_dbg(src, j * src_pitch.get()..), ..WIDTH);
         for &pix in src_row {
             let pixel_value: u64 = pix.to_u64().expect("fits in u64");
             luma_sum += pixel_value;

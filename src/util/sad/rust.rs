@@ -1,6 +1,8 @@
+#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
+
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::{Pixel, get_dbg};
 
 #[must_use]
 #[cfg(any(test, feature = "bench"))]
@@ -55,8 +57,8 @@ pub(crate) fn get_sad_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
 ) -> u64 {
     let mut sum = 0;
     for y in 0..HEIGHT {
-        let src_row = &src[y * src_pitch.get()..][..WIDTH];
-        let ref_row = &ref_[y * ref_pitch.get()..][..WIDTH];
+        let src_row = get_dbg(get_dbg(src, y * src_pitch.get()..), ..WIDTH);
+        let ref_row = get_dbg(get_dbg(ref_, y * ref_pitch.get()..), ..WIDTH);
         sum += src_row.iter().zip(ref_row.iter()).fold(0, |acc, (s, r)| {
             if size_of::<T>() == 1 {
                 // smaller types for 8-bit for faster code generation
