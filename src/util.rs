@@ -108,7 +108,7 @@ pub fn vs_bitblt<T: Pixel>(
 
 #[allow(
     clippy::inline_always,
-    reason = "intended as a thin runtime-elided wrapper"
+    reason = "intended as a thin compile-time-elided wrapper"
 )]
 #[inline(always)]
 pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<[T]>>::Output {
@@ -123,7 +123,7 @@ pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<
 
 #[allow(
     clippy::inline_always,
-    reason = "intended as a thin runtime-elided wrapper"
+    reason = "intended as a thin compile-time-elided wrapper"
 )]
 #[inline(always)]
 pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
