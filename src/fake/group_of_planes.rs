@@ -1,6 +1,10 @@
 use std::num::NonZeroUsize;
 
-use crate::{fake::plane_of_blocks::FakePlaneOfBlocks, filters::MVAnalysisData, params::Subpel};
+use crate::{
+    fake::{block_data::FakeBlockData, plane_of_blocks::FakePlaneOfBlocks},
+    filters::MVAnalysisData,
+    params::Subpel,
+};
 
 pub struct FakeGroupOfPlanes {
     pub level_count: usize,
@@ -70,6 +74,10 @@ impl FakeGroupOfPlanes {
     }
 
     pub(crate) fn update(&mut self, vectors_data: &[u8]) {
+        todo!()
+    }
+
+    pub(crate) fn get_block(&self, level: usize, blk: i32) -> FakeBlockData {
         todo!()
     }
 }

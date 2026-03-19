@@ -799,7 +799,158 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.dy_min = -(self.y[0] << LOG_PEL);
 
                 // get and interplolate old vectors
-                todo!("c line 1501");
+                let center_x =
+                    self.blk_size_x.get() / 2 + (self.blk_size_x.get() - self.overlap_x) * blk_x;
+                let blk_x_old =
+                    (center_x as i32 - blk_size_x_old.get() as i32 / 2) / step_x_old as i32;
+                let center_y =
+                    self.blk_size_y.get() / 2 + (self.blk_size_y.get() - self.overlap_y) * blk_y;
+                let blk_y_old =
+                    (center_y as i32 - blk_size_y_old.get() as i32 / 2) / step_y_old as i32;
+
+                let delta_x = min(
+                    center_x as i32,
+                    blk_size_x_old.get() as i32 / 2 + step_x_old as i32 * blk_x_old,
+                );
+                let delta_y = min(
+                    center_y as i32,
+                    blk_size_y_old.get() as i32 / 2 + step_y_old as i32 * blk_y_old,
+                );
+
+                let blk_x_old1 = min(blk_x_old - 1, max(0, blk_x_old));
+                let blk_x_old2 = min(blk_x_old - 1, max(0, blk_x_old + 1));
+                let blk_y_old1 = min(blk_y_old - 1, max(0, blk_y_old));
+                let blk_y_old2 = min(blk_y_old - 1, max(0, blk_y_old + 1));
+
+                let mut vector_old = if smooth {
+                    // interpolate
+                    let vector_old1 = fake_gop
+                        .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old)
+                        .vector;
+                    let vector_old2 = fake_gop
+                        .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old)
+                        .vector;
+                    let vector_old3 = fake_gop
+                        .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old)
+                        .vector;
+                    let vector_old4 = fake_gop
+                        .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old)
+                        .vector;
+
+                    // scaled by nStepXold to skip slow division
+                    let vector1_x = vector_old1.x * step_x_old as i32
+                        + delta_x * (vector_old2.x - vector_old1.x);
+                    let vector1_y = vector_old1.y * step_x_old as i32
+                        + delta_x * (vector_old2.y - vector_old1.y);
+                    let vector1_sad = vector_old1.sad * step_x_old as i64
+                        + delta_x as i64 * (vector_old2.sad - vector_old1.sad);
+
+                    let vector2_x = vector_old3.x * step_x_old as i32
+                        + delta_x * (vector_old4.x - vector_old3.x);
+                    let vector2_y = vector_old3.y * step_x_old as i32
+                        + delta_x * (vector_old4.y - vector_old3.y);
+                    let vector2_sad = vector_old3.sad * step_x_old as i64
+                        + delta_x as i64 * (vector_old4.sad - vector_old3.sad);
+
+                    MotionVector {
+                        x: (vector1_x + delta_y * (vector2_x - vector1_x) / step_y_old as i32)
+                            / step_x_old as i32,
+                        y: (vector1_y + delta_y * (vector2_y - vector1_y) / step_y_old as i32)
+                            / step_x_old as i32,
+                        sad: (vector1_sad
+                            + delta_y as i64 * (vector2_sad - vector1_sad) / step_y_old as i64)
+                            / step_x_old as i64,
+                    }
+                } else {
+                    // nearest
+                    if delta_x * 2 < step_x_old as i32 && delta_y * 2 < step_y_old as i32 {
+                        fake_gop
+                            .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old)
+                            .vector
+                    } else if delta_x * 2 >= step_x_old as i32 && delta_y * 2 < step_y_old as i32 {
+                        fake_gop
+                            .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old)
+                            .vector
+                    } else if delta_x * 2 < step_x_old as i32 && delta_y * 2 >= step_y_old as i32 {
+                        fake_gop
+                            .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old)
+                            .vector
+                    } else {
+                        fake_gop
+                            .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old)
+                            .vector
+                    }
+                };
+
+                // scale vector to new nPel
+                vector_old.x = (vector_old.x << LOG_PEL) >> log_pel_old;
+                vector_old.y = (vector_old.y << LOG_PEL) >> log_pel_old;
+
+                self.predictor = self.clip_mv(vector_old);
+                self.predictor.sad = vector_old.sad
+                    * (self.blk_size_x.get() * self.blk_size_y.get()) as i64
+                    / (blk_size_x_old.get() * blk_size_y_old.get()) as i64;
+                self.best_mv = self.predictor;
+
+                // update SAD
+                if (1..=4).contains(&DCT_MODE) {
+                    // DCT method (luma only - currently use normal spatial SAD chroma)
+                    // make dct of source block
+                    // don't do the slow dct conversion if SATD used
+                    self.dct
+                        .as_mut()
+                        .expect("dct helper is initialized")
+                        .bytes_2d(
+                            src_frame_data.plane(0)?,
+                            self.src_pitch[0],
+                            &mut self.dct_src,
+                            self.dct_pitch,
+                        )?;
+                }
+                if DCT_MODE >= 3 {
+                    // most use it and it should be fast anyway
+                    self.src_luma =
+                        (self.block_fns.luma_sum)(src_frame_data.plane(0)?, self.src_pitch[0]);
+                }
+                let mut sad = self.luma_sad::<DCT_MODE>(
+                    src_frame_data.plane(0)?,
+                    self.src_pitch[0],
+                    self.get_ref_block::<LOG_PEL>(
+                        ref_frame,
+                        ref_frame_data.plane(0)?,
+                        self.predictor.x,
+                        self.predictor.y,
+                    ),
+                    self.ref_pitch[0],
+                );
+                if self.chroma {
+                    sad += self.chroma_sad(
+                        src_frame_data.plane(1)?,
+                        self.src_pitch[1],
+                        self.get_ref_block_u::<LOG_PEL>(
+                            ref_frame,
+                            ref_frame_data.plane(1)?,
+                            self.predictor.x,
+                            self.predictor.y,
+                        ),
+                        self.ref_pitch[1],
+                    );
+                    sad += self.chroma_sad(
+                        src_frame_data.plane(2)?,
+                        self.src_pitch[2],
+                        self.get_ref_block_v::<LOG_PEL>(
+                            ref_frame,
+                            ref_frame_data.plane(2)?,
+                            self.predictor.x,
+                            self.predictor.y,
+                        ),
+                        self.ref_pitch[2],
+                    );
+                }
+                self.best_mv.sad = sad as i64;
+                self.min_cost = sad as i64;
+
+                todo!("c line 1575: if (pob->bestMV.sad > thSAD)");
 
                 // increment indexes
                 if iblk_x < self.blk_x.get() - 1 {
