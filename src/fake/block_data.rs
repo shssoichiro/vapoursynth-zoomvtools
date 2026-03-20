@@ -8,7 +8,7 @@ pub struct FakeBlockData {
 }
 
 impl FakeBlockData {
-    pub(crate) fn update(&self, src: MotionVector) {
-        todo!()
+    pub(crate) fn update(&mut self, src: MotionVector) {
+        self.vector = src;
     }
 }

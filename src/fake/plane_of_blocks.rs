@@ -57,7 +57,7 @@ impl FakePlaneOfBlocks {
         }
     }
 
-    pub(crate) fn update(&self, data: &[u8]) {
+    pub(crate) fn update(&mut self, data: &[u8]) {
         // SAFETY: we know the size and layout of the data
         let blocks: &[MotionVector] = unsafe {
             core::ptr::slice_from_raw_parts(

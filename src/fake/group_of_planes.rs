@@ -76,7 +76,7 @@ impl FakeGroupOfPlanes {
     }
 
     pub(crate) fn update(&mut self, vectors_data: &[u8]) -> Result<()> {
-        self.validity = Self::get_validity(vectors_data);
+        self.validity = Self::get_validity(vectors_data)?;
 
         let mut offset = 2 * size_of::<i32>();
         for i in (0..self.level_count).rev() {
@@ -93,7 +93,9 @@ impl FakeGroupOfPlanes {
         self.planes[level].get_block(blk)
     }
 
-    fn get_validity(vectors_data: &[u8]) -> bool {
-        todo!()
+    fn get_validity(vectors_data: &[u8]) -> Result<bool> {
+        let validity =
+            i32::from_le_bytes(vectors_data[size_of::<i32>()..][..size_of::<i32>()].try_into()?);
+        Ok(validity > 0)
     }
 }
