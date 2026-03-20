@@ -1,5 +1,7 @@
 use std::num::NonZeroUsize;
 
+use anyhow::Result;
+
 use crate::{
     fake::{block_data::FakeBlockData, plane_of_blocks::FakePlaneOfBlocks},
     filters::MVAnalysisData,
@@ -73,11 +75,25 @@ impl FakeGroupOfPlanes {
         }
     }
 
-    pub(crate) fn update(&mut self, vectors_data: &[u8]) {
-        todo!()
+    pub(crate) fn update(&mut self, vectors_data: &[u8]) -> Result<()> {
+        self.validity = Self::get_validity(vectors_data);
+
+        let mut offset = 2 * size_of::<i32>();
+        for i in (0..self.level_count).rev() {
+            self.planes[i].update(&vectors_data[(offset + size_of::<i32>())..]);
+
+            let size = i32::from_le_bytes(vectors_data[offset..][..size_of::<i32>()].try_into()?);
+            offset += size as usize;
+        }
+
+        Ok(())
     }
 
-    pub(crate) fn get_block(&self, level: usize, blk: i32) -> FakeBlockData {
+    pub(crate) fn get_block(&self, level: usize, blk: usize) -> &FakeBlockData {
+        self.planes[level].get_block(blk)
+    }
+
+    fn get_validity(vectors_data: &[u8]) -> bool {
         todo!()
     }
 }

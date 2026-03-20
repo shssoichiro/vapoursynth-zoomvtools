@@ -6,3 +6,9 @@ pub struct FakeBlockData {
     pub y: i32,
     pub vector: MotionVector,
 }
+
+impl FakeBlockData {
+    pub(crate) fn update(&self, src: MotionVector) {
+        todo!()
+    }
+}

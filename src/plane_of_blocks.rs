@@ -825,16 +825,16 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 let mut vector_old = if smooth {
                     // interpolate
                     let vector_old1 = fake_gop
-                        .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old as i32)
+                        .get_block(0, (blk_x_old1 + blk_y_old1 * blk_x_old as i32) as usize)
                         .vector;
                     let vector_old2 = fake_gop
-                        .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old as i32)
+                        .get_block(0, (blk_x_old2 + blk_y_old1 * blk_x_old as i32) as usize)
                         .vector;
                     let vector_old3 = fake_gop
-                        .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old as i32)
+                        .get_block(0, (blk_x_old1 + blk_y_old2 * blk_x_old as i32) as usize)
                         .vector;
                     let vector_old4 = fake_gop
-                        .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old as i32)
+                        .get_block(0, (blk_x_old2 + blk_y_old2 * blk_x_old as i32) as usize)
                         .vector;
 
                     // scaled by nStepXold to skip slow division
@@ -865,19 +865,19 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     // nearest
                     if delta_x * 2 < step_x_old as i32 && delta_y * 2 < step_y_old as i32 {
                         fake_gop
-                            .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old as i32)
+                            .get_block(0, (blk_x_old1 + blk_y_old1 * blk_x_old as i32) as usize)
                             .vector
                     } else if delta_x * 2 >= step_x_old as i32 && delta_y * 2 < step_y_old as i32 {
                         fake_gop
-                            .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old as i32)
+                            .get_block(0, (blk_x_old2 + blk_y_old1 * blk_x_old as i32) as usize)
                             .vector
                     } else if delta_x * 2 < step_x_old as i32 && delta_y * 2 >= step_y_old as i32 {
                         fake_gop
-                            .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old as i32)
+                            .get_block(0, (blk_x_old1 + blk_y_old2 * blk_x_old as i32) as usize)
                             .vector
                     } else {
                         fake_gop
-                            .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old as i32)
+                            .get_block(0, (blk_x_old2 + blk_y_old2 * blk_x_old as i32) as usize)
                             .vector
                     }
                 };
@@ -1018,7 +1018,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             }
         }
 
-        todo!()
+        Ok(())
     }
 
     #[must_use]

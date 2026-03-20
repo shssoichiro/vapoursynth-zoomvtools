@@ -56,4 +56,24 @@ impl FakePlaneOfBlocks {
             blocks,
         }
     }
+
+    pub(crate) fn update(&self, data: &[u8]) {
+        // SAFETY: we know the size and layout of the data
+        let blocks: &[MotionVector] = unsafe {
+            core::ptr::slice_from_raw_parts(
+                data as *const [u8] as *const MotionVector,
+                self.blk_count.get(),
+            )
+            .as_ref()
+        }
+        .expect("reference should be valid");
+
+        for i in 0..self.blk_count.get() {
+            self.blocks[i].update(blocks[i]);
+        }
+    }
+
+    pub(crate) fn get_block(&self, blk: usize) -> &FakeBlockData {
+        &self.blocks[blk]
+    }
 }

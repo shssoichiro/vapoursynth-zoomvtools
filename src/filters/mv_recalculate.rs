@@ -391,7 +391,7 @@ impl<'core> Recalculate<'core> {
                 .get_frame_filter(context, n)
                 .expect("frame should exist");
             let mv_frame_props = mv_frame.props();
-            fake_gop.update(mv_frame_props.get_data(PROP_VECTORS)?);
+            fake_gop.update(mv_frame_props.get_data(PROP_VECTORS)?)?;
         }
 
         let vectors =
