@@ -718,14 +718,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
         // get old vectors plane
         let plane = &fake_gop.planes[0];
-        let blk_x_old = plane.blk_x;
-        let blk_y_old = plane.blk_y;
-        let blk_size_x_old = plane.blk_size_x;
-        let blk_size_y_old = plane.blk_size_y;
+        let blk_x_old = plane.blk_x.get();
+        let blk_y_old = plane.blk_y.get();
+        let blk_size_x_old = plane.blk_size_x.get();
+        let blk_size_y_old = plane.blk_size_y.get();
         let overlap_x_old = plane.overlap_x;
         let overlap_y_old = plane.overlap_y;
-        let step_x_old = blk_size_x_old.get() - overlap_x_old;
-        let step_y_old = blk_size_y_old.get() - overlap_y_old;
+        let step_x_old = blk_size_x_old - overlap_x_old;
+        let step_y_old = blk_size_y_old - overlap_y_old;
         let pel_old = plane.pel;
         let log_pel_old = (pel_old as i32).ilog2();
 
@@ -801,40 +801,40 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 // get and interplolate old vectors
                 let center_x =
                     self.blk_size_x.get() / 2 + (self.blk_size_x.get() - self.overlap_x) * blk_x;
-                let blk_x_old =
-                    (center_x as i32 - blk_size_x_old.get() as i32 / 2) / step_x_old as i32;
+                let blk_x_old_center =
+                    (center_x as i32 - blk_size_x_old as i32 / 2) / step_x_old as i32;
                 let center_y =
                     self.blk_size_y.get() / 2 + (self.blk_size_y.get() - self.overlap_y) * blk_y;
-                let blk_y_old =
-                    (center_y as i32 - blk_size_y_old.get() as i32 / 2) / step_y_old as i32;
+                let blk_y_old_center =
+                    (center_y as i32 - blk_size_y_old as i32 / 2) / step_y_old as i32;
 
                 let delta_x = min(
                     center_x as i32,
-                    blk_size_x_old.get() as i32 / 2 + step_x_old as i32 * blk_x_old,
+                    blk_size_x_old as i32 / 2 + step_x_old as i32 * blk_x_old_center,
                 );
                 let delta_y = min(
                     center_y as i32,
-                    blk_size_y_old.get() as i32 / 2 + step_y_old as i32 * blk_y_old,
+                    blk_size_y_old as i32 / 2 + step_y_old as i32 * blk_y_old_center,
                 );
 
-                let blk_x_old1 = min(blk_x_old - 1, max(0, blk_x_old));
-                let blk_x_old2 = min(blk_x_old - 1, max(0, blk_x_old + 1));
-                let blk_y_old1 = min(blk_y_old - 1, max(0, blk_y_old));
-                let blk_y_old2 = min(blk_y_old - 1, max(0, blk_y_old + 1));
+                let blk_x_old1 = min(blk_x_old as i32 - 1, max(0, blk_x_old_center));
+                let blk_x_old2 = min(blk_x_old as i32 - 1, max(0, blk_x_old_center + 1));
+                let blk_y_old1 = min(blk_y_old as i32 - 1, max(0, blk_y_old_center));
+                let blk_y_old2 = min(blk_y_old as i32 - 1, max(0, blk_y_old_center + 1));
 
                 let mut vector_old = if smooth {
                     // interpolate
                     let vector_old1 = fake_gop
-                        .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old)
+                        .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old as i32)
                         .vector;
                     let vector_old2 = fake_gop
-                        .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old)
+                        .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old as i32)
                         .vector;
                     let vector_old3 = fake_gop
-                        .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old)
+                        .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old as i32)
                         .vector;
                     let vector_old4 = fake_gop
-                        .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old)
+                        .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old as i32)
                         .vector;
 
                     // scaled by nStepXold to skip slow division
@@ -865,19 +865,19 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     // nearest
                     if delta_x * 2 < step_x_old as i32 && delta_y * 2 < step_y_old as i32 {
                         fake_gop
-                            .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old)
+                            .get_block(0, blk_x_old1 + blk_y_old1 * blk_x_old as i32)
                             .vector
                     } else if delta_x * 2 >= step_x_old as i32 && delta_y * 2 < step_y_old as i32 {
                         fake_gop
-                            .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old)
+                            .get_block(0, blk_x_old2 + blk_y_old1 * blk_x_old as i32)
                             .vector
                     } else if delta_x * 2 < step_x_old as i32 && delta_y * 2 >= step_y_old as i32 {
                         fake_gop
-                            .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old)
+                            .get_block(0, blk_x_old1 + blk_y_old2 * blk_x_old as i32)
                             .vector
                     } else {
                         fake_gop
-                            .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old)
+                            .get_block(0, blk_x_old2 + blk_y_old2 * blk_x_old as i32)
                             .vector
                     }
                 };
@@ -889,7 +889,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.predictor = self.clip_mv(vector_old);
                 self.predictor.sad = vector_old.sad
                     * (self.blk_size_x.get() * self.blk_size_y.get()) as i64
-                    / (blk_size_x_old.get() * blk_size_y_old.get()) as i64;
+                    / (blk_size_x_old * blk_size_y_old) as i64;
                 self.best_mv = self.predictor;
 
                 // update SAD
@@ -950,7 +950,45 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.best_mv.sad = sad as i64;
                 self.min_cost = sad as i64;
 
-                todo!("c line 1575: if (pob->bestMV.sad > thSAD)");
+                if self.best_mv.sad > th_sad as i64 {
+                    // if old interpolated vector is bad
+                    // then, we refine, according to the search type
+                    let src_plane_y = plane_with_padding(src_frame_data, 0)?;
+                    let src_plane_u = if self.chroma {
+                        plane_with_padding(src_frame_data, 1)?
+                    } else {
+                        &[]
+                    };
+                    let src_plane_v = if self.chroma {
+                        plane_with_padding(src_frame_data, 2)?
+                    } else {
+                        &[]
+                    };
+                    let src_planes = [
+                        &src_plane_y[self.src_offset[0]..],
+                        &src_plane_u[self.src_offset[1]..],
+                        &src_plane_v[self.src_offset[2]..],
+                    ];
+
+                    let ref_plane_y: &[T] = plane_with_padding(ref_frame_data, 0)?;
+                    let ref_plane_u: &[T] = if self.chroma {
+                        plane_with_padding(ref_frame_data, 1)?
+                    } else {
+                        &[]
+                    };
+                    let ref_plane_v: &[T] = if self.chroma {
+                        plane_with_padding(ref_frame_data, 2)?
+                    } else {
+                        &[]
+                    };
+                    let ref_planes = [ref_plane_y, ref_plane_u, ref_plane_v];
+
+                    self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
+                }
+
+                // store the result
+                self.vectors[self.blk_idx] = self.best_mv;
+                blk_data[iblk_x] = self.best_mv;
 
                 // increment indexes
                 if iblk_x < self.blk_x.get() - 1 {
