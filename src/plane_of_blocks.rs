@@ -716,6 +716,30 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         self.search_param = search_param;
         let lambda_level = lambda / (1u32 << LOG_PEL).pow(2);
 
+        let src_plane_y = plane_with_padding::<T>(src_frame_data, 0)?;
+        let src_plane_u: &[T] = if self.chroma {
+            plane_with_padding(src_frame_data, 1)?
+        } else {
+            &[]
+        };
+        let src_plane_v: &[T] = if self.chroma {
+            plane_with_padding(src_frame_data, 2)?
+        } else {
+            &[]
+        };
+
+        let ref_plane_y: &[T] = plane_with_padding(ref_frame_data, 0)?;
+        let ref_plane_u: &[T] = if self.chroma {
+            plane_with_padding(ref_frame_data, 1)?
+        } else {
+            &[]
+        };
+        let ref_plane_v: &[T] = if self.chroma {
+            plane_with_padding(ref_frame_data, 2)?
+        } else {
+            &[]
+        };
+
         // get old vectors plane
         let plane = &fake_gop.planes[0];
         let blk_x_old = plane.blk_x.get();
@@ -901,7 +925,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         .as_mut()
                         .expect("dct helper is initialized")
                         .bytes_2d(
-                            src_frame_data.plane(0)?,
+                            src_plane_y,
                             self.src_pitch[0],
                             &mut self.dct_src,
                             self.dct_pitch,
@@ -909,15 +933,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 }
                 if DCT_MODE >= 3 {
                     // most use it and it should be fast anyway
-                    self.src_luma =
-                        (self.block_fns.luma_sum)(src_frame_data.plane(0)?, self.src_pitch[0]);
+                    self.src_luma = (self.block_fns.luma_sum)(src_plane_y, self.src_pitch[0]);
                 }
                 let mut sad = self.luma_sad::<DCT_MODE>(
-                    src_frame_data.plane(0)?,
+                    src_plane_y,
                     self.src_pitch[0],
                     self.get_ref_block::<LOG_PEL>(
                         ref_frame,
-                        ref_frame_data.plane(0)?,
+                        ref_plane_y,
                         self.predictor.x,
                         self.predictor.y,
                     ),
@@ -925,22 +948,22 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 );
                 if self.chroma {
                     sad += self.chroma_sad(
-                        src_frame_data.plane(1)?,
+                        src_plane_u,
                         self.src_pitch[1],
                         self.get_ref_block_u::<LOG_PEL>(
                             ref_frame,
-                            ref_frame_data.plane(1)?,
+                            ref_plane_u,
                             self.predictor.x,
                             self.predictor.y,
                         ),
                         self.ref_pitch[1],
                     );
                     sad += self.chroma_sad(
-                        src_frame_data.plane(2)?,
+                        src_plane_v,
                         self.src_pitch[2],
                         self.get_ref_block_v::<LOG_PEL>(
                             ref_frame,
-                            ref_frame_data.plane(2)?,
+                            ref_plane_v,
                             self.predictor.x,
                             self.predictor.y,
                         ),
@@ -953,34 +976,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 if self.best_mv.sad > th_sad as i64 {
                     // if old interpolated vector is bad
                     // then, we refine, according to the search type
-                    let src_plane_y = plane_with_padding(src_frame_data, 0)?;
-                    let src_plane_u = if self.chroma {
-                        plane_with_padding(src_frame_data, 1)?
-                    } else {
-                        &[]
-                    };
-                    let src_plane_v = if self.chroma {
-                        plane_with_padding(src_frame_data, 2)?
-                    } else {
-                        &[]
-                    };
                     let src_planes = [
                         &src_plane_y[self.src_offset[0]..],
                         &src_plane_u[self.src_offset[1]..],
                         &src_plane_v[self.src_offset[2]..],
                     ];
 
-                    let ref_plane_y: &[T] = plane_with_padding(ref_frame_data, 0)?;
-                    let ref_plane_u: &[T] = if self.chroma {
-                        plane_with_padding(ref_frame_data, 1)?
-                    } else {
-                        &[]
-                    };
-                    let ref_plane_v: &[T] = if self.chroma {
-                        plane_with_padding(ref_frame_data, 2)?
-                    } else {
-                        &[]
-                    };
                     let ref_planes = [ref_plane_y, ref_plane_u, ref_plane_v];
 
                     self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;

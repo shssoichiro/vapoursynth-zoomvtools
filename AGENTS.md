@@ -61,15 +61,11 @@ just check-mvtools
 # Run end-to-end tests
 just e2e
 
-# Install debug build and run e2e tests (development workflow)
-just e2e-dev
-
-# Run e2e tests with coverage
-just coverage-e2e
-
 # Run specific e2e test with output
 cargo test --features e2e test_name -- --nocapture
 ```
+
+Since the e2e tests use the system Vapoursynth, you MUST run `just install-debug` before rerunning `cargo test` if you have made any changes to non-test code. The `just e2e` command does this automatically if you are using it.
 
 ## Benchmarking
 
