@@ -71,14 +71,18 @@ impl MVGroupOfFrames {
             let width_i = plane_width_luma(this.width[0], i, this.x_ratio_uv, this.hpad[0]);
             let height_i = plane_height_luma(this.height[0], i, this.y_ratio_uv, this.vpad[0]);
             let mut plane_offsets = SmallVec::with_capacity(3);
-            for plane in 0..format.plane_count() {
+            for plane_idx in 0..format.plane_count() {
+                if (yuv_mode.bits() & (1 << plane_idx)) == 0 {
+                    continue;
+                }
+
                 let offset = plane_super_offset(
-                    plane > 0,
-                    this.height[plane],
+                    plane_idx > 0,
+                    this.height[plane_idx],
                     i,
                     this.pel,
-                    this.vpad[plane],
-                    match plane {
+                    this.vpad[plane_idx],
+                    match plane_idx {
                         0 => pitch.0,
                         1 => pitch.1.expect("should be set here"),
                         2 => pitch.2.expect("should be set here"),

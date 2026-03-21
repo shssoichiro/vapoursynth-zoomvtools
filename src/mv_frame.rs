@@ -48,20 +48,20 @@ impl MVFrame {
         let vpad = [vpad, chroma_vpad, chroma_vpad];
 
         let mut planes = SmallVec::new();
-        for i in 0..3 {
-            if (yuv_mode.bits() & (1 << i)) == 0 {
+        for plane_idx in 0..3 {
+            if (yuv_mode.bits() & (1 << plane_idx)) == 0 {
                 continue;
             }
 
             let plane = MVPlane::new(
-                width[i],
-                height[i],
+                width[plane_idx],
+                height[plane_idx],
                 pel,
-                hpad[i],
-                vpad[i],
+                hpad[plane_idx],
+                vpad[plane_idx],
                 bits_per_sample,
-                plane_offsets[i],
-                match i {
+                plane_offsets[plane_idx],
+                match plane_idx {
                     0 => pitch.0,
                     1 => pitch.1.expect("should be set here"),
                     2 => pitch.2.expect("should be set here"),

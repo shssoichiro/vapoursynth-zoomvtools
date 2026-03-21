@@ -51,7 +51,7 @@ required-features = ["bench"]
 anyhow = "1.0.98"
 bitflags = "2.9.1"
 cfg-if = "1.0.0"
-cpufeatures = "0.2.17"
+cpufeatures = "0.3.0"
 fftw = "0.8.0"
 num-traits = "0.2.19"
 smallvec = "1.15.0"
@@ -64,8 +64,8 @@ parameterized = "2.1.0"
 pastey = "0.2.1"
 quickcheck = "1.0.3"
 quickcheck_macros = "1.1.0"
-rand = "0.9.1"
-rand_xoshiro = "0.7.0"
+rand = "0.10.0"
+rand_xoshiro = "0.8.0"
 
 [features]
 bench = []
