@@ -29,7 +29,6 @@ pub struct Recalculate<'core> {
     smooth: bool,
     search_type: SearchType,
     search_param: i32,
-    chroma: bool,
     lambda: u32,
     penalty_new: u16,
     dct_mode: DctMode,
@@ -307,7 +306,6 @@ impl<'core> Recalculate<'core> {
             smooth,
             search_type,
             search_param,
-            chroma,
             lambda,
             penalty_new,
             dct_mode,
@@ -432,15 +430,18 @@ impl<'core> Recalculate<'core> {
                     };
                 }
 
+                let has_u_plane = self.super_mode_yuv.contains(MVPlaneSet::UPLANE);
+                let has_v_plane = self.super_mode_yuv.contains(MVPlaneSet::VPLANE);
+
                 let src_pitch = (
                     // SAFETY: stride cannot be 0
                     unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
                     // SAFETY: stride cannot be 0
-                    self.chroma.then(|| unsafe {
+                    has_u_plane.then(|| unsafe {
                         NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
                     }),
                     // SAFETY: stride cannot be 0
-                    self.chroma.then(|| unsafe {
+                    has_v_plane.then(|| unsafe {
                         NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
                     }),
                 );
@@ -448,11 +449,11 @@ impl<'core> Recalculate<'core> {
                     // SAFETY: stride cannot be 0
                     unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
                     // SAFETY: stride cannot be 0
-                    self.chroma.then(|| unsafe {
+                    has_u_plane.then(|| unsafe {
                         NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
                     }),
                     // SAFETY: stride cannot be 0
-                    self.chroma.then(|| unsafe {
+                    has_v_plane.then(|| unsafe {
                         NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
                     }),
                 );

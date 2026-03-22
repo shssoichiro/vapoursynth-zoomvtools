@@ -36,7 +36,6 @@ pub struct Analyse<'core> {
     search_param: i32,
     /// search radius at finest level
     pel_search: i32,
-    chroma: bool,
     /// Motion vector cost factor
     lambda: u32,
     /// SAD limit for lambda usage
@@ -596,7 +595,6 @@ impl<'core> Analyse<'core> {
                 .map_or(Ok(SearchType::Exhaustive), SearchType::try_from)?,
             search_param,
             pel_search: pel_search as i32,
-            chroma,
             lambda,
             lambda_sad,
             penalty_level: plevel.map_or_else(
@@ -725,15 +723,18 @@ impl<'core> Analyse<'core> {
                 };
             }
 
+            let has_u_plane = self.super_mode_yuv.contains(MVPlaneSet::UPLANE);
+            let has_v_plane = self.super_mode_yuv.contains(MVPlaneSet::VPLANE);
+
             let src_pitch = (
                 // SAFETY: stride cannot be 0
                 unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
                 // SAFETY: stride cannot be 0
-                self.chroma.then(|| unsafe {
+                has_u_plane.then(|| unsafe {
                     NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
                 }),
                 // SAFETY: stride cannot be 0
-                self.chroma.then(|| unsafe {
+                has_v_plane.then(|| unsafe {
                     NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
                 }),
             );
@@ -741,11 +742,11 @@ impl<'core> Analyse<'core> {
                 // SAFETY: stride cannot be 0
                 unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
                 // SAFETY: stride cannot be 0
-                self.chroma.then(|| unsafe {
+                has_u_plane.then(|| unsafe {
                     NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
                 }),
                 // SAFETY: stride cannot be 0
-                self.chroma.then(|| unsafe {
+                has_v_plane.then(|| unsafe {
                     NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
                 }),
             );
