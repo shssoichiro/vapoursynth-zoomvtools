@@ -284,8 +284,6 @@ fn test_analyse_dct_modes(format: &str) -> Result<()> {
         "vs.YUV420P8", "vs.YUV420P10", "vs.YUV420P16"
     },
 )]
-#[ignore = "This test is flaky because of a bug in the C plugin that leaves the MVs at the end \
-            uninitialized causing them to have random values."]
 fn test_analyse_divide_extra_original(format: &str) -> Result<()> {
     require_mvtools!();
 
@@ -338,8 +336,6 @@ fn test_analyse_divide_extra_original(format: &str) -> Result<()> {
         "vs.YUV420P8", "vs.YUV420P10", "vs.YUV420P16"
     }
 )]
-#[ignore = "This test is flaky because of a bug in the C plugin that leaves the MVs at the end \
-            uninitialized causing them to have random values."]
 fn test_analyse_divide_extra_median(format: &str) -> Result<()> {
     require_mvtools!();
 

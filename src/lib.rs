@@ -408,8 +408,102 @@ make_filter_function! {
     }
 }
 
-// `opt` exists for compatibility purposes, but will not be used.
-// `clip` exists for compatibility purposes but is not used in the original plugin.
+// # Recalculate
+//
+// Refines and recalculates motion data of previously estimated motion vectors
+// with different super clip or new parameters (e.g., smaller block size).
+//
+// This two-stage method can provide more stable and robust motion estimation.
+// The refining occurs at the finest hierarchical level only. Interpolated vectors
+// from the old blocks are used as predictors for new vectors, with recalculation
+// of SAD values. Only bad quality vectors with SAD above the threshold `thsad`
+// will be re-estimated by search.
+//
+// # Arguments
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter.
+//   This should match the clip used for the original motion vector estimation.
+//
+// * `vectors` - Motion vectors clip produced by Analyse (or a previous
+//   Recalculate). These vectors will be refined and used as predictors.
+//
+// * `thsad` - SAD threshold for re-estimating bad quality vectors. Vectors with
+//   SAD above this threshold will be re-estimated by search. Value should be
+//   reduced (scaled) to block size 8x8. Default: 200.
+//
+// * `smooth` - Method for dividing coarse blocks to smaller blocks:
+//   - 0: Use motion of the nearest block
+//   - 1: Bilinear interpolation of 4 neighbors (default)
+//
+// * `blksize` - Horizontal block size in pixels for recalculation. Valid values:
+//   4, 8, 16, 32. Default: 8.
+//
+// * `blksizev` - Vertical block size in pixels. Valid values: 4, 8, 16, 32.
+//   Default: same as `blksize`.
+//
+// * `search` - Motion search algorithm (same values as Analyse):
+//   - 0: OneTimeSearch - single step search, `searchparam` is the step size
+//   - 1: NStepSearch - N-step search where N = `searchparam`
+//   - 2: Logarithmic/Diamond search
+//   - 3: Exhaustive search - slowest but finds best SAD match
+//   - 4: Hexagon search (default) - good balance of speed and quality
+//   - 5: UMH (Uneven Multi Hexagon) search - similar to x264
+//   - 6: Horizontal exhaustive search
+//   - 7: Vertical exhaustive search
+//   Default: 4.
+//
+// * `searchparam` - Search parameter controlling radius or step size depending
+//   on search algorithm. Default: 2.
+//
+// * `lambda` - Motion vector coherence penalty. Higher values produce smoother,
+//   more coherent vector fields. Default depends on `truemotion`.
+//
+// * `chroma` - Whether to include chroma planes in SAD calculations (0/1).
+//   Default: 1 (true).
+//
+// * `truemotion` - Preset mode as boolean (0/1). When true (1), optimizes for
+//   coherent, physically plausible motion fields. When false (0), optimizes
+//   purely for lowest SAD values. Default: 1 (true).
+//
+// * `pnew` - Relative penalty (scaled to 256) for accepting a new candidate
+//   vector. A new vector must have `SAD + SAD * pnew / 256` lower than the
+//   current best to be accepted. Default: 0 when truemotion=false, 50 when
+//   truemotion=true.
+//
+// * `overlap` - Horizontal block overlap in pixels. Must be even and at most
+//   half of `blksize`. Default: 0.
+//
+// * `overlapv` - Vertical block overlap in pixels. Must be even and at most
+//   half of `blksizev`. Default: same as `overlap`.
+//
+// * `divide` - Post-processing block division mode:
+//   - 0: No division
+//   - 1: Divide each block into 4 subblocks, assign original vector to all
+//   - 2: Divide blocks and assign median vectors to subblocks
+//   Default: 0.
+//
+// * `meander` - Whether to alternate block scan direction in rows (0/1). When
+//   true, scans left-to-right then right-to-left alternately, which can improve
+//   motion field coherence. Default: 1 (true).
+//
+// * `fields` - Whether the input is field-based video (0/1). When true and
+//   pel=2, automatically corrects motion vectors for vertical field shift.
+//   Default: 0 (false).
+//
+// * `tff` - Top field first flag for field-based video (0/1). Only used when
+//   `fields` is true. Indicates field order for proper motion vector correction.
+//
+// * `dct` - Block difference calculation mode:
+//   - 0: SAD (Sum of Absolute Differences) - spatial domain
+//   - 1-4: Various DCT-based metrics for handling brightness changes
+//   - 5-10: SATD (Sum of Absolute Transformed Differences) variants
+//   Default: 0.
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+//
+// * `clip` - Alternative clip for analysis. Exists for compatibility with
+//   original MVTools; this parameter was never used in the original plugin.
 make_filter_function! {
     RecalculateFunction, "Recalculate"
     #[allow(unused_variables)]

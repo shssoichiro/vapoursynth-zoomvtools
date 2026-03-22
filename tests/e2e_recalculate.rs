@@ -392,8 +392,6 @@ fn test_recalculate_overlap(format: &str) -> Result<()> {
         "vs.YUV420P8", "vs.YUV420P10", "vs.YUV420P16"
     }
 )]
-#[ignore = "This test may be flaky due to a bug in the C plugin that leaves MVs at the end \
-            uninitialized causing them to have random values."]
 fn test_recalculate_divide(format: &str) -> Result<()> {
     require_mvtools!();
 
