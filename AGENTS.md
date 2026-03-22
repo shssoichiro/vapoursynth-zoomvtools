@@ -200,3 +200,7 @@ The `PlaneOfBlocks` struct contains the core search logic. Key aspects:
 - Bad block handling with extended search radius
 - Global motion estimation support
 - Block subdivision with median motion vectors
+
+## C Plugin
+
+The codebase for the C plugin is available as a submodule, located in `vapoursynth-mvtools/`, for easier reference when debugging.
