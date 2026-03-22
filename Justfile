@@ -19,7 +19,7 @@ codecov-upload:
 
 # Install optimized release build
 install:
-    cargo build --release
+    cargo build --release --features static_simd
     sudo cp target/release/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
 
 # Install debug build

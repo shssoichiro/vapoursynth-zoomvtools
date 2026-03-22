@@ -150,7 +150,8 @@ AVX2 detection via `cpufeatures` crate is available but SIMD implementations may
 
 - `bench`: Exposes internal modules as `pub` for benchmarking
 - `e2e`: Enables end-to-end tests that compare against C MVTools
-- `no_simd`: Disables SIMD optimizations (testing/debugging only - "will make me sad" per Cargo.toml)
+- `no_simd`: Disables SIMD optimizations (testing/debugging only)
+- `static_simd`: Statically compile best supported SIMD optimizations on the current CPU instead of using runtime CPU detection
 
 ## Development Notes
 

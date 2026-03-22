@@ -1,4 +1,5 @@
 mod block_functions;
+mod cpu;
 mod luma;
 mod math;
 mod plane;
@@ -11,6 +12,7 @@ use std::{fmt::Display, num::NonZeroUsize, slice::SliceIndex};
 
 pub use block_functions::*;
 use cfg_if::cfg_if;
+pub use cpu::*;
 #[cfg(feature = "bench")]
 pub use luma::*;
 pub use math::*;
@@ -21,12 +23,6 @@ pub use sad::*;
 #[cfg(feature = "bench")]
 pub use satd::*;
 use vapoursynth::prelude::Component;
-
-#[cfg(target_arch = "x86_64")]
-cpufeatures::new!(cpuid_avx2, "avx2");
-
-#[cfg(target_arch = "x86_64")]
-pub use cpuid_avx2::get as has_avx2;
 
 pub trait Pixel:
     Component + Copy + Clone + Default + Send + Sync + PrimInt + Display + 'static

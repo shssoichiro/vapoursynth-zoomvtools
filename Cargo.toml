@@ -68,6 +68,9 @@ rand = "0.10.0"
 rand_xoshiro = "0.8.0"
 
 [features]
+# Statically compile the best SIMD variant supported by the current system
+# instead of using runtime CPU detection
+static_simd = []
 bench = []
 e2e = []
 # This feature is ONLY for testing and benchmarking.
