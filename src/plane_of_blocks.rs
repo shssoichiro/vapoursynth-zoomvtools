@@ -787,10 +787,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             }
 
             for iblk_x in 0..self.blk_x.get() {
-                let blk_x =
+                self.blk_x_i =
                     (blk_x_start as isize + iblk_x as isize * self.blk_scan_dir as isize) as usize;
-                self.blk_x_i = blk_x;
-                self.blk_idx = (self.blk_y_i * self.blk_x.get()) + blk_x;
+                self.blk_idx = (self.blk_y_i * self.blk_x.get()) + self.blk_x_i;
 
                 self.src_offset[0] = src_frame.planes[0].get_pel_offset(self.x[0], self.y[0]);
                 if self.chroma {
@@ -823,12 +822,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.dy_min = -(self.y[0] << LOG_PEL);
 
                 // get and interplolate old vectors
-                let center_x =
-                    self.blk_size_x.get() / 2 + (self.blk_size_x.get() - self.overlap_x) * blk_x;
+                let center_x = self.blk_size_x.get() / 2
+                    + (self.blk_size_x.get() - self.overlap_x) * self.blk_x_i;
                 let blk_x_old_center =
                     (center_x as i32 - blk_size_x_old as i32 / 2) / step_x_old as i32;
-                let center_y =
-                    self.blk_size_y.get() / 2 + (self.blk_size_y.get() - self.overlap_y) * blk_y;
+                let center_y = self.blk_size_y.get() / 2
+                    + (self.blk_size_y.get() - self.overlap_y) * self.blk_y_i;
                 let blk_y_old_center =
                     (center_y as i32 - blk_size_y_old as i32 / 2) / step_y_old as i32;
 
@@ -989,7 +988,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
                 // store the result
                 self.vectors[self.blk_idx] = self.best_mv;
-                blk_data[iblk_x] = self.best_mv;
+                blk_data[self.blk_x_i] = self.best_mv;
 
                 // increment indexes
                 if iblk_x < self.blk_x.get() - 1 {
