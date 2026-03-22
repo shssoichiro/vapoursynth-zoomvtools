@@ -55,6 +55,9 @@ cpufeatures = "0.3.0"
 fftw = "0.8.0"
 num-traits = "0.2.19"
 smallvec = "1.15.0"
+tracing = { version = "0.1.41", optional = true }
+tracing-perfetto = { version = "0.1.5", optional = true }
+tracing-subscriber = { version = "0.3.20", optional = true }
 vapoursynth = "0.5.0"
 
 [dev-dependencies]
@@ -76,6 +79,7 @@ e2e = []
 # This feature is ONLY for testing and benchmarking.
 # If you use it in production it will make me sad.
 no_simd = []
+tracing = ["dep:tracing", "dep:tracing-perfetto", "dep:tracing-subscriber"]
 
 [profile.release]
 lto = "thin"

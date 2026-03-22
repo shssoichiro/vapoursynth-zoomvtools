@@ -32,6 +32,11 @@ install-relwithdebug:
     cargo build --profile relwithdebug --features static_simd
     sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
 
+# Install release build with tracing
+install-tracing:
+    cargo build --release --features static_simd,tracing
+    sudo cp target/release/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
+
 # Run the benchmark suite
 bench:
     cargo bench --features bench

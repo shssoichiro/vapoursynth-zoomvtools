@@ -197,6 +197,7 @@ mod refine;
 mod util;
 
 mod simd;
+mod trace_support;
 
 pub const PLUGIN_IDENTIFIER: &str = "com.soichiro.zoomvtools";
 pub const PLUGIN_NAME: &str = "zoomvtools";

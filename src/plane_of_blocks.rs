@@ -259,6 +259,18 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         meander: bool,
         try_many: bool,
     ) -> Result<()> {
+        #[cfg(feature = "tracing")]
+        let _plane_span = tracing::info_span!(
+            "zoomv.analyse.plane_search",
+            level = self.log_scale,
+            blk_x = self.blk_x.get(),
+            blk_y = self.blk_y.get(),
+            pel = u8::from(self.pel),
+            search = ?search_type,
+            dct_mode = ?dct_mode,
+        )
+        .entered();
+
         let args = SearchMvsArgs {
             out_idx,
             src_frame,
@@ -587,6 +599,18 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         smooth: bool,
         meander: bool,
     ) -> Result<()> {
+        #[cfg(feature = "tracing")]
+        let _plane_span = tracing::info_span!(
+            "zoomv.recalculate.plane_search",
+            level = self.log_scale,
+            blk_x = self.blk_x.get(),
+            blk_y = self.blk_y.get(),
+            pel = u8::from(self.pel),
+            search = ?search_type,
+            dct_mode = ?dct_mode,
+        )
+        .entered();
+
         let args = RecalculateMvsArgs {
             out_idx,
             fake_gop,

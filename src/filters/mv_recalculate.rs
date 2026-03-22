@@ -331,69 +331,82 @@ impl<'core> Recalculate<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        // SAFETY: Cannot be zero
-        let bit_depth = unsafe { NonZeroU8::new_unchecked(self.info.format.bits_per_sample()) };
-        let mut vector_fields: GroupOfPlanes<T> = GroupOfPlanes::new(
-            self.analysis_data.blk_size_x,
-            self.analysis_data.blk_size_y,
-            self.analysis_data.level_count,
-            self.analysis_data.pel,
-            self.analysis_data.motion_flags,
-            self.analysis_data.overlap_x,
-            self.analysis_data.overlap_y,
-            self.analysis_data.blk_x,
-            self.analysis_data.blk_y,
-            self.analysis_data.x_ratio_uv,
-            self.analysis_data.y_ratio_uv,
-            self.divide_extra,
-            bit_depth,
-        )?;
+        crate::trace_support::with_trace(|| {
+            #[cfg(feature = "tracing")]
+            let _frame_span = tracing::info_span!(
+                "zoomv.recalculate.frame",
+                frame = n,
+                levels = self.analysis_data.level_count,
+                pel = u8::from(self.analysis_data.pel),
+                search = ?self.search_type,
+            )
+            .entered();
 
-        let offset = self.analysis_data.delta_frame;
-        let nref = if offset > 0 {
-            if self.analysis_data.is_backward {
-                n as isize + offset
+            // SAFETY: Cannot be zero
+            let bit_depth = unsafe { NonZeroU8::new_unchecked(self.info.format.bits_per_sample()) };
+            let mut vector_fields: GroupOfPlanes<T> = GroupOfPlanes::new(
+                self.analysis_data.blk_size_x,
+                self.analysis_data.blk_size_y,
+                self.analysis_data.level_count,
+                self.analysis_data.pel,
+                self.analysis_data.motion_flags,
+                self.analysis_data.overlap_x,
+                self.analysis_data.overlap_y,
+                self.analysis_data.blk_x,
+                self.analysis_data.blk_y,
+                self.analysis_data.x_ratio_uv,
+                self.analysis_data.y_ratio_uv,
+                self.divide_extra,
+                bit_depth,
+            )?;
+
+            let offset = self.analysis_data.delta_frame;
+            let nref = if offset > 0 {
+                if self.analysis_data.is_backward {
+                    n as isize + offset
+                } else {
+                    n as isize - offset
+                }
             } else {
-                n as isize - offset
-            }
-        } else {
-            -offset
-        };
+                -offset
+            };
 
-        let src = self
-            .node
-            .get_frame_filter(context, n)
-            .expect("frame should exist");
-        let src_props = src.props();
-
-        let mut src_top_field = match src_props.get_int("_Field") {
-            Ok(field) => field > 0,
-            Err(_) if self.fields && self.tff.is_none() => {
-                bail!(
-                    "Recalculate: _Field property not found in input frame. Therefore, you must \
-                     pass 'tff' argument."
-                );
-            }
-            _ => false,
-        };
-        // if `tff` was passed, it overrides `_Field`.
-        if let Some(tff) = self.tff {
-            src_top_field = tff;
-        }
-
-        let mut fake_gop = FakeGroupOfPlanes::new(&self.vectors_data);
-
-        {
-            let mv_frame = self
-                .vectors
+            let src = self
+                .node
                 .get_frame_filter(context, n)
                 .expect("frame should exist");
-            let mv_frame_props = mv_frame.props();
-            fake_gop.update(mv_frame_props.get_data(PROP_VECTORS)?)?;
-        }
+            let src_props = src.props();
 
-        let vectors =
-            if fake_gop.validity && nref >= 0 && (nref as usize) < self.node.info().num_frames {
+            let mut src_top_field = match src_props.get_int("_Field") {
+                Ok(field) => field > 0,
+                Err(_) if self.fields && self.tff.is_none() => {
+                    bail!(
+                        "Recalculate: _Field property not found in input frame. Therefore, you \
+                         must pass 'tff' argument."
+                    );
+                }
+                _ => false,
+            };
+            // if `tff` was passed, it overrides `_Field`.
+            if let Some(tff) = self.tff {
+                src_top_field = tff;
+            }
+
+            let mut fake_gop = FakeGroupOfPlanes::new(&self.vectors_data);
+
+            {
+                let mv_frame = self
+                    .vectors
+                    .get_frame_filter(context, n)
+                    .expect("frame should exist");
+                let mv_frame_props = mv_frame.props();
+                fake_gop.update(mv_frame_props.get_data(PROP_VECTORS)?)?;
+            }
+
+            let vectors = if fake_gop.validity
+                && nref >= 0
+                && (nref as usize) < self.node.info().num_frames
+            {
                 let ref_ = self
                     .node
                     .get_frame_filter(context, nref as usize)
@@ -528,21 +541,22 @@ impl<'core> Recalculate<'core> {
                 vector_fields.write_default_to_array()
             };
 
-        let mut dest = FrameRefMut::copy_of(core, &src);
-        let mut dest_props = dest.props_mut();
-        dest_props.set_data(
-            PROP_MVANALYSISDATA,
-            &if self.divide_extra != DivideMode::None {
-                self.analysis_data_divided
-                    .as_ref()
-                    .map_or_else(Vec::new, |data| data.bytes())
-            } else {
-                self.analysis_data.bytes()
-            },
-        )?;
-        dest_props.set_data(PROP_VECTORS, &vectors.block_data)?;
+            let mut dest = FrameRefMut::copy_of(core, &src);
+            let mut dest_props = dest.props_mut();
+            dest_props.set_data(
+                PROP_MVANALYSISDATA,
+                &if self.divide_extra != DivideMode::None {
+                    self.analysis_data_divided
+                        .as_ref()
+                        .map_or_else(Vec::new, |data| data.bytes())
+                } else {
+                    self.analysis_data.bytes()
+                },
+            )?;
+            dest_props.set_data(PROP_VECTORS, &vectors.block_data)?;
 
-        Ok(dest.into())
+            Ok(dest.into())
+        })
     }
 }
 

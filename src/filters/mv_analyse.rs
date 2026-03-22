@@ -636,63 +636,53 @@ impl<'core> Analyse<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        let mut vector_fields = GroupOfPlanes::<T>::new(
-            self.analysis_data.blk_size_x,
-            self.analysis_data.blk_size_y,
-            self.analysis_data.level_count,
-            self.analysis_data.pel,
-            self.analysis_data.motion_flags,
-            self.analysis_data.overlap_x,
-            self.analysis_data.overlap_y,
-            self.analysis_data.blk_x,
-            self.analysis_data.blk_y,
-            self.analysis_data.x_ratio_uv,
-            self.analysis_data.y_ratio_uv,
-            self.divide_extra,
-            self.analysis_data.bits_per_sample,
-        )?;
+        crate::trace_support::with_trace(|| {
+            #[cfg(feature = "tracing")]
+            let _frame_span = tracing::info_span!(
+                "zoomv.analyse.frame",
+                frame = n,
+                levels = self.analysis_data.level_count,
+                pel = u8::from(self.analysis_data.pel),
+                search = ?self.search_type,
+            )
+            .entered();
 
-        let nref = if self.analysis_data.delta_frame > 0 {
-            let offset = if self.analysis_data.is_backward {
-                self.analysis_data.delta_frame
+            let mut vector_fields = GroupOfPlanes::<T>::new(
+                self.analysis_data.blk_size_x,
+                self.analysis_data.blk_size_y,
+                self.analysis_data.level_count,
+                self.analysis_data.pel,
+                self.analysis_data.motion_flags,
+                self.analysis_data.overlap_x,
+                self.analysis_data.overlap_y,
+                self.analysis_data.blk_x,
+                self.analysis_data.blk_y,
+                self.analysis_data.x_ratio_uv,
+                self.analysis_data.y_ratio_uv,
+                self.divide_extra,
+                self.analysis_data.bits_per_sample,
+            )?;
+
+            let nref = if self.analysis_data.delta_frame > 0 {
+                let offset = if self.analysis_data.is_backward {
+                    self.analysis_data.delta_frame
+                } else {
+                    -self.analysis_data.delta_frame
+                };
+                n as isize + offset
             } else {
+                // special static mode
+                // positive fixed frame number
                 -self.analysis_data.delta_frame
             };
-            n as isize + offset
-        } else {
-            // special static mode
-            // positive fixed frame number
-            -self.analysis_data.delta_frame
-        };
 
-        let src = self
-            .node
-            .get_frame_filter(context, n)
-            .ok_or_else(|| anyhow!("Analyse: get_frame_filter past end of video"))?;
-        let src_props = src.props();
-
-        let mut src_top_field = match src_props.get_int("_Field") {
-            Ok(field) => field > 0,
-            Err(_) if self.fields && self.tff.is_none() => {
-                bail!(
-                    "Analyse: _Field property not found in input frame. Therefore, you must pass \
-                     tff argument."
-                );
-            }
-            _ => false,
-        };
-        // if tff was passed, it overrides _Field.
-        if let Some(tff) = self.tff {
-            src_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
-        }
-
-        let vectors = if nref >= 0 && (nref as usize) < self.node.info().num_frames {
-            let ref_ = self
+            let src = self
                 .node
-                .get_frame_filter(context, nref as usize)
-                .ok_or_else(|| anyhow!("Analyse: get_frame_filter ref past end of video"))?;
-            let ref_props = ref_.props();
-            let mut ref_top_field = match ref_props.get_int("_Field") {
+                .get_frame_filter(context, n)
+                .ok_or_else(|| anyhow!("Analyse: get_frame_filter past end of video"))?;
+            let src_props = src.props();
+
+            let mut src_top_field = match src_props.get_int("_Field") {
                 Ok(field) => field > 0,
                 Err(_) if self.fields && self.tff.is_none() => {
                     bail!(
@@ -702,130 +692,152 @@ impl<'core> Analyse<'core> {
                 }
                 _ => false,
             };
-
             // if tff was passed, it overrides _Field.
             if let Some(tff) = self.tff {
-                ref_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
+                src_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
             }
 
-            let mut field_shift = 0;
-            if self.fields
-                && self.analysis_data.pel > Subpel::Full
-                && (self.analysis_data.delta_frame % 2) > 0
-            {
-                // vertical shift of fields for fieldbased video at finest level pel2
-                field_shift = if src_top_field && !ref_top_field {
-                    (u8::from(self.analysis_data.pel) as u32 / 2) as i32
-                } else if ref_top_field && !src_top_field {
-                    -((u8::from(self.analysis_data.pel) as u32 / 2) as i32)
-                } else {
-                    0
+            let vectors = if nref >= 0 && (nref as usize) < self.node.info().num_frames {
+                let ref_ = self
+                    .node
+                    .get_frame_filter(context, nref as usize)
+                    .ok_or_else(|| anyhow!("Analyse: get_frame_filter ref past end of video"))?;
+                let ref_props = ref_.props();
+                let mut ref_top_field = match ref_props.get_int("_Field") {
+                    Ok(field) => field > 0,
+                    Err(_) if self.fields && self.tff.is_none() => {
+                        bail!(
+                            "Analyse: _Field property not found in input frame. Therefore, you \
+                             must pass tff argument."
+                        );
+                    }
+                    _ => false,
                 };
-            }
 
-            let has_u_plane = self.super_mode_yuv.contains(MVPlaneSet::UPLANE);
-            let has_v_plane = self.super_mode_yuv.contains(MVPlaneSet::VPLANE);
+                // if tff was passed, it overrides _Field.
+                if let Some(tff) = self.tff {
+                    ref_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
+                }
 
-            let src_pitch = (
-                // SAFETY: stride cannot be 0
-                unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
-                // SAFETY: stride cannot be 0
-                has_u_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
-                }),
-                // SAFETY: stride cannot be 0
-                has_v_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
-                }),
-            );
-            let ref_pitch = (
-                // SAFETY: stride cannot be 0
-                unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
-                // SAFETY: stride cannot be 0
-                has_u_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
-                }),
-                // SAFETY: stride cannot be 0
-                has_v_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
-                }),
-            );
-            let src_gof = MVGroupOfFrames::new(
-                self.super_levels,
-                self.analysis_data.width,
-                self.analysis_data.height,
-                self.super_pel,
-                self.super_hpad,
-                self.super_vpad,
-                self.super_mode_yuv,
-                self.analysis_data.x_ratio_uv,
-                self.analysis_data.y_ratio_uv,
-                self.analysis_data.bits_per_sample,
-                src_pitch,
-                self.format,
-            )?;
-            let ref_gof = MVGroupOfFrames::new(
-                self.super_levels,
-                self.analysis_data.width,
-                self.analysis_data.height,
-                self.super_pel,
-                self.super_hpad,
-                self.super_vpad,
-                self.super_mode_yuv,
-                self.analysis_data.x_ratio_uv,
-                self.analysis_data.y_ratio_uv,
-                self.analysis_data.bits_per_sample,
-                ref_pitch,
-                self.format,
-            )?;
+                let mut field_shift = 0;
+                if self.fields
+                    && self.analysis_data.pel > Subpel::Full
+                    && (self.analysis_data.delta_frame % 2) > 0
+                {
+                    // vertical shift of fields for fieldbased video at finest level pel2
+                    field_shift = if src_top_field && !ref_top_field {
+                        (u8::from(self.analysis_data.pel) as u32 / 2) as i32
+                    } else if ref_top_field && !src_top_field {
+                        -((u8::from(self.analysis_data.pel) as u32 / 2) as i32)
+                    } else {
+                        0
+                    };
+                }
 
-            let mut vectors = vector_fields.search_mvs(
-                &src_gof,
-                &src,
-                &ref_gof,
-                &ref_,
-                self.search_type,
-                self.search_type_coarse,
-                self.search_param,
-                self.pel_search,
-                self.lambda,
-                self.lambda_sad,
-                self.penalty_new,
-                self.penalty_level,
-                self.global,
-                field_shift,
-                self.dct_mode,
-                self.penalty_zero,
-                self.penalty_global,
-                self.bad_sad,
-                self.bad_range,
-                self.meander,
-                self.try_many,
-            )?;
-            if self.divide_extra != DivideMode::None {
-                vector_fields.extra_divide(&mut vectors);
-            }
-            vectors
-        } else {
-            // too close to the beginning or end to do anything
-            vector_fields.write_default_to_array()
-        };
+                let has_u_plane = self.super_mode_yuv.contains(MVPlaneSet::UPLANE);
+                let has_v_plane = self.super_mode_yuv.contains(MVPlaneSet::VPLANE);
 
-        let mut dest = FrameRefMut::copy_of(core, &src);
-        let mut dest_props = dest.props_mut();
-        dest_props.set_data(
-            PROP_MVANALYSISDATA,
-            &if self.divide_extra != DivideMode::None {
-                self.analysis_data_divided
-                    .as_ref()
-                    .map_or_else(Vec::new, |data| data.bytes())
+                let src_pitch = (
+                    // SAFETY: stride cannot be 0
+                    unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
+                    // SAFETY: stride cannot be 0
+                    has_u_plane.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
+                    }),
+                    // SAFETY: stride cannot be 0
+                    has_v_plane.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
+                    }),
+                );
+                let ref_pitch = (
+                    // SAFETY: stride cannot be 0
+                    unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
+                    // SAFETY: stride cannot be 0
+                    has_u_plane.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
+                    }),
+                    // SAFETY: stride cannot be 0
+                    has_v_plane.then(|| unsafe {
+                        NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
+                    }),
+                );
+                let src_gof = MVGroupOfFrames::new(
+                    self.super_levels,
+                    self.analysis_data.width,
+                    self.analysis_data.height,
+                    self.super_pel,
+                    self.super_hpad,
+                    self.super_vpad,
+                    self.super_mode_yuv,
+                    self.analysis_data.x_ratio_uv,
+                    self.analysis_data.y_ratio_uv,
+                    self.analysis_data.bits_per_sample,
+                    src_pitch,
+                    self.format,
+                )?;
+                let ref_gof = MVGroupOfFrames::new(
+                    self.super_levels,
+                    self.analysis_data.width,
+                    self.analysis_data.height,
+                    self.super_pel,
+                    self.super_hpad,
+                    self.super_vpad,
+                    self.super_mode_yuv,
+                    self.analysis_data.x_ratio_uv,
+                    self.analysis_data.y_ratio_uv,
+                    self.analysis_data.bits_per_sample,
+                    ref_pitch,
+                    self.format,
+                )?;
+
+                let mut vectors = vector_fields.search_mvs(
+                    &src_gof,
+                    &src,
+                    &ref_gof,
+                    &ref_,
+                    self.search_type,
+                    self.search_type_coarse,
+                    self.search_param,
+                    self.pel_search,
+                    self.lambda,
+                    self.lambda_sad,
+                    self.penalty_new,
+                    self.penalty_level,
+                    self.global,
+                    field_shift,
+                    self.dct_mode,
+                    self.penalty_zero,
+                    self.penalty_global,
+                    self.bad_sad,
+                    self.bad_range,
+                    self.meander,
+                    self.try_many,
+                )?;
+                if self.divide_extra != DivideMode::None {
+                    vector_fields.extra_divide(&mut vectors);
+                }
+                vectors
             } else {
-                self.analysis_data.bytes()
-            },
-        )?;
-        dest_props.set_data(PROP_VECTORS, &vectors.block_data)?;
+                // too close to the beginning or end to do anything
+                vector_fields.write_default_to_array()
+            };
 
-        Ok(dest.into())
+            let mut dest = FrameRefMut::copy_of(core, &src);
+            let mut dest_props = dest.props_mut();
+            dest_props.set_data(
+                PROP_MVANALYSISDATA,
+                &if self.divide_extra != DivideMode::None {
+                    self.analysis_data_divided
+                        .as_ref()
+                        .map_or_else(Vec::new, |data| data.bytes())
+                } else {
+                    self.analysis_data.bytes()
+                },
+            )?;
+            dest_props.set_data(PROP_VECTORS, &vectors.block_data)?;
+
+            Ok(dest.into())
+        })
     }
 }
 
