@@ -12,3 +12,4 @@ flamegraph.svg
 perf.data*
 *.profraw
 *.ffindex
+__pycache__
