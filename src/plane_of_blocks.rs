@@ -15,7 +15,7 @@ use crate::{
     mv::{CheckMVFlags, MotionVector},
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
-    util::{BlockFunctions, Pixel, median, plane_with_padding, select_block_functions},
+    util::{median, plane_with_padding, select_block_functions, BlockFunctions, Pixel},
 };
 
 // max block width * max block height
@@ -831,13 +831,15 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 let blk_y_old_center =
                     (center_y as i32 - blk_size_y_old as i32 / 2) / step_y_old as i32;
 
-                let delta_x = min(
-                    center_x as i32,
-                    blk_size_x_old as i32 / 2 + step_x_old as i32 * blk_x_old_center,
+                let delta_x = max(
+                    0,
+                    center_x as i32
+                        - (blk_size_x_old as i32 / 2 + step_x_old as i32 * blk_x_old_center),
                 );
-                let delta_y = min(
-                    center_y as i32,
-                    blk_size_y_old as i32 / 2 + step_y_old as i32 * blk_y_old_center,
+                let delta_y = max(
+                    0,
+                    center_y as i32
+                        - (blk_size_y_old as i32 / 2 + step_y_old as i32 * blk_y_old_center),
                 );
 
                 let blk_x_old1 = min(blk_x_old as i32 - 1, max(0, blk_x_old_center));
@@ -915,6 +917,18 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     / (blk_size_x_old * blk_size_y_old) as i64;
                 self.best_mv = self.predictor;
 
+                let src_block_y = &src_plane_y[self.src_offset[0]..];
+                let src_block_u = if self.chroma {
+                    &src_plane_u[self.src_offset[1]..]
+                } else {
+                    &[]
+                };
+                let src_block_v = if self.chroma {
+                    &src_plane_v[self.src_offset[2]..]
+                } else {
+                    &[]
+                };
+
                 // update SAD
                 if (1..=4).contains(&DCT_MODE) {
                     // DCT method (luma only - currently use normal spatial SAD chroma)
@@ -924,7 +938,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         .as_mut()
                         .expect("dct helper is initialized")
                         .bytes_2d(
-                            src_plane_y,
+                            src_block_y,
                             self.src_pitch[0],
                             &mut self.dct_src,
                             self.dct_pitch,
@@ -932,10 +946,10 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 }
                 if DCT_MODE >= 3 {
                     // most use it and it should be fast anyway
-                    self.src_luma = (self.block_fns.luma_sum)(src_plane_y, self.src_pitch[0]);
+                    self.src_luma = (self.block_fns.luma_sum)(src_block_y, self.src_pitch[0]);
                 }
                 let mut sad = self.luma_sad::<DCT_MODE>(
-                    src_plane_y,
+                    src_block_y,
                     self.src_pitch[0],
                     self.get_ref_block::<LOG_PEL>(
                         ref_frame,
@@ -947,7 +961,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 );
                 if self.chroma {
                     sad += self.chroma_sad(
-                        src_plane_u,
+                        src_block_u,
                         self.src_pitch[1],
                         self.get_ref_block_u::<LOG_PEL>(
                             ref_frame,
@@ -958,7 +972,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         self.ref_pitch[1],
                     );
                     sad += self.chroma_sad(
-                        src_plane_v,
+                        src_block_v,
                         self.src_pitch[2],
                         self.get_ref_block_v::<LOG_PEL>(
                             ref_frame,
@@ -975,11 +989,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 if self.best_mv.sad > th_sad as i64 {
                     // if old interpolated vector is bad
                     // then, we refine, according to the search type
-                    let src_planes = [
-                        &src_plane_y[self.src_offset[0]..],
-                        &src_plane_u[self.src_offset[1]..],
-                        &src_plane_v[self.src_offset[2]..],
-                    ];
+                    let src_planes = [src_block_y, src_block_u, src_block_v];
 
                     let ref_planes = [ref_plane_y, ref_plane_u, ref_plane_v];
 
@@ -988,7 +998,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
                 // store the result
                 self.vectors[self.blk_idx] = self.best_mv;
-                blk_data[self.blk_x_i] = self.best_mv;
+                blk_data[self.blk_idx] = self.best_mv;
 
                 // increment indexes
                 if iblk_x < self.blk_x.get() - 1 {
