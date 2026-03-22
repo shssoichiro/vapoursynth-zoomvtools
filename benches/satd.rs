@@ -61,6 +61,62 @@ pub fn bench_get_satd_4x4_16bit(c: &mut Criterion) {
     });
 }
 
+pub fn bench_get_satd_8x8_8bit(c: &mut Criterion) {
+    c.bench_function("get_satd 8x8 8-bit", |b| {
+        let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
+        let width = NonZeroUsize::new(16).unwrap();
+        let height = NonZeroUsize::new(16).unwrap();
+        let mut src = vec![0u8; width.get() * height.get()];
+        let mut ref_ = vec![0u8; width.get() * height.get()];
+
+        for p in src.iter_mut() {
+            *p = rng.random();
+        }
+        for p in ref_.iter_mut() {
+            *p = rng.random();
+        }
+
+        b.iter(|| {
+            get_satd(
+                black_box(width),
+                black_box(height),
+                black_box(&src),
+                black_box(width),
+                black_box(&ref_),
+                black_box(width),
+            )
+        })
+    });
+}
+
+pub fn bench_get_satd_8x8_16bit(c: &mut Criterion) {
+    c.bench_function("get_satd 8x8 16-bit", |b| {
+        let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
+        let width = NonZeroUsize::new(16).unwrap();
+        let height = NonZeroUsize::new(16).unwrap();
+        let mut src = vec![0u16; width.get() * height.get()];
+        let mut ref_ = vec![0u16; width.get() * height.get()];
+
+        for p in src.iter_mut() {
+            *p = rng.random();
+        }
+        for p in ref_.iter_mut() {
+            *p = rng.random();
+        }
+
+        b.iter(|| {
+            get_satd(
+                black_box(width),
+                black_box(height),
+                black_box(&src),
+                black_box(width),
+                black_box(&ref_),
+                black_box(width),
+            )
+        })
+    });
+}
+
 pub fn bench_get_satd_16x16_8bit(c: &mut Criterion) {
     c.bench_function("get_satd 16x16 8-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
@@ -117,8 +173,8 @@ pub fn bench_get_satd_16x16_16bit(c: &mut Criterion) {
     });
 }
 
-pub fn bench_get_satd_64x64_8bit(c: &mut Criterion) {
-    c.bench_function("get_satd 64x64 8-bit", |b| {
+pub fn bench_get_satd_32x32_8bit(c: &mut Criterion) {
+    c.bench_function("get_satd 32x32 8-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let width = NonZeroUsize::new(64).unwrap();
         let height = NonZeroUsize::new(64).unwrap();
@@ -145,8 +201,8 @@ pub fn bench_get_satd_64x64_8bit(c: &mut Criterion) {
     });
 }
 
-pub fn bench_get_satd_64x64_16bit(c: &mut Criterion) {
-    c.bench_function("get_satd 64x64 16-bit", |b| {
+pub fn bench_get_satd_32x32_16bit(c: &mut Criterion) {
+    c.bench_function("get_satd 32x32 16-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let width = NonZeroUsize::new(64).unwrap();
         let height = NonZeroUsize::new(64).unwrap();
@@ -177,9 +233,11 @@ criterion_group!(
     bench_get_satd,
     bench_get_satd_4x4_8bit,
     bench_get_satd_4x4_16bit,
+    bench_get_satd_8x8_8bit,
+    bench_get_satd_8x8_16bit,
     bench_get_satd_16x16_8bit,
     bench_get_satd_16x16_16bit,
-    bench_get_satd_64x64_8bit,
-    bench_get_satd_64x64_16bit
+    bench_get_satd_32x32_8bit,
+    bench_get_satd_32x32_16bit
 );
 criterion_main!(bench_get_satd);
