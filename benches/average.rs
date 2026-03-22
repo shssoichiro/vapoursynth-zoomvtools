@@ -1,7 +1,7 @@
 use std::{hint::black_box, num::NonZeroUsize};
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use rand_xoshiro::Xoshiro128StarStar;
 use vapoursynth_zoomvtools::average::average2;
 

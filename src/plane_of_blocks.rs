@@ -15,7 +15,7 @@ use crate::{
     mv::{CheckMVFlags, MotionVector},
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
-    util::{median, plane_with_padding, select_block_functions, BlockFunctions, Pixel},
+    util::{BlockFunctions, Pixel, median, plane_with_padding, select_block_functions},
 };
 
 // max block width * max block height
