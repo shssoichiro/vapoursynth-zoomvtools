@@ -98,6 +98,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
         })
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub fn search_mvs(
         &mut self,
         src_gof: &MVGroupOfFrames,
@@ -122,17 +123,6 @@ impl<T: Pixel> GroupOfPlanes<T> {
         meander: bool,
         try_many: bool,
     ) -> Result<MvsOutput> {
-        #[cfg(feature = "tracing")]
-        let _search_span = tracing::info_span!(
-            "zoomv.group.search_mvs",
-            levels = self.level_count,
-            blk_size_x = self.blk_size_x.get(),
-            blk_size_y = self.blk_size_y.get(),
-            search = ?search_type,
-            coarse_search = ?search_type_coarse,
-        )
-        .entered();
-
         let mut out_idx = 0;
         let size = self.get_array_size();
         let mut vectors = MvsOutput {
@@ -181,41 +171,30 @@ impl<T: Pixel> GroupOfPlanes<T> {
             search_param
         };
         let try_many_level = try_many && self.level_count > 1;
-        {
-            #[cfg(feature = "tracing")]
-            let _coarsest_span = tracing::info_span!(
-                "zoomv.group.search_mvs.level",
-                level = self.level_count - 1,
-                search = ?search_type_smallest,
-                param = search_param_smallest,
-            )
-            .entered();
-
-            get_dbg_mut(&mut self.planes, self.level_count - 1).search_mvs(
-                out_idx,
-                get_dbg(&src_gof.frames, self.level_count - 1),
-                src_frame_data,
-                get_dbg(&ref_gof.frames, self.level_count - 1),
-                ref_frame_data,
-                search_type_smallest,
-                search_param_smallest,
-                lambda,
-                lambda_sad,
-                penalty_new,
-                penalty_level,
-                &mut vectors,
-                &mut global_mv,
-                field_shift_cur,
-                dct_mode,
-                &mut mean_luma_change,
-                penalty_zero,
-                penalty_global,
-                bad_sad,
-                bad_range,
-                meander,
-                try_many_level,
-            )?;
-        }
+        get_dbg_mut(&mut self.planes, self.level_count - 1).search_mvs(
+            out_idx,
+            get_dbg(&src_gof.frames, self.level_count - 1),
+            src_frame_data,
+            get_dbg(&ref_gof.frames, self.level_count - 1),
+            ref_frame_data,
+            search_type_smallest,
+            search_param_smallest,
+            lambda,
+            lambda_sad,
+            penalty_new,
+            penalty_level,
+            &mut vectors,
+            &mut global_mv,
+            field_shift_cur,
+            dct_mode,
+            &mut mean_luma_change,
+            penalty_zero,
+            penalty_global,
+            bad_sad,
+            bad_range,
+            meander,
+            try_many_level,
+        )?;
         out_idx += get_dbg(&self.planes, self.level_count - 1)
             .get_array_size(self.divide_extra)
             .get();
@@ -249,15 +228,6 @@ impl<T: Pixel> GroupOfPlanes<T> {
             // not for finest level to not decrease speed
             let try_many_level = try_many && i > 0;
 
-            #[cfg(feature = "tracing")]
-            let _level_span = tracing::info_span!(
-                "zoomv.group.search_mvs.level",
-                level = i,
-                search = ?search_type_level,
-                param = search_param_level,
-            )
-            .entered();
-
             plane_i.search_mvs(
                 out_idx,
                 get_dbg(&src_gof.frames, i),
@@ -290,6 +260,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
         Ok(vectors)
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub(crate) fn recalculate_mvs(
         &mut self,
         fake_gop: &FakeGroupOfPlanes,
@@ -308,16 +279,6 @@ impl<T: Pixel> GroupOfPlanes<T> {
         smooth: bool,
         meander: bool,
     ) -> Result<MvsOutput> {
-        #[cfg(feature = "tracing")]
-        let _search_span = tracing::info_span!(
-            "zoomv.group.recalculate_mvs",
-            blk_size_x = self.blk_size_x.get(),
-            blk_size_y = self.blk_size_y.get(),
-            search = ?search_type,
-            param = search_param,
-        )
-        .entered();
-
         let mut out_idx = 0;
         let size = self.get_array_size();
         let mut vectors = MvsOutput {
@@ -342,10 +303,6 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
         // Search the motion vectors, for the low details interpolations first
         // Refining the search until we reach the highest detail interpolation.
-        #[cfg(feature = "tracing")]
-        let _level_span =
-            tracing::info_span!("zoomv.group.recalculate_mvs.level", level = 0).entered();
-
         get_dbg_mut(&mut self.planes, 0).recalculate_mvs(
             out_idx,
             fake_gop,

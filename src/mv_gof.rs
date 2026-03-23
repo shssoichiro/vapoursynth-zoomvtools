@@ -113,20 +113,9 @@ impl MVGroupOfFrames {
         Ok(this)
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub fn reduce<T: Pixel>(&mut self, mode: MVPlaneSet, filter: ReduceFilter, frame: &mut Frame) {
-        #[cfg(feature = "tracing")]
-        let _reduce_span = tracing::info_span!(
-            "zoomv.super.reduce",
-            levels = self.level_count,
-            mode = mode.bits(),
-            filter = ?filter,
-        )
-        .entered();
-
         for i in 0..(self.level_count - 1) {
-            #[cfg(feature = "tracing")]
-            let _level_span = tracing::info_span!("zoomv.super.reduce.level", level = i).entered();
-
             let next_idx = i + 1;
             let source_frame = get_dbg(&self.frames, i).clone();
             source_frame.reduce_to::<T>(
@@ -139,22 +128,13 @@ impl MVGroupOfFrames {
         }
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
-        #[cfg(feature = "tracing")]
-        let _pad_span = tracing::info_span!("zoomv.super.pad", mode = mode.bits()).entered();
-
         get_dbg_mut(&mut self.frames, 0).pad::<T>(mode, frame);
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub fn refine<T: Pixel>(&mut self, mode: MVPlaneSet, subpel: SubpelMethod, frame: &mut Frame) {
-        #[cfg(feature = "tracing")]
-        let _refine_span = tracing::info_span!(
-            "zoomv.super.refine",
-            mode = mode.bits(),
-            subpel = ?subpel,
-        )
-        .entered();
-
         get_dbg_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }
 

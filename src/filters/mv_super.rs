@@ -238,152 +238,137 @@ impl<'core> Super<'core> {
         })
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn get_frame_internal<T: Pixel>(
         &self,
         core: vapoursynth::core::CoreRef<'core>,
         context: vapoursynth::plugins::FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        crate::trace_support::with_trace(|| {
-            #[cfg(feature = "tracing")]
-            let _frame_span = tracing::info_span!(
-                "zoomv.super.frame",
-                frame = n,
-                levels = self.levels,
-                pel = u8::from(self.pel),
-                chroma = self.chroma,
+        let src = self
+            .clip
+            .get_frame_filter(context, n)
+            .expect("Super: called get_frame_filter before request_frame_filter (clip)");
+
+        let src_pel = self.pelclip.as_ref().map(|pelclip| {
+            pelclip.get_frame_filter(context, n).expect(
+                "Super: called get_frame_filter before request_frame_filter (pelclip), this \
+                 should not happen!",
             )
-            .entered();
+        });
 
-            let src = self
-                .clip
-                .get_frame_filter(context, n)
-                .expect("Super: called get_frame_filter before request_frame_filter (clip)");
-
-            let src_pel = self.pelclip.as_ref().map(|pelclip| {
-                pelclip.get_frame_filter(context, n).expect(
-                    "Super: called get_frame_filter before request_frame_filter (pelclip), this \
-                     should not happen!",
-                )
-            });
-
-            // SAFETY: We write to the planes before returning
-            let mut dest = unsafe {
-                let mut dest =
-                    FrameRefMut::new_uninitialized(core, Some(&src), self.format, Resolution {
-                        width: self.super_width.get(),
-                        height: self.super_height.get(),
-                    });
-                for plane in 0..self.format.plane_count() {
-                    match self.format.bytes_per_sample() {
-                        1 => {
-                            plane_with_padding_mut(&mut dest, plane)
-                                .expect("Super: plane should exist but does not")
-                                .fill(0u8);
-                        }
-                        2 => {
-                            plane_with_padding_mut(&mut dest, plane)
-                                .expect("Super: plane should exist but does not")
-                                .fill(0u16);
-                        }
-                        _ => unreachable!("Super: does not support clips greater than 16 bits"),
+        // SAFETY: We write to the planes before returning
+        let mut dest = unsafe {
+            let mut dest =
+                FrameRefMut::new_uninitialized(core, Some(&src), self.format, Resolution {
+                    width: self.super_width.get(),
+                    height: self.super_height.get(),
+                });
+            for plane in 0..self.format.plane_count() {
+                match self.format.bytes_per_sample() {
+                    1 => {
+                        plane_with_padding_mut(&mut dest, plane)
+                            .expect("Super: plane should exist but does not")
+                            .fill(0u8);
                     }
+                    2 => {
+                        plane_with_padding_mut(&mut dest, plane)
+                            .expect("Super: plane should exist but does not")
+                            .fill(0u16);
+                    }
+                    _ => unreachable!("Super: does not support clips greater than 16 bits"),
                 }
-                dest
-            };
+            }
+            dest
+        };
 
-            let bytes_per_sample = size_of::<T>();
-            let mode_yuv = if self.chroma {
-                MVPlaneSet::YUVPLANES
-            } else {
-                MVPlaneSet::YPLANE
-            };
-            // SAFETY: strides must be at least width and non-zero
-            let dest_pitch = (
-                // SAFETY: stride cannot be 0
-                unsafe { NonZeroUsize::new_unchecked(dest.stride(0) / size_of::<T>()) },
-                // SAFETY: stride cannot be 0
-                self.chroma.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(dest.stride(1) / size_of::<T>())
-                }),
-                // SAFETY: stride cannot be 0
-                self.chroma.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(dest.stride(2) / size_of::<T>())
-                }),
-            );
-            let mut src_gof = MVGroupOfFrames::new(
-                self.levels,
-                self.width,
-                self.height,
-                self.pel,
-                self.hpad,
-                self.vpad,
-                mode_yuv,
-                self.x_ratio_uv,
-                self.y_ratio_uv,
-                // SAFETY: BPP can never be zero
-                unsafe { NonZeroU8::new_unchecked(self.format.bits_per_sample()) },
-                dest_pitch,
-                self.format,
-            )?;
+        let bytes_per_sample = size_of::<T>();
+        let mode_yuv = if self.chroma {
+            MVPlaneSet::YUVPLANES
+        } else {
+            MVPlaneSet::YPLANE
+        };
+        // SAFETY: strides must be at least width and non-zero
+        let dest_pitch = (
+            // SAFETY: stride cannot be 0
+            unsafe { NonZeroUsize::new_unchecked(dest.stride(0) / size_of::<T>()) },
+            // SAFETY: stride cannot be 0
+            self.chroma
+                .then(|| unsafe { NonZeroUsize::new_unchecked(dest.stride(1) / size_of::<T>()) }),
+            // SAFETY: stride cannot be 0
+            self.chroma
+                .then(|| unsafe { NonZeroUsize::new_unchecked(dest.stride(2) / size_of::<T>()) }),
+        );
+        let mut src_gof = MVGroupOfFrames::new(
+            self.levels,
+            self.width,
+            self.height,
+            self.pel,
+            self.hpad,
+            self.vpad,
+            mode_yuv,
+            self.x_ratio_uv,
+            self.y_ratio_uv,
+            // SAFETY: BPP can never be zero
+            unsafe { NonZeroU8::new_unchecked(self.format.bits_per_sample()) },
+            dest_pitch,
+            self.format,
+        )?;
+
+        for plane in 0..self.format.plane_count() {
+            if let Some(plane_ref) = get_dbg_mut(&mut src_gof.frames, 0).planes.get_mut(plane) {
+                plane_ref.fill_plane(
+                    plane_with_padding::<T>(&src, plane)
+                        .expect("Super: source plane should exist but does not"),
+                    // SAFETY: stride must be at least width and non-zero
+                    unsafe { NonZeroUsize::new_unchecked(src.stride(plane) / bytes_per_sample) },
+                    plane_with_padding_mut(&mut dest, plane)
+                        .expect("Super: destination plane should exist but does not"),
+                );
+            }
+        }
+
+        let planes = [MVPlaneSet::YPLANE, MVPlaneSet::UPLANE, MVPlaneSet::VPLANE];
+        src_gof.reduce::<T>(mode_yuv, self.rfilter, &mut dest);
+        src_gof.pad::<T>(mode_yuv, &mut dest);
+
+        if let Some(pel_clip) = src_pel.as_ref() {
+            let src_frames = get_dbg_mut(&mut src_gof.frames, 0);
 
             for plane in 0..self.format.plane_count() {
-                if let Some(plane_ref) = get_dbg_mut(&mut src_gof.frames, 0).planes.get_mut(plane) {
-                    plane_ref.fill_plane(
-                        plane_with_padding::<T>(&src, plane)
-                            .expect("Super: source plane should exist but does not"),
-                        // SAFETY: stride must be at least width and non-zero
-                        unsafe {
-                            NonZeroUsize::new_unchecked(src.stride(plane) / bytes_per_sample)
-                        },
+                let src_pel = plane_with_padding::<T>(pel_clip, plane)
+                    .expect("Super: pelclip plane should exist but does not");
+                // SAFETY: stride must be at least width and non-zero
+                let src_pel_pitch = unsafe {
+                    NonZeroUsize::new_unchecked(pel_clip.stride(plane) / bytes_per_sample)
+                };
+                let src_plane = get_dbg_mut(&mut src_frames.planes, plane);
+                if !(mode_yuv & *get_dbg(&planes, plane)).is_empty() {
+                    src_plane.refine_ext(
+                        src_pel,
+                        src_pel_pitch,
+                        self.is_pelclip_padded,
                         plane_with_padding_mut(&mut dest, plane)
                             .expect("Super: destination plane should exist but does not"),
                     );
                 }
             }
+        } else {
+            src_gof.refine::<T>(mode_yuv, self.sharp, &mut dest);
+        }
 
-            let planes = [MVPlaneSet::YPLANE, MVPlaneSet::UPLANE, MVPlaneSet::VPLANE];
-            src_gof.reduce::<T>(mode_yuv, self.rfilter, &mut dest);
-            src_gof.pad::<T>(mode_yuv, &mut dest);
+        if n == 0 {
+            // Set properties for the first frame
+            let mut props = dest.props_mut();
+            props.set_int("Super_height", self.height.get() as i64)?;
+            props.set_int("Super_hpad", self.hpad as i64)?;
+            props.set_int("Super_vpad", self.vpad as i64)?;
+            props.set_int("Super_pel", u8::from(self.pel) as i64)?;
+            props.set_int("Super_modeyuv", mode_yuv.bits() as i64)?;
+            props.set_int("Super_levels", self.levels as i64)?;
+        }
 
-            if let Some(pel_clip) = src_pel.as_ref() {
-                let src_frames = get_dbg_mut(&mut src_gof.frames, 0);
-
-                for plane in 0..self.format.plane_count() {
-                    let src_pel = plane_with_padding::<T>(pel_clip, plane)
-                        .expect("Super: pelclip plane should exist but does not");
-                    // SAFETY: stride must be at least width and non-zero
-                    let src_pel_pitch = unsafe {
-                        NonZeroUsize::new_unchecked(pel_clip.stride(plane) / bytes_per_sample)
-                    };
-                    let src_plane = get_dbg_mut(&mut src_frames.planes, plane);
-                    if !(mode_yuv & *get_dbg(&planes, plane)).is_empty() {
-                        src_plane.refine_ext(
-                            src_pel,
-                            src_pel_pitch,
-                            self.is_pelclip_padded,
-                            plane_with_padding_mut(&mut dest, plane)
-                                .expect("Super: destination plane should exist but does not"),
-                        );
-                    }
-                }
-            } else {
-                src_gof.refine::<T>(mode_yuv, self.sharp, &mut dest);
-            }
-
-            if n == 0 {
-                // Set properties for the first frame
-                let mut props = dest.props_mut();
-                props.set_int("Super_height", self.height.get() as i64)?;
-                props.set_int("Super_hpad", self.hpad as i64)?;
-                props.set_int("Super_vpad", self.vpad as i64)?;
-                props.set_int("Super_pel", u8::from(self.pel) as i64)?;
-                props.set_int("Super_modeyuv", mode_yuv.bits() as i64)?;
-                props.set_int("Super_levels", self.levels as i64)?;
-            }
-
-            Ok(dest.into())
-        })
+        Ok(dest.into())
     }
 }
 
@@ -422,10 +407,10 @@ impl<'core> Filter<'core> for Super<'core> {
         context: vapoursynth::plugins::FrameContext,
         n: usize,
     ) -> std::result::Result<vapoursynth::prelude::FrameRef<'core>, anyhow::Error> {
-        match self.format.bytes_per_sample() {
+        crate::trace_support::with_trace(|| match self.format.bytes_per_sample() {
             1 => self.get_frame_internal::<u8>(core, context, n),
             2 => self.get_frame_internal::<u16>(core, context, n),
             _ => bail!("Super: does not support clips greater than 16 bits"),
-        }
+        })
     }
 }
