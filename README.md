@@ -47,14 +47,11 @@ Zoomy MV tools, written in Rust.
 Perfetto tracing is available behind the optional `tracing` cargo feature.
 
 ```bash
-# Build with tracing enabled
-cargo build --features tracing
-
-# Install the tracing-enabled plugin
-sudo cp target/debug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
+# Build and install the tracing-enabled plugin
+just install-tracing
 
 # Generate a trace while running a VapourSynth script
-ZOOMV_PERFETTO_TRACE=/tmp/zoomvtools.pftrace vspipe script.vpy - > /dev/null
+ZOOMV_PERFETTO_TRACE=/tmp/zoomvtools.pftrace vspipe script.vpy --
 ```
 
 Open `/tmp/zoomvtools.pftrace` in https://ui.perfetto.dev. If `ZOOMV_PERFETTO_TRACE` is unset,

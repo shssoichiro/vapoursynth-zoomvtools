@@ -140,13 +140,19 @@ impl<T: Pixel> GroupOfPlanes<T> {
             block_data: vec![0; size].into_boxed_slice(),
         };
         // write group size
-        vectors.block_data[out_idx..][..size_of::<i32>()]
-            .copy_from_slice(&(size as i32).to_le_bytes());
+        get_dbg_mut(
+            get_dbg_mut(&mut vectors.block_data, out_idx..),
+            ..size_of::<i32>(),
+        )
+        .copy_from_slice(&(size as i32).to_le_bytes());
         out_idx += size_of::<i32>();
         // write validity
         let validity = vectors.validity;
-        vectors.block_data[out_idx..][..size_of::<i32>()]
-            .copy_from_slice(&(validity as i32).to_le_bytes());
+        get_dbg_mut(
+            get_dbg_mut(&mut vectors.block_data, out_idx..),
+            ..size_of::<i32>(),
+        )
+        .copy_from_slice(&(validity as i32).to_le_bytes());
         out_idx += size_of::<i32>();
 
         let field_shift_cur = if self.level_count - 1 == 0 {
@@ -185,11 +191,11 @@ impl<T: Pixel> GroupOfPlanes<T> {
             )
             .entered();
 
-            self.planes[self.level_count - 1].search_mvs(
+            get_dbg_mut(&mut self.planes, self.level_count - 1).search_mvs(
                 out_idx,
-                &src_gof.frames[self.level_count - 1],
+                get_dbg(&src_gof.frames, self.level_count - 1),
                 src_frame_data,
-                &ref_gof.frames[self.level_count - 1],
+                get_dbg(&ref_gof.frames, self.level_count - 1),
                 ref_frame_data,
                 search_type_smallest,
                 search_param_smallest,
@@ -210,7 +216,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
                 try_many_level,
             )?;
         }
-        out_idx += self.planes[self.level_count - 1]
+        out_idx += get_dbg(&self.planes, self.level_count - 1)
             .get_array_size(self.divide_extra)
             .get();
 
@@ -230,8 +236,8 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
             // Use split_at_mut to avoid borrowing conflicts
             let (planes_left, planes_right) = self.planes.split_at_mut(i + 1);
-            let plane_i = &mut planes_left[i];
-            let plane_i_plus_1 = &mut planes_right[0];
+            let plane_i = get_dbg_mut(planes_left, i);
+            let plane_i_plus_1 = get_dbg_mut(planes_right, 0);
 
             if global {
                 // get updated global MV (doubled)
@@ -254,9 +260,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
             plane_i.search_mvs(
                 out_idx,
-                &src_gof.frames[i],
+                get_dbg(&src_gof.frames, i),
                 src_frame_data,
-                &ref_gof.frames[i],
+                get_dbg(&ref_gof.frames, i),
                 ref_frame_data,
                 search_type_level,
                 search_param_level,
@@ -276,7 +282,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
                 meander,
                 try_many_level,
             )?;
-            out_idx += self.planes[i].get_array_size(self.divide_extra).get();
+            out_idx += get_dbg(&self.planes, i)
+                .get_array_size(self.divide_extra)
+                .get();
         }
 
         Ok(vectors)
@@ -317,13 +325,19 @@ impl<T: Pixel> GroupOfPlanes<T> {
             block_data: vec![0; size].into_boxed_slice(),
         };
         // write group size
-        vectors.block_data[out_idx..][..size_of::<i32>()]
-            .copy_from_slice(&(size as i32).to_le_bytes());
+        get_dbg_mut(
+            get_dbg_mut(&mut vectors.block_data, out_idx..),
+            ..size_of::<i32>(),
+        )
+        .copy_from_slice(&(size as i32).to_le_bytes());
         out_idx += size_of::<i32>();
         // write validity
         let validity = vectors.validity;
-        vectors.block_data[out_idx..][..size_of::<i32>()]
-            .copy_from_slice(&(validity as i32).to_le_bytes());
+        get_dbg_mut(
+            get_dbg_mut(&mut vectors.block_data, out_idx..),
+            ..size_of::<i32>(),
+        )
+        .copy_from_slice(&(validity as i32).to_le_bytes());
         out_idx += size_of::<i32>();
 
         // Search the motion vectors, for the low details interpolations first
@@ -332,12 +346,12 @@ impl<T: Pixel> GroupOfPlanes<T> {
         let _level_span =
             tracing::info_span!("zoomv.group.recalculate_mvs.level", level = 0).entered();
 
-        self.planes[0].recalculate_mvs(
+        get_dbg_mut(&mut self.planes, 0).recalculate_mvs(
             out_idx,
             fake_gop,
-            &src_gof.frames[0],
+            get_dbg(&src_gof.frames, 0),
             src_frame_data,
-            &ref_gof.frames[0],
+            get_dbg(&ref_gof.frames, 0),
             ref_frame_data,
             search_type,
             search_param,
@@ -358,16 +372,18 @@ impl<T: Pixel> GroupOfPlanes<T> {
         let mut start_idx = 2 * size_of::<i32>();
         // skip all levels up to finest estimated
         for i in (1..self.level_count).rev() {
-            start_idx += self.planes[i].get_array_size(DivideMode::None).get();
+            start_idx += get_dbg(&self.planes, i)
+                .get_array_size(DivideMode::None)
+                .get();
         }
 
         let size = i32::from_le_bytes(
-            out.block_data[start_idx..][..size_of::<i32>()]
+            get_dbg(get_dbg(&out.block_data, start_idx..), ..size_of::<i32>())
                 .try_into()
                 .expect("slice with incorrect length"),
         ) as usize;
-        let blk_y = self.planes[0].blk_y.get();
-        let blk_x = self.planes[0].blk_x.get();
+        let blk_y = get_dbg(&self.planes, 0).blk_y.get();
+        let blk_x = get_dbg(&self.planes, 0).blk_x.get();
         // finest estimated plane
         let mut in_idx = start_idx + size_of::<u32>();
         // position for divided subblocks data
@@ -446,7 +462,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
     fn get_array_size(&self) -> usize {
         let mut size = 2 * size_of::<u32>();
         for i in 0..self.level_count {
-            size += self.planes[i].get_array_size(self.divide_extra).get();
+            size += get_dbg(&self.planes, i)
+                .get_array_size(self.divide_extra)
+                .get();
         }
         size
     }
@@ -461,16 +479,21 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
         // Store the size as i32 for compatibility with C plugin
         let i32_size = size_of::<i32>();
-        vectors.block_data[0..i32_size].copy_from_slice(&(array_size as i32).to_le_bytes());
+        get_dbg_mut(&mut vectors.block_data, ..i32_size)
+            .copy_from_slice(&(array_size as i32).to_le_bytes());
 
         // Store the validity as i32 for compatibility with C plugin
-        vectors.block_data[i32_size..][..i32_size]
+        get_dbg_mut(get_dbg_mut(&mut vectors.block_data, i32_size..), ..i32_size)
             .copy_from_slice(&(vectors.validity as i32).to_le_bytes());
 
         let mut start = i32_size * 2;
         for i in (0..self.level_count).rev() {
-            let plane_array = self.planes[i].write_default_to_array(self.divide_extra);
-            vectors.block_data[start..][..plane_array.len()].copy_from_slice(&plane_array);
+            let plane_array = get_dbg(&self.planes, i).write_default_to_array(self.divide_extra);
+            get_dbg_mut(
+                get_dbg_mut(&mut vectors.block_data, start..),
+                ..plane_array.len(),
+            )
+            .copy_from_slice(&plane_array);
             start += plane_array.len();
         }
         vectors

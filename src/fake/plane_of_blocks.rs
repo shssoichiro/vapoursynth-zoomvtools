@@ -1,6 +1,11 @@
 use std::num::NonZeroUsize;
 
-use crate::{fake::block_data::FakeBlockData, mv::MotionVector, params::Subpel};
+use crate::{
+    fake::block_data::FakeBlockData,
+    mv::MotionVector,
+    params::Subpel,
+    util::{get_dbg, get_dbg_mut},
+};
 
 pub struct FakePlaneOfBlocks {
     /// width in number of blocks
@@ -69,11 +74,11 @@ impl FakePlaneOfBlocks {
         .expect("reference should be valid");
 
         for i in 0..self.blk_count.get() {
-            self.blocks[i].update(blocks[i]);
+            get_dbg_mut(&mut self.blocks, i).update(*get_dbg(blocks, i));
         }
     }
 
     pub(crate) fn get_block(&self, blk: usize) -> &FakeBlockData {
-        &self.blocks[blk]
+        get_dbg(&self.blocks, blk)
     }
 }

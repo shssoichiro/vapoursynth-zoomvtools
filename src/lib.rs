@@ -9,8 +9,11 @@
 #![warn(clippy::large_include_file)]
 #![warn(clippy::large_types_passed_by_value)]
 #![deny(clippy::linkedlist)]
-// Can result in worse code generation: https://github.com/rust-lang/rust-clippy/issues/14944
-#![allow(clippy::manual_div_ceil)]
+#![warn(clippy::indexing_slicing, reason = "use get_dbg instead")]
+#![allow(
+    clippy::manual_div_ceil,
+    reason = "Can result in worse code generation: https://github.com/rust-lang/rust-clippy/issues/14944"
+)]
 #![warn(clippy::mutex_atomic)]
 #![warn(clippy::mutex_integer)]
 #![warn(clippy::naive_bytecount)]

@@ -6,6 +6,7 @@ use crate::{
     fake::{block_data::FakeBlockData, plane_of_blocks::FakePlaneOfBlocks},
     filters::MVAnalysisData,
     params::Subpel,
+    util::{get_dbg, get_dbg_mut},
 };
 
 pub struct FakeGroupOfPlanes {
@@ -80,9 +81,12 @@ impl FakeGroupOfPlanes {
 
         let mut offset = 2 * size_of::<i32>();
         for i in (0..self.level_count).rev() {
-            self.planes[i].update(&vectors_data[(offset + size_of::<i32>())..]);
+            get_dbg_mut(&mut self.planes, i)
+                .update(get_dbg(vectors_data, (offset + size_of::<i32>())..));
 
-            let size = i32::from_le_bytes(vectors_data[offset..][..size_of::<i32>()].try_into()?);
+            let size = i32::from_le_bytes(
+                get_dbg(get_dbg(vectors_data, offset..), ..size_of::<i32>()).try_into()?,
+            );
             offset += size as usize;
         }
 
@@ -90,12 +94,17 @@ impl FakeGroupOfPlanes {
     }
 
     pub(crate) fn get_block(&self, level: usize, blk: usize) -> &FakeBlockData {
-        self.planes[level].get_block(blk)
+        get_dbg(&self.planes, level).get_block(blk)
     }
 
     fn get_validity(vectors_data: &[u8]) -> Result<bool> {
-        let validity =
-            i32::from_le_bytes(vectors_data[size_of::<i32>()..][..size_of::<i32>()].try_into()?);
+        let validity = i32::from_le_bytes(
+            get_dbg(
+                get_dbg(vectors_data, size_of::<i32>()..),
+                ..size_of::<i32>(),
+            )
+            .try_into()?,
+        );
         Ok(validity > 0)
     }
 }

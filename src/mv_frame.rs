@@ -10,7 +10,7 @@ use vapoursynth::frame::Frame;
 use crate::{
     mv_plane::MVPlane,
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, plane_with_padding_mut, plane_with_padding_split},
+    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding_mut, plane_with_padding_split},
 };
 
 #[derive(Debug, Clone)]
@@ -54,13 +54,13 @@ impl MVFrame {
             }
 
             let plane = MVPlane::new(
-                width[plane_idx],
-                height[plane_idx],
+                *get_dbg(&width, plane_idx),
+                *get_dbg(&height, plane_idx),
                 pel,
-                hpad[plane_idx],
-                vpad[plane_idx],
+                *get_dbg(&hpad, plane_idx),
+                *get_dbg(&vpad, plane_idx),
                 bits_per_sample,
-                plane_offsets[plane_idx],
+                *get_dbg(plane_offsets, plane_idx),
                 match plane_idx {
                     0 => pitch.0,
                     1 => pitch.1.expect("should be set here"),
@@ -85,10 +85,10 @@ impl MVFrame {
             if let Some(plane) = self.planes.get(i)
                 && (mode.bits() & (1 << i)) > 0
             {
-                let reduced_pitch = reduced_frame.planes[i].pitch;
+                let reduced_pitch = get_dbg(&reduced_frame.planes, i).pitch;
                 let (width, height) = (
-                    reduced_frame.planes[i].width,
-                    reduced_frame.planes[i].height,
+                    get_dbg(&reduced_frame.planes, i).width,
+                    get_dbg(&reduced_frame.planes, i).height,
                 );
                 // Use the new helper function to avoid cloning the source data
                 // SAFETY: The windows inside each plane are set up so that they do not overlap.
@@ -96,12 +96,12 @@ impl MVFrame {
                     let (src, dest) = plane_with_padding_split::<T>(frame, i)
                         .expect("Super: plane should exist but does not");
                     plane.reduce_to::<T>(
-                        &mut reduced_frame.planes[i],
+                        get_dbg_mut(&mut reduced_frame.planes, i),
                         filter,
                         dest,
                         src,
                         reduced_pitch,
-                        self.planes[i].pitch,
+                        get_dbg(&self.planes, i).pitch,
                         width,
                         height,
                     );
@@ -154,7 +154,7 @@ impl MVFrame {
                 2 => src_pitch.2,
                 _ => unreachable!(),
             } {
-                self.planes[i].update(plane_offsets[i], pitch);
+                get_dbg_mut(&mut self.planes, i).update(*get_dbg(&plane_offsets, i), pitch);
             }
         }
     }

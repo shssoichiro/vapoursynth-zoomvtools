@@ -13,7 +13,7 @@ use crate::{
     mv_frame::MVFrame,
     mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::Pixel,
+    util::{Pixel, get_dbg, get_dbg_mut},
 };
 
 #[derive(Debug, Clone)]
@@ -78,10 +78,10 @@ impl MVGroupOfFrames {
 
                 let offset = plane_super_offset(
                     plane_idx > 0,
-                    this.height[plane_idx],
+                    *get_dbg(&this.height, plane_idx),
                     i,
                     this.pel,
-                    this.vpad[plane_idx],
+                    *get_dbg(&this.vpad, plane_idx),
                     match plane_idx {
                         0 => pitch.0,
                         1 => pitch.1.expect("should be set here"),
@@ -127,10 +127,15 @@ impl MVGroupOfFrames {
             #[cfg(feature = "tracing")]
             let _level_span = tracing::info_span!("zoomv.super.reduce.level", level = i).entered();
 
-            self.frames[i]
-                .clone()
-                .reduce_to::<T>(&mut self.frames[i + 1], mode, filter, frame);
-            self.frames[i + 1].pad::<T>(MVPlaneSet::YUVPLANES, frame);
+            let next_idx = i + 1;
+            let source_frame = get_dbg(&self.frames, i).clone();
+            source_frame.reduce_to::<T>(
+                get_dbg_mut(&mut self.frames, next_idx),
+                mode,
+                filter,
+                frame,
+            );
+            get_dbg_mut(&mut self.frames, next_idx).pad::<T>(MVPlaneSet::YUVPLANES, frame);
         }
     }
 
@@ -138,7 +143,7 @@ impl MVGroupOfFrames {
         #[cfg(feature = "tracing")]
         let _pad_span = tracing::info_span!("zoomv.super.pad", mode = mode.bits()).entered();
 
-        self.frames[0].pad::<T>(mode, frame);
+        get_dbg_mut(&mut self.frames, 0).pad::<T>(mode, frame);
     }
 
     pub fn refine<T: Pixel>(&mut self, mode: MVPlaneSet, subpel: SubpelMethod, frame: &mut Frame) {
@@ -150,7 +155,7 @@ impl MVGroupOfFrames {
         )
         .entered();
 
-        self.frames[0].refine::<T>(mode, subpel, frame);
+        get_dbg_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }
 
     pub(crate) fn update(
@@ -166,19 +171,19 @@ impl MVGroupOfFrames {
                     2 => src_pitch.2,
                     _ => unreachable!(),
                 } {
-                    plane_offsets[plane] = plane_super_offset(
+                    *get_dbg_mut(&mut plane_offsets, plane) = plane_super_offset(
                         plane > 0,
-                        self.height[plane],
+                        *get_dbg(&self.height, plane),
                         i,
                         self.pel,
-                        self.vpad[plane],
+                        *get_dbg(&self.vpad, plane),
                         pitch,
                         self.y_ratio_uv,
                     );
                 }
             }
 
-            self.frames[i].update(plane_offsets, src_pitch);
+            get_dbg_mut(&mut self.frames, i).update(plane_offsets, src_pitch);
         }
     }
 }

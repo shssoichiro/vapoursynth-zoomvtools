@@ -38,7 +38,7 @@ impl MVPlane {
     ///
     /// The method populates three sub-pixel windows:
     /// - Window 1: (0.5, 0) - horizontal half-pixel positions
-    /// - Window 2: (0, 0.5) - vertical half-pixel positions  
+    /// - Window 2: (0, 0.5) - vertical half-pixel positions
     /// - Window 3: (0.5, 0.5) - diagonal half-pixel positions
     ///
     /// # Parameters
@@ -53,9 +53,9 @@ impl MVPlane {
         is_ext_padded: bool,
         dest: &mut [T],
     ) {
-        let mut p1 = self.subpel_window_offsets[1];
-        let mut p2 = self.subpel_window_offsets[2];
-        let mut p3 = self.subpel_window_offsets[3];
+        let mut p1 = *get_dbg(&self.subpel_window_offsets, 1);
+        let mut p2 = *get_dbg(&self.subpel_window_offsets, 2);
+        let mut p3 = *get_dbg(&self.subpel_window_offsets, 3);
 
         // pel clip may be already padded (i.e. is finest clip)
         if !is_ext_padded {
@@ -81,7 +81,7 @@ impl MVPlane {
         if !is_ext_padded {
             for i in 1..4 {
                 pad_reference_frame(
-                    self.subpel_window_offsets[i],
+                    *get_dbg(&self.subpel_window_offsets, i),
                     self.pitch,
                     self.hpad,
                     self.vpad,
@@ -171,7 +171,7 @@ impl MVPlane {
         if !is_ext_padded {
             for i in 1..16 {
                 pad_reference_frame(
-                    self.subpel_window_offsets[i],
+                    *get_dbg(&self.subpel_window_offsets, i),
                     self.pitch,
                     self.hpad,
                     self.vpad,
