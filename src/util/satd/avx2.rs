@@ -209,7 +209,6 @@ pub(crate) unsafe fn get_satd_u8<const WIDTH: usize, const HEIGHT: usize>(
 }
 
 /// SATD of a 4x4 u8 block. Returns the normalized (>> 1) result.
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn satd_4x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pitch: usize) -> u64 {
     // Load 4 bytes per row, widen to i16, compute differences.
@@ -251,7 +250,6 @@ unsafe fn satd_4x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pit
 }
 
 /// SATD of an 8x4 u8 sub-block. Returns the normalized (>> 1) result.
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn satd_8x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pitch: usize) -> u64 {
     // Load 8 bytes per row, widen to 8 × i16, compute differences.
@@ -290,7 +288,6 @@ unsafe fn satd_8x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pit
 /// SATD of a 16x4 u8 region (two adjacent 8x4 sub-blocks processed in parallel
 /// using 256-bit AVX2 registers). Returns the sum of both sub-blocks' normalized
 /// SATD values.
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn satd_16x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pitch: usize) -> u64 {
     // Load 16 bytes per row, widen to 16 × i16 in __m256i.
@@ -341,7 +338,6 @@ unsafe fn satd_16x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pi
 ///
 /// Operates on 8 × i16 elements as two independent groups of 4:
 /// elements [0..3] and [4..7] each get a 4-point Hadamard.
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hadamard4_horizontal_128(row: __m128i) -> __m128i {
     // Stage 1: butterfly on adjacent i16 pairs
@@ -360,7 +356,6 @@ unsafe fn hadamard4_horizontal_128(row: __m128i) -> __m128i {
 
 /// 256-bit variant of [`hadamard4_horizontal_128`]. Each 128-bit lane is processed
 /// independently (all shuffle/blend intrinsics are lane-local in AVX2).
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hadamard4_horizontal_256(row: __m256i) -> __m256i {
     let swap_adj = _mm256_set_epi8(
@@ -379,7 +374,6 @@ unsafe fn hadamard4_horizontal_256(row: __m256i) -> __m256i {
 }
 
 /// Horizontal sum of 4 × i32 packed in a __m128i → scalar u32.
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hsum_4x32_128(v: __m128i) -> u32 {
     let hi64 = _mm_unpackhi_epi64(v, v);
@@ -392,7 +386,6 @@ unsafe fn hsum_4x32_128(v: __m128i) -> u32 {
 /// 4-point Hadamard transform applied horizontally on 4 × i32 in a 128-bit
 /// register. Produces a sign-variant of the canonical Hadamard (absolute values
 /// are identical, which is all SATD needs).
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hadamard4_horizontal_i32_128(row: __m128i) -> __m128i {
     // Stage 1: butterfly on adjacent i32 pairs
@@ -410,7 +403,6 @@ unsafe fn hadamard4_horizontal_i32_128(row: __m128i) -> __m128i {
 
 /// 256-bit variant of [`hadamard4_horizontal_i32_128`]. Each 128-bit lane is
 /// processed independently (all shuffle/blend intrinsics are lane-local in AVX2).
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn hadamard4_horizontal_i32_256(row: __m256i) -> __m256i {
     let swapped = _mm256_shuffle_epi32(row, 0xb1);
@@ -462,7 +454,6 @@ pub(crate) unsafe fn get_satd_u16<const WIDTH: usize, const HEIGHT: usize>(
 }
 
 /// SATD of a 4x4 u16 block. Returns the normalized (>> 1) result.
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn satd_4x4_u16(
     src: *const u16,
@@ -507,7 +498,6 @@ unsafe fn satd_4x4_u16(
 /// Each 128-bit lane of the __m256i holds 4 × i32 (columns 0-3 and 4-7).
 /// Both lanes belong to the same 8x4 block, so they are summed before
 /// normalization.
-#[inline]
 #[target_feature(enable = "avx2")]
 unsafe fn satd_8x4_u16(
     src: *const u16,

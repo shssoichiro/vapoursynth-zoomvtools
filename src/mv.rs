@@ -15,14 +15,14 @@ pub struct MotionVector {
 impl MotionVector {
     /// computes square distance between two vectors
     #[must_use]
-    pub fn square_difference_norm(v1: MotionVector, v2: MotionVector) -> u64 {
+    pub const fn square_difference_norm(v1: MotionVector, v2: MotionVector) -> u64 {
         ((v1.x - v2.x).pow(2) + (v1.y - v2.y).pow(2)) as u64
     }
 }
 
 impl MotionVector {
     #[must_use]
-    pub(crate) fn bytes(&self) -> &[u8] {
+    pub(crate) const fn bytes(&self) -> &[u8] {
         // SAFETY: We've added `repr(c)` to ensure a predictable size of the struct
         unsafe {
             std::slice::from_raw_parts(
@@ -48,7 +48,7 @@ bitflags! {
 
 impl MotionVector {
     #[must_use]
-    pub fn zero() -> Self {
+    pub const fn zero() -> Self {
         MotionVector {
             x: 0,
             y: 0,

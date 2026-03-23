@@ -35,7 +35,6 @@ fn get_dispatch() -> Option<&'static Dispatch> {
     TRACE_DISPATCH.get_or_init(init_dispatch).as_ref()
 }
 
-#[inline]
 pub(crate) fn with_trace<R>(f: impl FnOnce() -> R) -> R {
     #[cfg(feature = "tracing")]
     {

@@ -532,7 +532,7 @@ impl MVPlane {
         self.reset_state();
     }
 
-    fn reset_state(&mut self) {
+    const fn reset_state(&mut self) {
         self.is_refined = false;
         self.is_filled = false;
         self.is_padded = false;

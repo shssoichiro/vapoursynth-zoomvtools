@@ -14,6 +14,7 @@
     clippy::manual_div_ceil,
     reason = "Can result in worse code generation: https://github.com/rust-lang/rust-clippy/issues/14944"
 )]
+#![warn(clippy::missing_const_for_fn)]
 #![warn(clippy::mutex_atomic)]
 #![warn(clippy::mutex_integer)]
 #![warn(clippy::naive_bytecount)]

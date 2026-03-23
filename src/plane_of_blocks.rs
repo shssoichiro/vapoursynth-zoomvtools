@@ -2992,13 +2992,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     }
 
     #[must_use]
-    fn is_vector_ok(&self, vx: i32, vy: i32) -> bool {
+    const fn is_vector_ok(&self, vx: i32, vy: i32) -> bool {
         (vx >= self.dx_min) && (vy >= self.dy_min) && (vx < self.dx_max) && (vy < self.dy_max)
     }
 
     /// computes the cost of a vector (vx, vy)
     #[must_use]
-    fn motion_distortion(&self, vx: i32, vy: i32) -> i64 {
+    const fn motion_distortion(&self, vx: i32, vy: i32) -> i64 {
         let dist = MotionVector::square_difference_norm(self.predictor, MotionVector {
             x: vx,
             y: vy,
