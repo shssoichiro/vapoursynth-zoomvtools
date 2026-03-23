@@ -242,7 +242,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub fn search_mvs<'a>(
         &mut self,
         out_idx: usize,
@@ -446,12 +445,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // TODO: why?
         for blk_y in 0..self.blk_y.get() {
             #[cfg(feature = "tracing")]
-            let _row_span = tracing::trace_span!(
-                "zoomv.plane_of_blocks.search_mvs_internal.row",
-                blk_y,
-                scan_dir = self.blk_scan_dir,
-            )
-            .entered();
+            let _row_span =
+                tracing::trace_span!("zoomv.plane_of_blocks.search_mvs_internal.row").entered();
 
             self.blk_y_i = blk_y;
             self.blk_scan_dir = if blk_y % 2 == 0 || !meander { 1 } else { -1 };
@@ -487,7 +482,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             for iblk_x in 0..self.blk_x.get() {
                 #[cfg(feature = "tracing")]
                 let _predictor_span =
-                    tracing::trace_span!("zoomv.plane_of_blocks.search_mvs_internal.block",)
+                    tracing::trace_span!("zoomv.plane_of_blocks.search_mvs_internal.block")
                         .entered();
 
                 let blk_x =
@@ -600,7 +595,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         Ok(())
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub(crate) fn recalculate_mvs<'a>(
         &mut self,
         out_idx: usize,
@@ -793,7 +787,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         for blk_y in 0..self.blk_y.get() {
             #[cfg(feature = "tracing")]
             let _block_span =
-                tracing::trace_span!("zoomv.plane_of_blocks.recalculate_mvs_internal.row",)
+                tracing::trace_span!("zoomv.plane_of_blocks.recalculate_mvs_internal.row")
                     .entered();
 
             self.blk_y_i = blk_y;
@@ -830,7 +824,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             for iblk_x in 0..self.blk_x.get() {
                 #[cfg(feature = "tracing")]
                 let _predictor_span =
-                    tracing::trace_span!("zoomv.plane_of_blocks.recalculate_mvs_internal.block",)
+                    tracing::trace_span!("zoomv.plane_of_blocks.recalculate_mvs_internal.block")
                         .entered();
 
                 self.blk_x_i =
@@ -873,7 +867,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 let mut vector_old = {
                     #[cfg(feature = "tracing")]
                     let _predictor_span = tracing::trace_span!(
-                        "zoomv.plane_of_blocks.recalculate_mvs_internal.block.predictor",
+                        "zoomv.plane_of_blocks.recalculate_mvs_internal.block.predictor"
                     )
                     .entered();
 
@@ -993,7 +987,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 let sad = {
                     #[cfg(feature = "tracing")]
                     let _sad_span = tracing::trace_span!(
-                        "zoomv.plane_of_blocks.recalculate_mvs_internal.block.sad",
+                        "zoomv.plane_of_blocks.recalculate_mvs_internal.block.sad"
                     )
                     .entered();
 
@@ -1195,6 +1189,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         index as i32 - (self.freq_size.get() >> 1) as i32
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub(crate) fn interpolate_prediction(&mut self, other: &Self) {
         let log_pel_1 = self.log_pel as i32;
         let log_pel_2 = other.log_pel as i32;
@@ -1349,6 +1344,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         min(max(y, self.dy_min), self.dy_max - 1)
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn pseudo_epz_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         src_frame_data: &Frame,
@@ -1915,6 +1911,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     }
 
     #[must_use]
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn bsize_corrected_dct(&mut self, ref_plane: &[T], ref_pitch: NonZeroUsize) -> u64 {
         self.dct
             .as_mut()
@@ -1928,6 +1925,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     }
 
     #[must_use]
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn reduction_corrected_dct(&mut self, ref_plane: &[T], ref_pitch: NonZeroUsize) -> u64 {
         self.dct
             .as_mut()
@@ -1942,6 +1940,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             + (src0 - ref0).unsigned_abs() * 3 * self.blk_size_x.get() as u64 / 2
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn refine<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         src_planes: [&[T]; 3],
@@ -2187,6 +2186,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         Ok(())
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn one_time_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         src_planes: [&[T]; 3],
@@ -2299,6 +2299,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         Ok(())
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn n_step_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         src_planes: [&[T]; 3],
@@ -2352,6 +2353,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         Ok(())
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn diamond_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         src_planes: [&[T]; 3],
@@ -2713,6 +2715,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         Ok(())
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn hex2_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         src_planes: [&[T]; 3],
@@ -2853,6 +2856,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     }
 
     /// Uneven-cross Multi-Hexagon-grid Search (see x264)
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     fn umh_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         src_planes: [&[T]; 3],
