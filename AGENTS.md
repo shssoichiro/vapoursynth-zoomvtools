@@ -144,7 +144,7 @@ Performance-sensitive code in `src/util/`:
 - **luma/** (`src/util/luma/mod.rs`): Luma sum calculations
 - **Pixel trait** (`src/util/mod.rs`): Generic trait over `u8` and `u16` pixel types with arithmetic operations
 
-AVX2 detection via `cpufeatures` crate is available but SIMD implementations may not be complete.
+AVX2 detection via `cpufeatures` crate is available. AVX512 will be added in the future. Feature sets below AVX2 will not be explicitly supported.
 
 ### Feature Flags
 

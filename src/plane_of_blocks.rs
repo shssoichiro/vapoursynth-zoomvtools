@@ -68,7 +68,7 @@ pub(crate) struct PlaneOfBlocks<T: Pixel> {
 
     /// Pre-selected block functions for this block size configuration.
     /// These avoid runtime block size dispatching on every function call.
-    block_fns: BlockFunctions<T>,
+    block_fns: BlockFunctions,
 
     // TODO: We might want to move these away from this struct
     dct: Option<DctHelper>,
@@ -550,14 +550,19 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 *get_dbg_mut(blk_data, self.blk_idx) = self.best_mv;
 
                 if self.smallest_plane {
-                    self.sum_luma_change += (self.block_fns.luma_sum)(
-                        self.get_ref_block::<LOG_PEL>(ref_frame, ref_plane_y, 0, 0),
-                        self.ref_pitch[0],
-                    ) as i64
-                        - (self.block_fns.luma_sum)(
-                            get_dbg(src_plane_y, self.src_offset[0]..),
-                            self.src_pitch[0],
-                        ) as i64;
+                    // SAFETY: dispatch decided via safe lookup table
+                    unsafe {
+                        self.sum_luma_change += (self.block_fns.luma_sum)(
+                            self.get_ref_block::<LOG_PEL>(ref_frame, ref_plane_y, 0, 0)
+                                .as_ptr()
+                                .cast(),
+                            self.ref_pitch[0],
+                        ) as i64
+                            - (self.block_fns.luma_sum)(
+                                get_dbg(src_plane_y, self.src_offset[0]..).as_ptr().cast(),
+                                self.src_pitch[0],
+                            ) as i64;
+                    }
                 }
 
                 // increment indexes
@@ -1008,7 +1013,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     }
                     if DCT_MODE >= 3 {
                         // most use it and it should be fast anyway
-                        self.src_luma = (self.block_fns.luma_sum)(src_block_y, self.src_pitch[0]);
+                        // SAFETY: dispatch decided via safe lookup table
+                        self.src_luma = unsafe {
+                            (self.block_fns.luma_sum)(
+                                src_block_y.as_ptr().cast(),
+                                self.src_pitch[0],
+                            )
+                        };
                     }
                     let mut sad = self.luma_sad::<DCT_MODE>(
                         src_block_y,
@@ -1397,7 +1408,10 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if DCT_MODE >= 3 {
             // most use it and it should be fast anyway
             // TODO: Do we only need this for modes 3 and 4?
-            self.src_luma = (self.block_fns.luma_sum)(src_planes[0], self.src_pitch[0]);
+            // SAFETY: dispatch decided via safe lookup table
+            self.src_luma = unsafe {
+                (self.block_fns.luma_sum)(src_planes[0].as_ptr().cast(), self.src_pitch[0])
+            };
         }
 
         // We treat zero alone
@@ -1801,22 +1815,40 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     ) -> u64 {
         let dct_mode = DctMode::try_from(DCT_MODE as i64).expect("invalid dct mode");
         match dct_mode {
-            DctMode::Spatial => {
-                (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch)
-            }
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::Spatial => unsafe {
+                (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                )
+            },
             DctMode::Dct => self.reduction_corrected_dct(ref_plane, ref_pitch),
-            DctMode::MixedSpatialDct => {
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::MixedSpatialDct => unsafe {
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 let dct_sad = if self.dct_weight_16 > 0 {
                     self.reduction_corrected_dct(ref_plane, ref_pitch)
                 } else {
                     0
                 };
                 (sad * (16 - self.dct_weight_16 as u64) + dct_sad * self.dct_weight_16 as u64) / 16
-            }
-            DctMode::AdaptiveSpatialMixed => {
-                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::AdaptiveSpatialMixed => unsafe {
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane.as_ptr().cast(), ref_pitch);
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
@@ -1825,10 +1857,16 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 } else {
                     sad
                 }
-            }
-            DctMode::AdaptiveSpatialDct => {
-                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::AdaptiveSpatialDct => unsafe {
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane.as_ptr().cast(), ref_pitch);
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
@@ -1837,64 +1875,127 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 } else {
                     sad
                 }
-            }
-            DctMode::Satd => (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch),
-            DctMode::MixedSatdDct => {
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::Satd => unsafe {
+                (self.block_fns.satd)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                )
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::MixedSatdDct => unsafe {
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 if self.dct_weight_16 > 0 {
-                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
+                    let dct_sad = (self.block_fns.satd)(
+                        src_plane.as_ptr().cast(),
+                        src_pitch,
+                        ref_plane.as_ptr().cast(),
+                        ref_pitch,
+                    );
                     (sad * (16 - self.dct_weight_16 as u64) + dct_sad * self.dct_weight_16 as u64)
                         / 16
                 } else {
                     sad
                 }
-            }
-            DctMode::AdaptiveSatdMixed => {
-                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::AdaptiveSatdMixed => unsafe {
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane.as_ptr().cast(), ref_pitch);
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
-                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
+                    let dct_sad = (self.block_fns.satd)(
+                        src_plane.as_ptr().cast(),
+                        src_pitch,
+                        ref_plane.as_ptr().cast(),
+                        ref_pitch,
+                    );
                     sad / 2 + dct_sad / 2
                 } else {
                     sad
                 }
-            }
-            DctMode::AdaptiveSatdDct => {
-                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::AdaptiveSatdDct => unsafe {
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane.as_ptr().cast(), ref_pitch);
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 5)
                 {
-                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
+                    let dct_sad = (self.block_fns.satd)(
+                        src_plane.as_ptr().cast(),
+                        src_pitch,
+                        ref_plane.as_ptr().cast(),
+                        ref_pitch,
+                    );
                     sad / 4 + dct_sad / 2 + dct_sad / 4
                 } else {
                     sad
                 }
-            }
-            DctMode::MixedSadEqSatdDct => {
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::MixedSadEqSatdDct => unsafe {
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 if self.dct_weight_16 > 1 {
                     let dct_weight_half = self.dct_weight_16 as u64 / 2;
-                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
+                    let dct_sad = (self.block_fns.satd)(
+                        src_plane.as_ptr().cast(),
+                        src_pitch,
+                        ref_plane.as_ptr().cast(),
+                        ref_pitch,
+                    );
                     (sad * (16 - dct_weight_half) + dct_sad * dct_weight_half) / 16
                 } else {
                     sad
                 }
-            }
-            DctMode::AdaptiveSatdLuma => {
-                self.ref_luma = (self.block_fns.luma_sum)(ref_plane, ref_pitch);
-                let sad = (self.block_fns.luma_sad)(src_plane, src_pitch, ref_plane, ref_pitch);
+            },
+            // SAFETY: dispatch decided via safe lookup table
+            DctMode::AdaptiveSatdLuma => unsafe {
+                self.ref_luma = (self.block_fns.luma_sum)(ref_plane.as_ptr().cast(), ref_pitch);
+                let sad = (self.block_fns.luma_sad)(
+                    src_plane.as_ptr().cast(),
+                    src_pitch,
+                    ref_plane.as_ptr().cast(),
+                    ref_pitch,
+                );
                 if (self.src_luma as i64 - self.ref_luma as i64).unsigned_abs()
                     > ((self.src_luma + self.ref_luma) >> 4)
                 {
-                    let dct_sad = (self.block_fns.satd)(src_plane, src_pitch, ref_plane, ref_pitch);
+                    let dct_sad = (self.block_fns.satd)(
+                        src_plane.as_ptr().cast(),
+                        src_pitch,
+                        ref_plane.as_ptr().cast(),
+                        ref_pitch,
+                    );
                     sad / 2 + dct_sad / 4 + sad / 4
                 } else {
                     sad
                 }
-            }
+            },
         }
     }
 
@@ -1907,7 +2008,15 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_pitch: NonZeroUsize,
     ) -> u64 {
         // Just use basic SAD algorithm for chroma because it's faster
-        (self.block_fns.chroma_sad)(src_plane, src_pitch, ref_plane, ref_pitch)
+        // SAFETY: dispatch decided via safe lookup table
+        unsafe {
+            (self.block_fns.chroma_sad)(
+                src_plane.as_ptr().cast(),
+                src_pitch,
+                ref_plane.as_ptr().cast(),
+                ref_pitch,
+            )
+        }
     }
 
     #[must_use]
@@ -1919,9 +2028,16 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             .bytes_2d(ref_plane, ref_pitch, &mut self.dct_ref, self.dct_pitch)
             .expect("dct should not fail with valid params");
 
-        (self.block_fns.luma_sad)(&self.dct_src, self.dct_pitch, &self.dct_ref, self.dct_pitch)
-            * self.blk_size_x.get() as u64
-            / 2
+        // SAFETY: dispatch decided via safe lookup table
+        unsafe {
+            (self.block_fns.luma_sad)(
+                self.dct_src.as_ptr().cast(),
+                self.dct_pitch,
+                self.dct_ref.as_ptr().cast(),
+                self.dct_pitch,
+            ) * self.blk_size_x.get() as u64
+                / 2
+        }
     }
 
     #[must_use]
@@ -1936,8 +2052,15 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // correct reduced DC component
         let src0: i64 = get_dbg(&self.dct_src, 0).to_i64().expect("fits in i64");
         let ref0: i64 = get_dbg(&self.dct_ref, 0).to_i64().expect("fits in i64");
-        (self.block_fns.luma_sad)(&self.dct_src, self.dct_pitch, &self.dct_ref, self.dct_pitch)
-            + (src0 - ref0).unsigned_abs() * 3 * self.blk_size_x.get() as u64 / 2
+        // SAFETY: dispatch decided via safe lookup table
+        unsafe {
+            (self.block_fns.luma_sad)(
+                self.dct_src.as_ptr().cast(),
+                self.dct_pitch,
+                self.dct_ref.as_ptr().cast(),
+                self.dct_pitch,
+            ) + (src0 - ref0).unsigned_abs() * 3 * self.blk_size_x.get() as u64 / 2
+        }
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]

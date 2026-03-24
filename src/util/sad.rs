@@ -1,4 +1,4 @@
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 mod avx2;
 mod rust;
 
@@ -9,68 +9,133 @@ use std::{mem::size_of, num::NonZeroUsize};
 
 use cfg_if::cfg_if;
 
-use crate::util::Pixel;
+use crate::util::{Pixel, SadFn};
 
-#[must_use]
-#[cfg(feature = "bench")]
-pub fn get_sad<T: Pixel>(
-    width: NonZeroUsize,
-    height: NonZeroUsize,
-    src: &[T],
-    src_pitch: NonZeroUsize,
-    ref_: &[T],
-    ref_pitch: NonZeroUsize,
-) -> u64 {
-    cfg_if! {
-        if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
-            if crate::util::has_avx2() {
-                // SAFETY: We check for AVX2 first
-                unsafe {
-                    return avx2::get_sad(width, height, src, src_pitch, ref_, ref_pitch);
-                }
-            }
-        }
-    }
-
-    rust::get_sad(width, height, src, src_pitch, ref_, ref_pitch)
-}
-
-/// Block-size-specific SAD with dimensions baked in via const generics.
+/// Selects the appropriate SAD function for the given block size.
 ///
-/// This function is designed for use with pre-selected function pointers,
-/// allowing the block size dispatch to happen once at initialization rather
-/// than on every call.
+/// # Panics
+/// Panics if the block size is not supported.
 #[must_use]
-pub fn get_sad_sized<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
-    src: &[T],
-    src_pitch: NonZeroUsize,
-    ref_: &[T],
-    ref_pitch: NonZeroUsize,
-) -> u64 {
+pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn {
     cfg_if! {
         if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
             if crate::util::has_avx2() {
-                // SAFETY: We check for AVX2 first, and dispatch based on pixel size
-                unsafe {
-                    return match size_of::<T>() {
-                        1 => avx2::get_sad_u8::<WIDTH, HEIGHT>(
-                            src.as_ptr().cast(),
-                            src_pitch,
-                            ref_.as_ptr().cast(),
-                            ref_pitch,
-                        ),
-                        2 => avx2::get_sad_u16::<WIDTH, HEIGHT>(
-                            src.as_ptr().cast(),
-                            src_pitch,
-                            ref_.as_ptr().cast(),
-                            ref_pitch,
-                        ),
-                        _ => unreachable!(),
-                    };
-                }
+                return match (size_of::<T>(), width.get(), height.get()) {
+                    (1, 2, 2) => avx2::get_sad_u8::<2, 2>,
+                    (1, 2, 4) => avx2::get_sad_u8::<2, 4>,
+                    (1, 4, 2) => avx2::get_sad_u8::<4, 2>,
+                    (1, 4, 4) => avx2::get_sad_u8::<4, 4>,
+                    (1, 4, 8) => avx2::get_sad_u8::<4, 8>,
+                    (1, 8, 1) => avx2::get_sad_u8::<8, 1>,
+                    (1, 8, 2) => avx2::get_sad_u8::<8, 2>,
+                    (1, 8, 4) => avx2::get_sad_u8::<8, 4>,
+                    (1, 8, 8) => avx2::get_sad_u8::<8, 8>,
+                    (1, 8, 16) => avx2::get_sad_u8::<8, 16>,
+                    (1, 16, 1) => avx2::get_sad_u8::<16, 1>,
+                    (1, 16, 2) => avx2::get_sad_u8::<16, 2>,
+                    (1, 16, 4) => avx2::get_sad_u8::<16, 4>,
+                    (1, 16, 8) => avx2::get_sad_u8::<16, 8>,
+                    (1, 16, 16) => avx2::get_sad_u8::<16, 16>,
+                    (1, 16, 32) => avx2::get_sad_u8::<16, 32>,
+                    (1, 32, 8) => avx2::get_sad_u8::<32, 8>,
+                    (1, 32, 16) => avx2::get_sad_u8::<32, 16>,
+                    (1, 32, 32) => avx2::get_sad_u8::<32, 32>,
+                    (1, 32, 64) => avx2::get_sad_u8::<32, 64>,
+                    (1, 64, 16) => avx2::get_sad_u8::<64, 16>,
+                    (1, 64, 32) => avx2::get_sad_u8::<64, 32>,
+                    (1, 64, 64) => avx2::get_sad_u8::<64, 64>,
+                    (1, 64, 128) => avx2::get_sad_u8::<64, 128>,
+                    (1, 128, 32) => avx2::get_sad_u8::<128, 32>,
+                    (1, 128, 64) => avx2::get_sad_u8::<128, 64>,
+                    (1, 128, 128) => avx2::get_sad_u8::<128, 128>,
+                    (2, 2, 2) => avx2::get_sad_u16::<2, 2>,
+                    (2, 2, 4) => avx2::get_sad_u16::<2, 4>,
+                    (2, 4, 2) => avx2::get_sad_u16::<4, 2>,
+                    (2, 4, 4) => avx2::get_sad_u16::<4, 4>,
+                    (2, 4, 8) => avx2::get_sad_u16::<4, 8>,
+                    (2, 8, 1) => avx2::get_sad_u16::<8, 1>,
+                    (2, 8, 2) => avx2::get_sad_u16::<8, 2>,
+                    (2, 8, 4) => avx2::get_sad_u16::<8, 4>,
+                    (2, 8, 8) => avx2::get_sad_u16::<8, 8>,
+                    (2, 8, 16) => avx2::get_sad_u16::<8, 16>,
+                    (2, 16, 1) => avx2::get_sad_u16::<16, 1>,
+                    (2, 16, 2) => avx2::get_sad_u16::<16, 2>,
+                    (2, 16, 4) => avx2::get_sad_u16::<16, 4>,
+                    (2, 16, 8) => avx2::get_sad_u16::<16, 8>,
+                    (2, 16, 16) => avx2::get_sad_u16::<16, 16>,
+                    (2, 16, 32) => avx2::get_sad_u16::<16, 32>,
+                    (2, 32, 8) => avx2::get_sad_u16::<32, 8>,
+                    (2, 32, 16) => avx2::get_sad_u16::<32, 16>,
+                    (2, 32, 32) => avx2::get_sad_u16::<32, 32>,
+                    (2, 32, 64) => avx2::get_sad_u16::<32, 64>,
+                    (2, 64, 16) => avx2::get_sad_u16::<64, 16>,
+                    (2, 64, 32) => avx2::get_sad_u16::<64, 32>,
+                    (2, 64, 64) => avx2::get_sad_u16::<64, 64>,
+                    (2, 64, 128) => avx2::get_sad_u16::<64, 128>,
+                    (2, 128, 32) => avx2::get_sad_u16::<128, 32>,
+                    (2, 128, 64) => avx2::get_sad_u16::<128, 64>,
+                    (2, 128, 128) => avx2::get_sad_u16::<128, 128>,
+                    _ => panic!("unsupported block size for SAD: {}x{}", width, height),
+                };
             }
         }
     }
 
-    rust::get_sad_impl::<T, WIDTH, HEIGHT>(src, src_pitch, ref_, ref_pitch)
+    match (size_of::<T>(), width.get(), height.get()) {
+        (1, 2, 2) => rust::get_sad_u8::<2, 2>,
+        (1, 2, 4) => rust::get_sad_u8::<2, 4>,
+        (1, 4, 2) => rust::get_sad_u8::<4, 2>,
+        (1, 4, 4) => rust::get_sad_u8::<4, 4>,
+        (1, 4, 8) => rust::get_sad_u8::<4, 8>,
+        (1, 8, 1) => rust::get_sad_u8::<8, 1>,
+        (1, 8, 2) => rust::get_sad_u8::<8, 2>,
+        (1, 8, 4) => rust::get_sad_u8::<8, 4>,
+        (1, 8, 8) => rust::get_sad_u8::<8, 8>,
+        (1, 8, 16) => rust::get_sad_u8::<8, 16>,
+        (1, 16, 1) => rust::get_sad_u8::<16, 1>,
+        (1, 16, 2) => rust::get_sad_u8::<16, 2>,
+        (1, 16, 4) => rust::get_sad_u8::<16, 4>,
+        (1, 16, 8) => rust::get_sad_u8::<16, 8>,
+        (1, 16, 16) => rust::get_sad_u8::<16, 16>,
+        (1, 16, 32) => rust::get_sad_u8::<16, 32>,
+        (1, 32, 8) => rust::get_sad_u8::<32, 8>,
+        (1, 32, 16) => rust::get_sad_u8::<32, 16>,
+        (1, 32, 32) => rust::get_sad_u8::<32, 32>,
+        (1, 32, 64) => rust::get_sad_u8::<32, 64>,
+        (1, 64, 16) => rust::get_sad_u8::<64, 16>,
+        (1, 64, 32) => rust::get_sad_u8::<64, 32>,
+        (1, 64, 64) => rust::get_sad_u8::<64, 64>,
+        (1, 64, 128) => rust::get_sad_u8::<64, 128>,
+        (1, 128, 32) => rust::get_sad_u8::<128, 32>,
+        (1, 128, 64) => rust::get_sad_u8::<128, 64>,
+        (1, 128, 128) => rust::get_sad_u8::<128, 128>,
+        (2, 2, 2) => rust::get_sad_u16::<2, 2>,
+        (2, 2, 4) => rust::get_sad_u16::<2, 4>,
+        (2, 4, 2) => rust::get_sad_u16::<4, 2>,
+        (2, 4, 4) => rust::get_sad_u16::<4, 4>,
+        (2, 4, 8) => rust::get_sad_u16::<4, 8>,
+        (2, 8, 1) => rust::get_sad_u16::<8, 1>,
+        (2, 8, 2) => rust::get_sad_u16::<8, 2>,
+        (2, 8, 4) => rust::get_sad_u16::<8, 4>,
+        (2, 8, 8) => rust::get_sad_u16::<8, 8>,
+        (2, 8, 16) => rust::get_sad_u16::<8, 16>,
+        (2, 16, 1) => rust::get_sad_u16::<16, 1>,
+        (2, 16, 2) => rust::get_sad_u16::<16, 2>,
+        (2, 16, 4) => rust::get_sad_u16::<16, 4>,
+        (2, 16, 8) => rust::get_sad_u16::<16, 8>,
+        (2, 16, 16) => rust::get_sad_u16::<16, 16>,
+        (2, 16, 32) => rust::get_sad_u16::<16, 32>,
+        (2, 32, 8) => rust::get_sad_u16::<32, 8>,
+        (2, 32, 16) => rust::get_sad_u16::<32, 16>,
+        (2, 32, 32) => rust::get_sad_u16::<32, 32>,
+        (2, 32, 64) => rust::get_sad_u16::<32, 64>,
+        (2, 64, 16) => rust::get_sad_u16::<64, 16>,
+        (2, 64, 32) => rust::get_sad_u16::<64, 32>,
+        (2, 64, 64) => rust::get_sad_u16::<64, 64>,
+        (2, 64, 128) => rust::get_sad_u16::<64, 128>,
+        (2, 128, 32) => rust::get_sad_u16::<128, 32>,
+        (2, 128, 64) => rust::get_sad_u16::<128, 64>,
+        (2, 128, 128) => rust::get_sad_u16::<128, 128>,
+        _ => panic!("unsupported block size for SAD: {}x{}", width, height),
+    }
 }

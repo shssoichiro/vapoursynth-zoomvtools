@@ -4,14 +4,15 @@ use std::{
     mem::size_of,
     num::NonZeroUsize,
     ops::{Add, AddAssign, BitAnd, BitXor, Mul, Shl, Shr, Sub},
+    slice,
 };
 
 use num_traits::{One, PrimInt, WrappingAdd};
 
 use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
+#[cfg(test)]
 #[must_use]
-#[cfg(any(test, feature = "bench"))]
 pub(super) fn get_satd<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -20,38 +21,154 @@ pub(super) fn get_satd<T: Pixel>(
     ref_: &[T],
     ref_pitch: NonZeroUsize,
 ) -> u64 {
-    match (width.get(), height.get()) {
-        (4, 4) => get_satd_impl::<T, 4, 4>(src, src_pitch, ref_, ref_pitch),
-        (8, 4) => get_satd_impl::<T, 8, 4>(src, src_pitch, ref_, ref_pitch),
-        (8, 8) => get_satd_impl::<T, 8, 8>(src, src_pitch, ref_, ref_pitch),
-        (16, 8) => get_satd_impl::<T, 16, 8>(src, src_pitch, ref_, ref_pitch),
-        (16, 16) => get_satd_impl::<T, 16, 16>(src, src_pitch, ref_, ref_pitch),
-        (32, 16) => get_satd_impl::<T, 32, 16>(src, src_pitch, ref_, ref_pitch),
-        (32, 32) => get_satd_impl::<T, 32, 32>(src, src_pitch, ref_, ref_pitch),
-        (64, 32) => get_satd_impl::<T, 64, 32>(src, src_pitch, ref_, ref_pitch),
-        (64, 64) => get_satd_impl::<T, 64, 64>(src, src_pitch, ref_, ref_pitch),
-        (128, 64) => get_satd_impl::<T, 128, 64>(src, src_pitch, ref_, ref_pitch),
-        (128, 128) => get_satd_impl::<T, 128, 128>(src, src_pitch, ref_, ref_pitch),
-        _ => unimplemented!("Invalid block size for SATD"),
+    match (size_of::<T>(), width.get(), height.get()) {
+        (1, 4, 4) => get_satd_u8::<4, 4>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 8, 4) => get_satd_u8::<8, 4>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 8, 8) => get_satd_u8::<8, 8>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 16, 8) => get_satd_u8::<16, 8>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 16, 16) => get_satd_u8::<16, 16>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 32, 16) => get_satd_u8::<32, 16>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 32, 32) => get_satd_u8::<32, 32>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 64, 32) => get_satd_u8::<64, 32>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 64, 64) => get_satd_u8::<64, 64>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 128, 64) => get_satd_u8::<128, 64>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (1, 128, 128) => get_satd_u8::<128, 128>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 4, 4) => get_satd_u16::<4, 4>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 8, 4) => get_satd_u16::<8, 4>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 8, 8) => get_satd_u16::<8, 8>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 16, 8) => get_satd_u16::<16, 8>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 16, 16) => get_satd_u16::<16, 16>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 32, 16) => get_satd_u16::<32, 16>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 32, 32) => get_satd_u16::<32, 32>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 64, 32) => get_satd_u16::<64, 32>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 64, 64) => get_satd_u16::<64, 64>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 128, 64) => get_satd_u16::<128, 64>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        (2, 128, 128) => get_satd_u16::<128, 128>(
+            src.as_ptr().cast(),
+            src_pitch,
+            ref_.as_ptr().cast(),
+            ref_pitch,
+        ),
+        _ => unreachable!("unsupported block size"),
     }
 }
 
 /// Block-size-specific SATD implementation.
 /// This is made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-pub(crate) fn get_satd_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
-    src: &[T],
+pub(crate) fn get_satd_u8<const WIDTH: usize, const HEIGHT: usize>(
+    src: *const u8,
     src_pitch: NonZeroUsize,
-    ref_: &[T],
+    ref_: *const u8,
     ref_pitch: NonZeroUsize,
 ) -> u64 {
     if WIDTH == 4 && HEIGHT == 4 {
-        // perf: branch is elided via generics at compile time
-        return match size_of::<T>() {
-            1 => satd_4x4::<T, u16, u32>(src, src_pitch, ref_, ref_pitch),
-            2 => satd_4x4::<T, u32, u64>(src, src_pitch, ref_, ref_pitch),
-            _ => unreachable!(),
-        };
+        return satd_4x4::<u8, u16, u32>(src, src_pitch, ref_, ref_pitch);
     }
 
     let partition_width = 8;
@@ -60,21 +177,49 @@ pub(crate) fn get_satd_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
     let mut sum = 0;
     for y in (0..HEIGHT).step_by(partition_height) {
         for x in (0..WIDTH).step_by(partition_width) {
-            // perf: branch is elided via generics at compile time
-            sum += match size_of::<T>() {
-                1 => satd_8x4::<T, u16, u32>(
-                    get_dbg(src, y * src_pitch.get() + x..),
+            // SAFETY: size of the block data is checked early
+            sum += unsafe {
+                satd_8x4::<u8, u16, u32>(
+                    src.add(y * src_pitch.get() + x),
                     src_pitch,
-                    get_dbg(ref_, y * ref_pitch.get() + x..),
+                    ref_.add(y * ref_pitch.get() + x),
                     ref_pitch,
-                ),
-                2 => satd_8x4::<T, u32, u64>(
-                    get_dbg(src, y * src_pitch.get() + x..),
+                )
+            };
+        }
+    }
+    sum
+}
+
+/// Block-size-specific SATD implementation.
+/// This is made pub(crate) to allow direct access for pre-selected function pointers.
+#[must_use]
+pub(crate) fn get_satd_u16<const WIDTH: usize, const HEIGHT: usize>(
+    src: *const u8,
+    src_pitch: NonZeroUsize,
+    ref_: *const u8,
+    ref_pitch: NonZeroUsize,
+) -> u64 {
+    let src: *const u16 = src.cast();
+    let ref_: *const u16 = ref_.cast();
+    if WIDTH == 4 && HEIGHT == 4 {
+        return satd_4x4::<u16, u32, u64>(src, src_pitch, ref_, ref_pitch);
+    }
+
+    let partition_width = 8;
+    let partition_height = 4;
+
+    let mut sum = 0;
+    for y in (0..HEIGHT).step_by(partition_height) {
+        for x in (0..WIDTH).step_by(partition_width) {
+            // SAFETY: size of the block data is checked early
+            sum += unsafe {
+                satd_8x4::<u16, u32, u64>(
+                    src.add(y * src_pitch.get() + x),
                     src_pitch,
-                    get_dbg(ref_, y * ref_pitch.get() + x..),
+                    ref_.add(y * ref_pitch.get() + x),
                     ref_pitch,
-                ),
-                _ => unreachable!(),
+                )
             };
         }
     }
@@ -87,9 +232,9 @@ fn satd_4x4<
     SUM1: PrimInt + Default,
     SUM2: PrimInt + Default + One + AddAssign<SUM2> + WrappingAdd + FromDiff + Into<u64>,
 >(
-    src: &[T],
+    src: *const T,
     src_pitch: NonZeroUsize,
-    ref_: &[T],
+    ref_: *const T,
     ref_pitch: NonZeroUsize,
 ) -> u64 {
     let bits_per_sum = size_of::<SUM1>() * 8;
@@ -102,8 +247,10 @@ fn satd_4x4<
         let src_offset = i * src_pitch.get();
         let ref_offset = i * ref_pitch.get();
 
-        let src_row = get_dbg(get_dbg(src, src_offset..), ..4);
-        let ref_row = get_dbg(get_dbg(ref_, ref_offset..), ..4);
+        // SAFETY: size of the block data is checked early
+        let src_row = unsafe { slice::from_raw_parts(src.add(src_offset), 4) };
+        // SAFETY: size of the block data is checked early
+        let ref_row = unsafe { slice::from_raw_parts(ref_.add(ref_offset), 4) };
 
         let diff = |idx: usize| -> SUM2 {
             let s: i32 = get_dbg(src_row, idx).to_i32().expect("fits in i32");
@@ -165,9 +312,9 @@ fn satd_8x4<
         + Into<u64>
         + FromDiff,
 >(
-    src: &[T],
+    src: *const T,
     src_pitch: NonZeroUsize,
-    ref_: &[T],
+    ref_: *const T,
     ref_pitch: NonZeroUsize,
 ) -> u64 {
     let bits_per_sum = size_of::<SUM1>() * 8;
@@ -179,8 +326,10 @@ fn satd_8x4<
         let src_offset = i * src_pitch.get();
         let ref_offset = i * ref_pitch.get();
 
-        let src_row = get_dbg(get_dbg(src, src_offset..), ..8);
-        let ref_row = get_dbg(get_dbg(ref_, ref_offset..), ..8);
+        // SAFETY: size of the block data is checked early
+        let src_row = unsafe { slice::from_raw_parts(src.add(src_offset), 8) };
+        // SAFETY: size of the block data is checked early
+        let ref_row = unsafe { slice::from_raw_parts(ref_.add(ref_offset), 8) };
 
         let diff = |idx: usize| -> SUM2 {
             let s: i32 = get_dbg(src_row, idx).to_i32().expect("fits in i32");

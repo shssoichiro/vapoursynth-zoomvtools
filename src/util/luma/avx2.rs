@@ -2,52 +2,48 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 #![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
 
+#[cfg(test)]
+use std::mem::size_of;
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
-#[cfg(any(test, feature = "bench"))]
+#[cfg(test)]
 use crate::util::Pixel;
 
+#[cfg(test)]
 #[must_use]
 #[target_feature(enable = "avx2")]
-#[cfg(any(test, feature = "bench"))]
 pub(super) unsafe fn luma_sum<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],
     src_pitch: NonZeroUsize,
 ) -> u64 {
-    match size_of::<T>() {
-        1 => match (width.get(), height.get()) {
-            (4, 4) => luma_sum_u8::<4, 4>(src.as_ptr().cast(), src_pitch),
-            (8, 4) => luma_sum_u8::<8, 4>(src.as_ptr().cast(), src_pitch),
-            (8, 8) => luma_sum_u8::<8, 8>(src.as_ptr().cast(), src_pitch),
-            (16, 2) => luma_sum_u8::<16, 2>(src.as_ptr().cast(), src_pitch),
-            (16, 8) => luma_sum_u8::<16, 8>(src.as_ptr().cast(), src_pitch),
-            (16, 16) => luma_sum_u8::<16, 16>(src.as_ptr().cast(), src_pitch),
-            (32, 16) => luma_sum_u8::<32, 16>(src.as_ptr().cast(), src_pitch),
-            (32, 32) => luma_sum_u8::<32, 32>(src.as_ptr().cast(), src_pitch),
-            (64, 32) => luma_sum_u8::<64, 32>(src.as_ptr().cast(), src_pitch),
-            (64, 64) => luma_sum_u8::<64, 64>(src.as_ptr().cast(), src_pitch),
-            (128, 64) => luma_sum_u8::<128, 64>(src.as_ptr().cast(), src_pitch),
-            (128, 128) => luma_sum_u8::<128, 128>(src.as_ptr().cast(), src_pitch),
-            _ => unreachable!("unsupported block size"),
-        },
-        2 => match (width.get(), height.get()) {
-            (4, 4) => luma_sum_u16::<4, 4>(src.as_ptr().cast(), src_pitch),
-            (8, 4) => luma_sum_u16::<8, 4>(src.as_ptr().cast(), src_pitch),
-            (8, 8) => luma_sum_u16::<8, 8>(src.as_ptr().cast(), src_pitch),
-            (16, 2) => luma_sum_u16::<16, 2>(src.as_ptr().cast(), src_pitch),
-            (16, 8) => luma_sum_u16::<16, 8>(src.as_ptr().cast(), src_pitch),
-            (16, 16) => luma_sum_u16::<16, 16>(src.as_ptr().cast(), src_pitch),
-            (32, 16) => luma_sum_u16::<32, 16>(src.as_ptr().cast(), src_pitch),
-            (32, 32) => luma_sum_u16::<32, 32>(src.as_ptr().cast(), src_pitch),
-            (64, 32) => luma_sum_u16::<64, 32>(src.as_ptr().cast(), src_pitch),
-            (64, 64) => luma_sum_u16::<64, 64>(src.as_ptr().cast(), src_pitch),
-            (128, 64) => luma_sum_u16::<128, 64>(src.as_ptr().cast(), src_pitch),
-            (128, 128) => luma_sum_u16::<128, 128>(src.as_ptr().cast(), src_pitch),
-            _ => unreachable!("unsupported block size"),
-        },
-        _ => unreachable!(),
+    match (size_of::<T>(), width.get(), height.get()) {
+        (1, 4, 4) => luma_sum_u8::<4, 4>(src.as_ptr().cast(), src_pitch),
+        (1, 8, 4) => luma_sum_u8::<8, 4>(src.as_ptr().cast(), src_pitch),
+        (1, 8, 8) => luma_sum_u8::<8, 8>(src.as_ptr().cast(), src_pitch),
+        (1, 16, 2) => luma_sum_u8::<16, 2>(src.as_ptr().cast(), src_pitch),
+        (1, 16, 8) => luma_sum_u8::<16, 8>(src.as_ptr().cast(), src_pitch),
+        (1, 16, 16) => luma_sum_u8::<16, 16>(src.as_ptr().cast(), src_pitch),
+        (1, 32, 16) => luma_sum_u8::<32, 16>(src.as_ptr().cast(), src_pitch),
+        (1, 32, 32) => luma_sum_u8::<32, 32>(src.as_ptr().cast(), src_pitch),
+        (1, 64, 32) => luma_sum_u8::<64, 32>(src.as_ptr().cast(), src_pitch),
+        (1, 64, 64) => luma_sum_u8::<64, 64>(src.as_ptr().cast(), src_pitch),
+        (1, 128, 64) => luma_sum_u8::<128, 64>(src.as_ptr().cast(), src_pitch),
+        (1, 128, 128) => luma_sum_u8::<128, 128>(src.as_ptr().cast(), src_pitch),
+        (2, 4, 4) => luma_sum_u16::<4, 4>(src.as_ptr().cast(), src_pitch),
+        (2, 8, 4) => luma_sum_u16::<8, 4>(src.as_ptr().cast(), src_pitch),
+        (2, 8, 8) => luma_sum_u16::<8, 8>(src.as_ptr().cast(), src_pitch),
+        (2, 16, 2) => luma_sum_u16::<16, 2>(src.as_ptr().cast(), src_pitch),
+        (2, 16, 8) => luma_sum_u16::<16, 8>(src.as_ptr().cast(), src_pitch),
+        (2, 16, 16) => luma_sum_u16::<16, 16>(src.as_ptr().cast(), src_pitch),
+        (2, 32, 16) => luma_sum_u16::<32, 16>(src.as_ptr().cast(), src_pitch),
+        (2, 32, 32) => luma_sum_u16::<32, 32>(src.as_ptr().cast(), src_pitch),
+        (2, 64, 32) => luma_sum_u16::<64, 32>(src.as_ptr().cast(), src_pitch),
+        (2, 64, 64) => luma_sum_u16::<64, 64>(src.as_ptr().cast(), src_pitch),
+        (2, 128, 64) => luma_sum_u16::<128, 64>(src.as_ptr().cast(), src_pitch),
+        (2, 128, 128) => luma_sum_u16::<128, 128>(src.as_ptr().cast(), src_pitch),
+        _ => unreachable!("unsupported block size"),
     }
 }
 
@@ -111,9 +107,10 @@ pub(crate) unsafe fn luma_sum_u8<const WIDTH: usize, const HEIGHT: usize>(
 #[must_use]
 #[target_feature(enable = "avx2")]
 pub(crate) unsafe fn luma_sum_u16<const WIDTH: usize, const HEIGHT: usize>(
-    src: *const u16,
+    src: *const u8,
     src_pitch: NonZeroUsize,
 ) -> u64 {
+    let src: *const u16 = src.cast();
     let src_pitch = src_pitch.get();
 
     let zero256 = _mm256_setzero_si256();
