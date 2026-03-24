@@ -12,11 +12,17 @@ vapoursynth-zoomvtools is a VapourSynth plugin implementing motion vector estima
 # Build the plugin
 cargo build --release
 
-# Install the plugin to system VapourSynth directory
+# Install the plugin to system VapourSynth directory (optimized release)
 just install
 
 # Install debug version
 just install-debug
+
+# Install release-with-debuginfo build
+just install-relwithdebug
+
+# Install release build with tracing support
+just install-tracing
 
 # Run tests
 cargo test
@@ -42,6 +48,9 @@ just precommit
 ```bash
 # Generate coverage report (lcov.info + HTML report in target/coverage_html/)
 just coverage
+
+# Run e2e tests with coverage (includes instrumented library coverage)
+just coverage-e2e
 
 # Generate codecov JSON
 just codecov
@@ -82,7 +91,7 @@ just bench-build
 cargo bench --features bench --bench <benchmark_name>
 ```
 
-Available benchmarks: `average`, `pad`, `reduce`, `refine`, `util`
+Available benchmarks: `average`, `luma`, `pad`, `reduce`, `refine`, `sad`, `satd`, `util`
 
 ### Comparative Benchmarks (vs C MVTools)
 
@@ -152,6 +161,7 @@ AVX2 detection via `cpufeatures` crate is available. AVX512 will be added in the
 - `e2e`: Enables end-to-end tests that compare against C MVTools
 - `no_simd`: Disables SIMD optimizations (testing/debugging only)
 - `static_simd`: Statically compile best supported SIMD optimizations on the current CPU instead of using runtime CPU detection
+- `tracing`: Enables performance tracing with Perfetto (used with `install-tracing`)
 
 ## Development Notes
 
@@ -160,6 +170,16 @@ AVX2 detection via `cpufeatures` crate is available. AVX512 will be added in the
 - SIMD intrinsics are the primary use of `unsafe` code
 - The linter allows `unsafe_op_in_unsafe_fn` specifically for SIMD operations
 - The `no_simd` feature exists for testing but should not be used in production
+
+### Tracing Support
+
+The `trace_support.rs` module provides Perfetto tracing integration when the `tracing` feature is enabled. Set the `ZOOMV_PERFETTO_TRACE` environment variable to a file path to capture traces:
+
+```bash
+ZOOMV_PERFETTO_TRACE=/tmp/trace.perfetto just install-tracing
+# Run your VapourSynth script
+# Open /tmp/trace.perfetto in Perfetto UI
+```
 
 ### Linter Configuration
 
