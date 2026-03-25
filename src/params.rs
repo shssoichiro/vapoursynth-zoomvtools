@@ -3,9 +3,7 @@ use std::num::NonZeroU8;
 use anyhow::{Result, bail};
 use bitflags::bitflags;
 
-#[allow(dead_code)]
 pub const MV_DEFAULT_SCD1: usize = 400;
-#[allow(dead_code)]
 pub const MV_DEFAULT_SCD2: usize = 130;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -267,5 +265,26 @@ bitflags! {
         const YVPLANES = Self::YPLANE.bits() | Self::VPLANE.bits();
         const UVPLANES = Self::UPLANE.bits() | Self::VPLANE.bits();
         const YUVPLANES = Self::YPLANE.bits() | Self::UPLANE.bits() | Self::VPLANE.bits();
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SceneChangeBehavior {
+    /// Use the reference frame during scene changes
+    ReferenceFrame = 0,
+    /// Use the current/source frame during scene changes
+    #[default]
+    CurrentFrame = 1,
+}
+
+impl TryFrom<i64> for SceneChangeBehavior {
+    type Error = anyhow::Error;
+
+    fn try_from(val: i64) -> Result<Self> {
+        Ok(match val {
+            0 => Self::ReferenceFrame,
+            1 => Self::CurrentFrame,
+            _ => bail!("Invalid value for 'scbehavior', must be 0 or 1, got {val}."),
+        })
     }
 }

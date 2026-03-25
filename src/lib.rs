@@ -132,7 +132,7 @@ use vapoursynth::{
     plugins::{Filter, FilterArgument, Metadata},
 };
 
-use crate::filters::Recalculate;
+use crate::filters::{Compensate, Recalculate};
 
 #[cfg(test)]
 #[macro_use]
@@ -140,6 +140,8 @@ mod tests;
 
 #[cfg(feature = "bench")]
 pub mod average;
+#[cfg(feature = "bench")]
+pub mod copy;
 #[cfg(feature = "bench")]
 pub mod dct;
 #[cfg(feature = "bench")]
@@ -157,6 +159,8 @@ pub mod mv_gof;
 #[cfg(feature = "bench")]
 pub mod mv_plane;
 #[cfg(feature = "bench")]
+mod overlap;
+#[cfg(feature = "bench")]
 pub mod pad;
 #[cfg(feature = "bench")]
 pub mod params;
@@ -171,6 +175,8 @@ pub mod util;
 
 #[cfg(not(feature = "bench"))]
 mod average;
+#[cfg(not(feature = "bench"))]
+mod copy;
 #[cfg(not(feature = "bench"))]
 mod dct;
 #[cfg(not(feature = "bench"))]
@@ -187,6 +193,8 @@ mod mv_frame;
 mod mv_gof;
 #[cfg(not(feature = "bench"))]
 mod mv_plane;
+#[cfg(not(feature = "bench"))]
+mod overlap;
 #[cfg(not(feature = "bench"))]
 mod pad;
 #[cfg(not(feature = "bench"))]
@@ -410,6 +418,41 @@ make_filter_function! {
         )?;
 
         Ok(Some(Box::new(mvanalyse)))
+    }
+}
+
+make_filter_function! {
+    CompensateFunction, "Compensate"
+    #[allow(unused_variables)]
+    fn create_compensate<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        vectors: Node<'core>,
+        scbehavior: Option<i64>,
+        thsad: Option<i64>,
+        fields: Option<i64>,
+        time: Option<f64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+        tff: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvcompensate = Compensate::new(
+            clip,
+            super_clip,
+            vectors,
+            scbehavior,
+            thsad,
+            fields,
+            time,
+            thscd1,
+            thscd2,
+            tff,
+        )?;
+
+        Ok(Some(Box::new(mvcompensate)))
     }
 }
 
@@ -651,6 +694,7 @@ export_vapoursynth_plugin! {
     },
     [
         AnalyseFunction::new(),
+        CompensateFunction::new(),
         RecalculateFunction::new(),
         SuperFunction::new()
     ]

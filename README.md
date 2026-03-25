@@ -25,7 +25,7 @@ Zoomy MV tools, written in Rust.
     - [ ] SAD (about 10% slower)
     - [x] SATD
     - [ ] DCT (twice as slow)
-- [ ] Recalculate
+- [x] Recalculate
   - [x] Equivalent output to C
   - [ ] Similar performance to C (intrinsically related to Analyse performance)
 - [ ] Compensate

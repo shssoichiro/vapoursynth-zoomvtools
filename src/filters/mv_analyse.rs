@@ -164,6 +164,27 @@ impl MVAnalysisData {
             unsafe { std::ptr::read_unaligned(data.as_ptr() as *const MVAnalysisPropData) };
         Self::try_from(data)
     }
+
+    pub fn scale_thscd(&self, thscd1: &mut u64, thscd2: &mut u64, filter_name: &str) -> Result<()> {
+        const MAX_SAD: u64 = 8 * 8 * 255;
+
+        if *thscd1 > MAX_SAD {
+            bail!("{filter_name}: thscd1 can be at most {MAX_SAD}");
+        }
+
+        const REFERENCE_BLOCK_SIZE: u64 = 8 * 8;
+        *thscd1 =
+            *thscd1 * (self.blk_size_x.get() * self.blk_size_y.get()) as u64 / REFERENCE_BLOCK_SIZE;
+        if self.motion_flags.contains(MotionFlags::USE_CHROMA_MOTION) {
+            *thscd1 += *thscd1 / (self.x_ratio_uv.get() * self.y_ratio_uv.get()) as u64 * 2;
+        }
+
+        let pixel_max = (1u64 << self.bits_per_sample.get()) - 1;
+        *thscd1 = ((*thscd1 as f64) * pixel_max as f64 / 255.0 + 0.5) as u64;
+        *thscd2 = *thscd2 * self.blk_x.get() as u64 * self.blk_y.get() as u64 / 256;
+
+        Ok(())
+    }
 }
 
 #[repr(C)]
