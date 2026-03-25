@@ -4,8 +4,6 @@
 use std::mem::size_of;
 use std::{num::NonZeroUsize, slice};
 
-use num_traits::ToPrimitive;
-
 #[cfg(test)]
 use crate::util::Pixel;
 
@@ -363,10 +361,10 @@ pub(crate) fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
         let src_row = unsafe { slice::from_raw_parts(src.add(y * src_pitch.get()), WIDTH) };
         // SAFETY: size of the block data is checked early
         let ref_row = unsafe { slice::from_raw_parts(ref_.add(y * ref_pitch.get()), WIDTH) };
-        sum += src_row.iter().zip(ref_row.iter()).fold(0, |acc, (s, r)| {
+        sum += src_row.iter().zip(ref_row.iter()).fold(0, |acc, (&s, &r)| {
             // smaller types for 8-bit for faster code generation
-            let val1: i16 = s.to_i16().expect("fits in i16");
-            let val2: i16 = r.to_i16().expect("fits in i16");
+            let val1: i16 = s as _;
+            let val2: i16 = r as _;
             acc + (val1 - val2).unsigned_abs() as u64
         });
     }
@@ -390,9 +388,9 @@ pub(crate) fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
         let src_row = unsafe { slice::from_raw_parts(src.add(y * src_pitch.get()), WIDTH) };
         // SAFETY: size of the block data is checked early
         let ref_row = unsafe { slice::from_raw_parts(ref_.add(y * ref_pitch.get()), WIDTH) };
-        sum += src_row.iter().zip(ref_row.iter()).fold(0, |acc, (s, r)| {
-            let val1: i32 = s.to_i32().expect("fits in i32");
-            let val2: i32 = r.to_i32().expect("fits in i32");
+        sum += src_row.iter().zip(ref_row.iter()).fold(0, |acc, (&s, &r)| {
+            let val1: i32 = s as _;
+            let val2: i32 = r as _;
             acc + (val1 - val2).unsigned_abs() as u64
         });
     }

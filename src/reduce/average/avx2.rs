@@ -58,7 +58,7 @@ unsafe fn reduce_average_u8(
     let src_pitch = src_pitch.get();
 
     // Process 16 destination pixels at a time (requires 32 source pixels per row)
-    let simd_width = 16;
+    const SIMD_WIDTH: usize = 16;
     let rounding = _mm256_set1_epi16(2);
 
     for y in 0..dest_height {
@@ -69,7 +69,7 @@ unsafe fn reduce_average_u8(
         let mut x = 0;
 
         // Process SIMD chunks
-        while x + simd_width <= dest_width {
+        while x + SIMD_WIDTH <= dest_width {
             // Load 32 bytes from each of two rows (32 source pixels per row)
             let src1 = _mm256_loadu_si256(src_row1.add(x * 2) as *const __m256i);
             let src2 = _mm256_loadu_si256(src_row2.add(x * 2) as *const __m256i);
@@ -101,7 +101,7 @@ unsafe fn reduce_average_u8(
                 _mm256_extracti128_si256(final_result, 0),
             );
 
-            x += simd_width;
+            x += SIMD_WIDTH;
         }
 
         // Handle remaining pixels with scalar code
@@ -134,7 +134,7 @@ unsafe fn reduce_average_u16(
     let src_pitch = src_pitch.get();
 
     // Process 8 destination pixels at a time (requires 16 source pixels per row)
-    let simd_width = 8;
+    const SIMD_WIDTH: usize = 8;
     let rounding = _mm256_set1_epi32(2);
 
     for y in 0..dest_height {
@@ -145,7 +145,7 @@ unsafe fn reduce_average_u16(
         let mut x = 0;
 
         // Process SIMD chunks
-        while x + simd_width <= dest_width {
+        while x + SIMD_WIDTH <= dest_width {
             // Load 16 u16 values from each row (16 source pixels per row)
             let src1 = _mm256_loadu_si256(src_row1.add(x * 2) as *const __m256i);
             let src2 = _mm256_loadu_si256(src_row2.add(x * 2) as *const __m256i);
@@ -177,7 +177,7 @@ unsafe fn reduce_average_u16(
                 _mm256_extracti128_si256(final_result, 0),
             );
 
-            x += simd_width;
+            x += SIMD_WIDTH;
         }
 
         // Handle remaining pixels with scalar code

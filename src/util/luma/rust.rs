@@ -4,8 +4,6 @@
 use std::mem::size_of;
 use std::{num::NonZeroUsize, slice};
 
-use num_traits::ToPrimitive;
-
 #[cfg(test)]
 use crate::util::Pixel;
 
@@ -58,7 +56,7 @@ pub(crate) fn luma_sum_u8<const WIDTH: usize, const HEIGHT: usize>(
         // SAFETY: size of the block data is checked early
         let src_row = unsafe { slice::from_raw_parts(src.add(j * src_pitch.get()), WIDTH) };
         for &pix in src_row {
-            let pixel_value: u64 = pix.to_u64().expect("fits in u64");
+            let pixel_value: u64 = pix as _;
             luma_sum += pixel_value;
         }
     }
@@ -78,7 +76,7 @@ pub(crate) fn luma_sum_u16<const WIDTH: usize, const HEIGHT: usize>(
         // SAFETY: size of the block data is checked early
         let src_row = unsafe { slice::from_raw_parts(src.add(j * src_pitch.get()), WIDTH) };
         for &pix in src_row {
-            let pixel_value: u64 = pix.to_u64().expect("fits in u64");
+            let pixel_value: u64 = pix as _;
             luma_sum += pixel_value;
         }
     }
