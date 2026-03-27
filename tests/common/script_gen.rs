@@ -116,6 +116,11 @@ pub struct FilterParams {
     // Recalculate params
     pub thsad: Option<i64>,
     pub smooth: Option<i64>,
+    // Compensate params
+    pub scbehavior: Option<i64>,
+    pub time: Option<f64>,
+    pub thscd1: Option<i64>,
+    pub thscd2: Option<i64>,
 }
 
 impl FilterParams {
@@ -294,6 +299,36 @@ impl FilterParams {
 
         parts.join(", ")
     }
+
+    /// Generate kwargs for Compensate filter.
+    /// Includes: scbehavior, thsad, fields, time, thscd1, thscd2, tff
+    pub fn to_compensate_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.scbehavior {
+            parts.push(format!("scbehavior={}", v));
+        }
+        if let Some(v) = self.thsad {
+            parts.push(format!("thsad={}", v));
+        }
+        if let Some(v) = self.fields {
+            parts.push(format!("fields={}", v));
+        }
+        if let Some(v) = self.time {
+            parts.push(format!("time={:?}", v));
+        }
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
+        }
+        if let Some(v) = self.tff {
+            parts.push(format!("tff={}", v));
+        }
+
+        parts.join(", ")
+    }
 }
 
 pub fn generate_comparison_script(
@@ -420,5 +455,64 @@ r_recalc.set_output(1)
         content_script = clip_config.content_type.to_script(),
         super_kwargs = super_kwargs,
         recalc_kwargs = recalc_kwargs,
+    )
+}
+
+/// Generate a comparison script for Compensate filter testing.
+/// This generates Super + Analyse for both C and Rust, then applies Compensate.
+pub fn generate_compensate_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    compensate_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
+        format!(", {}", analyse_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let compensate_kwargs = if !compensate_params.to_compensate_kwargs().is_empty() {
+        format!(", {}", compensate_params.to_compensate_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: Super -> Analyse -> Compensate
+c_super = core.mv.Super(clip{super_kwargs})
+c_vectors = core.mv.Analyse(c_super{analyse_kwargs})
+c_comp = core.mv.Compensate(clip, c_super, c_vectors{compensate_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> Compensate
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_vectors = core.zoomv.Analyse(r_super{analyse_kwargs})
+r_comp = core.zoomv.Compensate(clip, r_super, r_vectors{compensate_kwargs})
+
+c_comp.set_output(0)
+r_comp.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        compensate_kwargs = compensate_kwargs,
     )
 }
