@@ -1,5 +1,7 @@
 use std::{f32::consts::PI, num::NonZeroUsize};
 
+use crate::util::get_dbg_mut;
+
 #[derive(Debug, Clone)]
 pub struct OverlapWindows {
     // window sizes
@@ -59,15 +61,15 @@ impl OverlapWindows {
                 .enumerate()
             {
                 let idx = row_offset + i;
-                win_over_uvtl[idx] = Self::quantize_window(y_first * x_first);
-                win_over_uvtm[idx] = Self::quantize_window(y_first * x);
-                win_over_uvtr[idx] = Self::quantize_window(y_first * x_last);
-                win_over_uvml[idx] = Self::quantize_window(y * x_first);
-                win_over_uvmm[idx] = Self::quantize_window(y * x);
-                win_over_uvmr[idx] = Self::quantize_window(y * x_last);
-                win_over_uvbl[idx] = Self::quantize_window(y_last * x_first);
-                win_over_uvbm[idx] = Self::quantize_window(y_last * x);
-                win_over_uvbr[idx] = Self::quantize_window(y_last * x_last);
+                *get_dbg_mut(win_over_uvtl, idx) = Self::quantize_window(y_first * x_first);
+                *get_dbg_mut(win_over_uvtm, idx) = Self::quantize_window(y_first * x);
+                *get_dbg_mut(win_over_uvtr, idx) = Self::quantize_window(y_first * x_last);
+                *get_dbg_mut(win_over_uvml, idx) = Self::quantize_window(y * x_first);
+                *get_dbg_mut(win_over_uvmm, idx) = Self::quantize_window(y * x);
+                *get_dbg_mut(win_over_uvmr, idx) = Self::quantize_window(y * x_last);
+                *get_dbg_mut(win_over_uvbl, idx) = Self::quantize_window(y_last * x_first);
+                *get_dbg_mut(win_over_uvbm, idx) = Self::quantize_window(y_last * x);
+                *get_dbg_mut(win_over_uvbr, idx) = Self::quantize_window(y_last * x_last);
             }
         }
 
@@ -104,15 +106,15 @@ impl OverlapWindows {
         for i in 0..overlap {
             let phase = (i as f32 - overlap_f + 0.5) / denominator;
             let value = Self::cosine_squared(phase);
-            window[i] = value;
-            window_last[i] = value;
+            *get_dbg_mut(&mut window, i) = value;
+            *get_dbg_mut(&mut window_last, i) = value;
         }
 
         for i in length - overlap..length {
             let phase = (i as f32 - length_f + overlap_f + 0.5) / denominator;
             let value = Self::cosine_squared(phase);
-            window[i] = value;
-            window_first[i] = value;
+            *get_dbg_mut(&mut window, i) = value;
+            *get_dbg_mut(&mut window_first, i) = value;
         }
 
         (window, window_first, window_last)
