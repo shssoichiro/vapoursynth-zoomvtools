@@ -161,7 +161,7 @@ pub mod mv_gof;
 #[cfg(feature = "bench")]
 pub mod mv_plane;
 #[cfg(feature = "bench")]
-mod overlap;
+pub mod overlaps;
 #[cfg(feature = "bench")]
 pub mod pad;
 #[cfg(feature = "bench")]
@@ -202,7 +202,7 @@ mod mv_gof;
 #[cfg(not(feature = "bench"))]
 mod mv_plane;
 #[cfg(not(feature = "bench"))]
-mod overlap;
+mod overlaps;
 #[cfg(not(feature = "bench"))]
 mod pad;
 #[cfg(not(feature = "bench"))]

@@ -1,4 +1,4 @@
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
@@ -11,9 +11,9 @@ use vapoursynth::{
 };
 
 use crate::{
-    copy::CopyFn,
+    copy::{CopyFn, select_copy},
     filters::MVAnalysisData,
-    overlap::{OverlapWindows, OverlapsFn},
+    overlaps::{OverlapWindows, OverlapsFn, select_overlaps},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, SceneChangeBehavior, Subpel},
     util::Pixel,
 };
@@ -45,9 +45,9 @@ pub struct Compensate<'core> {
 }
 
 struct CompensateFunctions {
-    overlap: OverlapsFn,
+    overlaps: OverlapsFn,
     blit: CopyFn,
-    overlap_uv: OverlapsFn,
+    overlaps_uv: OverlapsFn,
     blit_uv: CopyFn,
 }
 
@@ -186,6 +186,18 @@ impl<'core> Compensate<'core> {
             bail!("Compensate: wrong source or super clip frame size");
         }
 
+        // SAFETY: dimensions cannot become 0 because min blk size is 4
+        let blk_size_uv_x = unsafe {
+            NonZeroUsize::new_unchecked(
+                vectors_data.blk_size_x.get() / vectors_data.x_ratio_uv.get() as usize,
+            )
+        };
+        // SAFETY: dimensions cannot become 0 because min blk size is 4
+        let blk_size_uv_y = unsafe {
+            NonZeroUsize::new_unchecked(
+                vectors_data.blk_size_y.get() / vectors_data.y_ratio_uv.get() as usize,
+            )
+        };
         let (over_wins, over_wins_uv) = if vectors_data.overlap_x > 0 || vectors_data.overlap_y > 0
         {
             let over_wins = Some(OverlapWindows::new(
@@ -195,19 +207,12 @@ impl<'core> Compensate<'core> {
                 vectors_data.overlap_y,
             ));
             let over_wins_uv = super_mode_yuv.contains(MVPlaneSet::UVPLANES).then(|| {
-                // SAFETY: dimensions cannot become 0 because min blk size is 4
-                unsafe {
-                    OverlapWindows::new(
-                        NonZeroUsize::new_unchecked(
-                            vectors_data.blk_size_x.get() / vectors_data.x_ratio_uv.get() as usize,
-                        ),
-                        NonZeroUsize::new_unchecked(
-                            vectors_data.blk_size_y.get() / vectors_data.y_ratio_uv.get() as usize,
-                        ),
-                        vectors_data.overlap_x / vectors_data.y_ratio_uv.get() as usize,
-                        vectors_data.overlap_y / vectors_data.y_ratio_uv.get() as usize,
-                    )
-                }
+                OverlapWindows::new(
+                    blk_size_uv_x,
+                    blk_size_uv_y,
+                    vectors_data.overlap_x / vectors_data.y_ratio_uv.get() as usize,
+                    vectors_data.overlap_y / vectors_data.y_ratio_uv.get() as usize,
+                )
             });
             (over_wins, over_wins_uv)
         } else {
@@ -215,7 +220,13 @@ impl<'core> Compensate<'core> {
         };
 
         let time256 = (time * 256.0 / 100.0) as i32;
-        let functions = Self::select_functions();
+        let functions = Self::select_functions(
+            vectors_data.blk_size_x,
+            vectors_data.blk_size_y,
+            blk_size_uv_x,
+            blk_size_uv_y,
+            vectors_data.bits_per_sample,
+        );
 
         Ok(Compensate {
             node: clip,
@@ -254,8 +265,28 @@ impl<'core> Compensate<'core> {
         todo!()
     }
 
-    fn select_functions() -> CompensateFunctions {
-        todo!()
+    fn select_functions(
+        blk_size_x: NonZeroUsize,
+        blk_size_y: NonZeroUsize,
+        chroma_blk_x: NonZeroUsize,
+        chroma_blk_y: NonZeroUsize,
+        bit_depth: NonZeroU8,
+    ) -> CompensateFunctions {
+        match bit_depth.get() {
+            1..=8 => CompensateFunctions {
+                overlaps: select_overlaps::<u8>(blk_size_x, blk_size_y),
+                blit: select_copy::<u8>(blk_size_x, blk_size_y),
+                overlaps_uv: select_overlaps::<u8>(chroma_blk_x, chroma_blk_y),
+                blit_uv: select_copy::<u8>(chroma_blk_x, chroma_blk_y),
+            },
+            9..=16 => CompensateFunctions {
+                overlaps: select_overlaps::<u16>(blk_size_x, blk_size_y),
+                blit: select_copy::<u16>(blk_size_x, blk_size_y),
+                overlaps_uv: select_overlaps::<u16>(chroma_blk_x, chroma_blk_y),
+                blit_uv: select_copy::<u16>(chroma_blk_x, chroma_blk_y),
+            },
+            _ => unreachable!(),
+        }
     }
 }
 
