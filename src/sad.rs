@@ -9,7 +9,15 @@ use std::{mem::size_of, num::NonZeroUsize};
 
 use cfg_if::cfg_if;
 
-use crate::util::{Pixel, SadFn};
+use crate::util::Pixel;
+
+/// Function pointer for SAD (Sum of Absolute Differences) with block size baked in.
+pub type SadFn = unsafe fn(
+    src: *const u8,
+    src_pitch: NonZeroUsize,
+    ref_: *const u8,
+    ref_pitch: NonZeroUsize,
+) -> u64;
 
 /// Selects the appropriate SAD function for the given block size.
 ///

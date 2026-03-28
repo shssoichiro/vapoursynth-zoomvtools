@@ -1,10 +1,7 @@
 mod block_functions;
 mod cpu;
-mod luma;
 mod math;
 mod plane;
-mod sad;
-mod satd;
 #[cfg(test)]
 mod tests;
 

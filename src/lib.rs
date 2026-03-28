@@ -151,6 +151,8 @@ pub mod filters;
 #[cfg(feature = "bench")]
 pub mod group_of_planes;
 #[cfg(feature = "bench")]
+pub mod luma;
+#[cfg(feature = "bench")]
 pub mod mv;
 #[cfg(feature = "bench")]
 pub mod mv_frame;
@@ -171,6 +173,10 @@ pub mod reduce;
 #[cfg(feature = "bench")]
 pub mod refine;
 #[cfg(feature = "bench")]
+pub mod sad;
+#[cfg(feature = "bench")]
+pub mod satd;
+#[cfg(feature = "bench")]
 pub mod util;
 
 #[cfg(not(feature = "bench"))]
@@ -185,6 +191,8 @@ mod fake;
 mod filters;
 #[cfg(not(feature = "bench"))]
 mod group_of_planes;
+#[cfg(not(feature = "bench"))]
+mod luma;
 #[cfg(not(feature = "bench"))]
 mod mv;
 #[cfg(not(feature = "bench"))]
@@ -205,6 +213,10 @@ mod plane_of_blocks;
 mod reduce;
 #[cfg(not(feature = "bench"))]
 mod refine;
+#[cfg(not(feature = "bench"))]
+mod sad;
+#[cfg(not(feature = "bench"))]
+mod satd;
 #[cfg(not(feature = "bench"))]
 mod util;
 

@@ -9,7 +9,10 @@ use std::{mem::size_of, num::NonZeroUsize};
 
 use cfg_if::cfg_if;
 
-use crate::util::{LumaSumFn, Pixel};
+use crate::util::Pixel;
+
+/// Function pointer for luma_sum with block size baked in.
+pub type LumaSumFn = unsafe fn(src: *const u8, src_pitch: NonZeroUsize) -> u64;
 
 /// Selects the appropriate luma_sum function for the given block size.
 ///

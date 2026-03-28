@@ -9,7 +9,15 @@ use std::{mem::size_of, num::NonZeroUsize};
 
 use cfg_if::cfg_if;
 
-use crate::util::{Pixel, SatdFn};
+use crate::util::Pixel;
+
+/// Function pointer for SATD (Sum of Absolute Transformed Differences) with block size baked in.
+pub type SatdFn = unsafe fn(
+    src: *const u8,
+    src_pitch: NonZeroUsize,
+    ref_: *const u8,
+    ref_pitch: NonZeroUsize,
+) -> u64;
 
 /// Selects the appropriate SATD function for the given block size.
 ///

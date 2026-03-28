@@ -7,26 +7,11 @@
 use std::num::NonZeroUsize;
 
 use super::Pixel;
-use crate::util::{luma::select_luma_sum, sad::select_sad, satd::select_satd};
-
-/// Function pointer for luma_sum with block size baked in.
-pub type LumaSumFn = unsafe fn(src: *const u8, src_pitch: NonZeroUsize) -> u64;
-
-/// Function pointer for SAD (Sum of Absolute Differences) with block size baked in.
-pub type SadFn = unsafe fn(
-    src: *const u8,
-    src_pitch: NonZeroUsize,
-    ref_: *const u8,
-    ref_pitch: NonZeroUsize,
-) -> u64;
-
-/// Function pointer for SATD (Sum of Absolute Transformed Differences) with block size baked in.
-pub type SatdFn = unsafe fn(
-    src: *const u8,
-    src_pitch: NonZeroUsize,
-    ref_: *const u8,
-    ref_pitch: NonZeroUsize,
-) -> u64;
+use crate::{
+    luma::{LumaSumFn, select_luma_sum},
+    sad::{SadFn, select_sad},
+    satd::{SatdFn, select_satd},
+};
 
 /// Pre-selected block functions for a specific block size configuration.
 ///
