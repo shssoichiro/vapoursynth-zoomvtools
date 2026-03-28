@@ -107,4 +107,16 @@ impl FakeGroupOfPlanes {
         );
         Ok(validity > 0)
     }
+
+    pub(crate) fn is_usable(&self, thscd1: u64, thscd2: u64) -> bool {
+        !self.is_scenechange(thscd1, thscd2) && self.is_valid()
+    }
+
+    fn is_scenechange(&self, thscd1: u64, thscd2: u64) -> bool {
+        get_dbg(&self.planes, 0).is_scenechange(thscd1, thscd2)
+    }
+
+    const fn is_valid(&self) -> bool {
+        self.validity
+    }
 }

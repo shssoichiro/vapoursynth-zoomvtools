@@ -4,7 +4,10 @@ mod rust;
 #[cfg(test)]
 mod tests;
 
-use std::{f32::consts::PI, num::NonZeroUsize};
+use std::{
+    f32::consts::PI,
+    num::{NonZeroU8, NonZeroUsize},
+};
 
 use crate::util::{Pixel, get_dbg_mut};
 
@@ -213,4 +216,19 @@ pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> O
         // (2, 128, 128) => rust::overlaps_u16::<128, 128>,
         _ => panic!("unsupported block size for overlaps: {}x{}", width, height),
     }
+}
+
+pub type ToPixelsFn = unsafe fn(
+    dest: *mut u8,
+    dest_pitch: NonZeroUsize,
+    src: *const u8,
+    src_pitch: NonZeroUsize,
+    width: NonZeroUsize,
+    height: NonZeroUsize,
+    bits_per_sample: NonZeroU8,
+) -> u64;
+
+#[must_use]
+pub fn select_to_pixels<T: Pixel>() -> ToPixelsFn {
+    todo!()
 }

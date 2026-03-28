@@ -81,4 +81,13 @@ impl FakePlaneOfBlocks {
     pub(crate) fn get_block(&self, blk: usize) -> &FakeBlockData {
         get_dbg(&self.blocks, blk)
     }
+
+    pub(crate) fn is_scenechange(&self, thscd1: u64, thscd2: u64) -> bool {
+        let sum = self
+            .blocks
+            .iter()
+            .filter(|blk| blk.vector.sad > thscd1 as i64)
+            .count();
+        sum > thscd2 as usize
+    }
 }

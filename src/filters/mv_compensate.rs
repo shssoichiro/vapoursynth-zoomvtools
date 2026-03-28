@@ -1,21 +1,27 @@
-use std::num::{NonZeroU8, NonZeroUsize};
+use std::{
+    num::{NonZeroU8, NonZeroUsize},
+    ptr::{null, null_mut},
+};
 
 use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
     api::API,
     core::CoreRef,
-    frame::FrameRef,
+    frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
+    prelude::Property,
     video_info::VideoInfo,
 };
 
 use crate::{
     copy::{CopyFn, select_copy},
-    filters::MVAnalysisData,
-    overlaps::{OverlapWindows, OverlapsFn, select_overlaps},
+    fake::group_of_planes::FakeGroupOfPlanes,
+    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    mv_gof::MVGroupOfFrames,
+    overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, SceneChangeBehavior, Subpel},
-    util::Pixel,
+    util::{Pixel, get_dbg, get_dbg_mut},
 };
 
 pub struct Compensate<'core> {
@@ -49,6 +55,7 @@ struct CompensateFunctions {
     blit: CopyFn,
     overlaps_uv: OverlapsFn,
     blit_uv: CopyFn,
+    to_pixels: ToPixelsFn,
 }
 
 impl<'core> Compensate<'core> {
@@ -149,10 +156,10 @@ impl<'core> Compensate<'core> {
 
         let info = clip.info();
         let resolution = match info.resolution {
-            vapoursynth::prelude::Property::Variable => {
+            Property::Variable => {
                 bail!("Recalculate: variable resolution clips are not supported.")
             }
-            vapoursynth::prelude::Property::Constant(res) => res,
+            Property::Constant(res) => res,
         };
         let dest_temp_pitch = NonZeroUsize::new(
             ((vectors_data.width.get() + 15) / 16)
@@ -171,10 +178,10 @@ impl<'core> Compensate<'core> {
 
         let super_info = super_clip.info();
         let super_resolution = match super_info.resolution {
-            vapoursynth::prelude::Property::Variable => {
+            Property::Variable => {
                 bail!("Recalculate: variable resolution clips are not supported.")
             }
-            vapoursynth::prelude::Property::Constant(res) => res,
+            Property::Constant(res) => res,
         };
         let super_width = super_resolution.width;
         if vectors_data.height != super_height
@@ -262,7 +269,173 @@ impl<'core> Compensate<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        todo!()
+        let mut src = self
+            .super_clip
+            .get_frame_filter(context, n)
+            .expect("frame is present");
+        // SAFETY: we populate the frame contents before returning the frame
+        let mut dest = unsafe {
+            FrameRefMut::new_uninitialized(
+                core,
+                None,
+                self.info.format,
+                match self.info.resolution {
+                    Property::Constant(res) => res,
+                    Property::Variable => bail!("variable resolution not supported"),
+                },
+            )
+        };
+
+        let mvs = self
+            .vectors
+            .get_frame_filter(context, n)
+            .expect("vectors are present");
+        let mut fake_gop = FakeGroupOfPlanes::new(&self.vectors_data);
+        let mv_props = mvs.props();
+        fake_gop.update(mv_props.get_data(PROP_VECTORS)?)?;
+        drop(mvs);
+
+        let nref = if self.vectors_data.delta_frame > 0 {
+            let off = if self.vectors_data.is_backward { 1 } else { -1 };
+            let off = off * self.vectors_data.delta_frame;
+            n as isize + off
+        } else {
+            -self.vectors_data.delta_frame
+        };
+        let x_ratio_uv = self.vectors_data.x_ratio_uv.get() as usize;
+        let y_ratio_uv = self.vectors_data.y_ratio_uv.get() as usize;
+        let width = self.vectors_data.width;
+        // SAFETY: chroma size can't be 0
+        let width_uv = unsafe { NonZeroUsize::new_unchecked(width.get() / x_ratio_uv) };
+        let height = self.vectors_data.height;
+        // SAFETY: chroma size can't be 0
+        let height_uv = unsafe { NonZeroUsize::new_unchecked(height.get() / y_ratio_uv) };
+        let overlap_x = self.vectors_data.overlap_x;
+        let overlap_x_uv = overlap_x / x_ratio_uv;
+        let overlap_y = self.vectors_data.overlap_y;
+        let overlap_y_uv = overlap_y / y_ratio_uv;
+        let blk_size_x = self.vectors_data.blk_size_x;
+        // SAFETY: block size can't be 0
+        let blk_size_x_uv = unsafe { NonZeroUsize::new_unchecked(blk_size_x.get() / x_ratio_uv) };
+        let blk_size_y = self.vectors_data.blk_size_y;
+        // SAFETY: block size can't be 0
+        let blk_size_y_uv = unsafe { NonZeroUsize::new_unchecked(blk_size_y.get() / y_ratio_uv) };
+        let blk_x = self.vectors_data.blk_x;
+        let blk_y = self.vectors_data.blk_y;
+        let th_sad = self.thsad;
+        let dest_temp_pitch = self.dest_temp_pitch;
+        let dest_temp_pitch_uv = self.dest_temp_pitch_uv;
+        let super_mode_yuv = self.super_mode_yuv;
+        let pel = self.vectors_data.pel;
+        let h_padding = self.vectors_data.h_padding;
+        let h_padding_uv = h_padding / x_ratio_uv;
+        let v_padding = self.vectors_data.v_padding;
+        let v_padding_uv = v_padding / y_ratio_uv;
+        let sc_behavior = self.sc_behavior;
+        let fields = self.fields;
+        let time256 = self.time256;
+
+        let bits_per_sample = self.super_info.format.bits_per_sample();
+        let bytes_per_sample = self.super_info.format.bytes_per_sample();
+
+        let width_b = blk_x.get() * (blk_size_x.get() - overlap_x) + overlap_x;
+        let width_b_uv = width_b / x_ratio_uv;
+        let height_b = blk_y.get() * (blk_size_y.get() - overlap_y) + overlap_y;
+        let height_b_uv = height_b / y_ratio_uv;
+
+        let num_planes = if super_mode_yuv.contains(MVPlaneSet::UVPLANES) {
+            3
+        } else {
+            1
+        };
+
+        if fake_gop.is_usable(self.scd1, self.scd2) {
+            // No need to check nref because nref is always in range when fgop is usable.
+            let ref_ = self
+                .super_clip
+                .get_frame_filter(context, nref as usize)
+                .expect("frame is present");
+            let mut dest_cur = [null_mut(); 3];
+            let mut dest_p = [null_mut(); 3];
+            let mut src_p = [null(); 3];
+            let mut ref_p = [null(); 3];
+            for i in 0..num_planes {
+                *get_dbg_mut(&mut dest_cur, i) = dest.data_ptr_mut(i);
+                *get_dbg_mut(&mut dest_p, i) = *get_dbg(&dest_cur, i);
+                *get_dbg_mut(&mut src_p, i) = src.data_ptr(i);
+                *get_dbg_mut(&mut ref_p, i) = ref_.data_ptr(i);
+            }
+            // SAFETY: strides cannot be zero
+            let dest_pitches = unsafe {
+                (
+                    NonZeroUsize::new_unchecked(dest.stride(0)),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(dest.stride(1))),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(dest.stride(2))),
+                )
+            };
+            // SAFETY: strides cannot be zero
+            let src_pitches = unsafe {
+                (
+                    NonZeroUsize::new_unchecked(src.stride(0)),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(src.stride(1))),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(src.stride(2))),
+                )
+            };
+            // SAFETY: strides cannot be zero
+            let ref_pitches = unsafe {
+                (
+                    NonZeroUsize::new_unchecked(ref_.stride(0)),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(ref_.stride(1))),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(ref_.stride(2))),
+                )
+            };
+
+            let ref_gof = MVGroupOfFrames::new(
+                self.super_levels,
+                width,
+                height,
+                self.super_pel,
+                self.super_hpad,
+                self.super_vpad,
+                super_mode_yuv,
+                self.vectors_data.x_ratio_uv,
+                self.vectors_data.y_ratio_uv,
+                self.vectors_data.bits_per_sample,
+                ref_pitches,
+                self.super_clip.info().format,
+            );
+            let src_gof = MVGroupOfFrames::new(
+                self.super_levels,
+                width,
+                height,
+                self.super_pel,
+                self.super_hpad,
+                self.super_vpad,
+                super_mode_yuv,
+                self.vectors_data.x_ratio_uv,
+                self.vectors_data.y_ratio_uv,
+                self.vectors_data.bits_per_sample,
+                src_pitches,
+                self.super_clip.info().format,
+            );
+            todo!("MVCompensate.c:197");
+        } else {
+            if sc_behavior == SceneChangeBehavior::ReferenceFrame
+                && let Ok(nref) = usize::try_from(nref)
+                && nref < self.info.num_frames
+            {
+                src = self
+                    .super_clip
+                    .get_frame_filter(context, nref)
+                    .expect("frame is present");
+            }
+
+            for plane in 0..num_planes {
+                todo!("MVCompensate.c:399");
+            }
+        }
+
+        Ok(dest.into())
     }
 
     fn select_functions(
@@ -278,12 +451,14 @@ impl<'core> Compensate<'core> {
                 blit: select_copy::<u8>(blk_size_x, blk_size_y),
                 overlaps_uv: select_overlaps::<u8>(chroma_blk_x, chroma_blk_y),
                 blit_uv: select_copy::<u8>(chroma_blk_x, chroma_blk_y),
+                to_pixels: select_to_pixels::<u8>(),
             },
             9..=16 => CompensateFunctions {
                 overlaps: select_overlaps::<u16>(blk_size_x, blk_size_y),
                 blit: select_copy::<u16>(blk_size_x, blk_size_y),
                 overlaps_uv: select_overlaps::<u16>(chroma_blk_x, chroma_blk_y),
                 blit_uv: select_copy::<u16>(chroma_blk_x, chroma_blk_y),
+                to_pixels: select_to_pixels::<u16>(),
             },
             _ => unreachable!(),
         }
