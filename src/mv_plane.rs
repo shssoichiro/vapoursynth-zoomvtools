@@ -293,7 +293,7 @@ impl MVPlane {
                 get_dbg(second_part, src2_offset - second_offset..),
                 get_dbg_mut(first_part, dest_offset..),
             ),
-            _ => unreachable!("Invalid offset ordering"),
+            _ => unreachable!(),
         };
 
         average2(dest_slice, src1_slice, src2_slice, pitch, width, height);
@@ -494,17 +494,37 @@ impl MVPlane {
     }
 
     #[must_use]
-    pub fn get_pel_offset(&self, x: i32, y: i32) -> usize {
+    pub fn get_absolute_pix_offset(&self, mut x: i32, mut y: i32) -> usize {
+        let base_offset = match self.pel {
+            Subpel::Full => *get_dbg(&self.subpel_window_offsets, 0) as i32,
+            Subpel::Half => {
+                let idx = ((x & 1) | ((y & 1) << 1)) as usize;
+                x >>= 1;
+                y >>= 1;
+                *get_dbg(&self.subpel_window_offsets, idx) as i32
+            }
+            Subpel::Quarter => {
+                let idx = ((x & 3) | ((y & 3) << 2)) as usize;
+                x >>= 2;
+                y >>= 2;
+                *get_dbg(&self.subpel_window_offsets, idx) as i32
+            }
+        };
+        (base_offset + x + y * self.pitch.get() as i32) as _
+    }
+
+    #[must_use]
+    pub fn get_pel_pix_offset(&self, x: i32, y: i32) -> usize {
         (*get_dbg(&self.subpel_window_offsets, 0) as i32 + x + y * self.pitch.get() as i32) as usize
     }
 
     #[must_use]
-    pub fn get_absolute_offset_pel1(&self, x: i32, y: i32) -> usize {
-        self.get_pel_offset(x, y)
+    pub fn get_absolute_pix_offset_pel1(&self, x: i32, y: i32) -> usize {
+        self.get_pel_pix_offset(x, y)
     }
 
     #[must_use]
-    pub fn get_absolute_offset_pel2(&self, mut x: i32, mut y: i32) -> usize {
+    pub fn get_absolute_pix_offset_pel2(&self, mut x: i32, mut y: i32) -> usize {
         let idx = ((x & 1) | ((y & 1) << 1)) as usize;
         x >>= 1;
         y >>= 1;
@@ -513,12 +533,32 @@ impl MVPlane {
     }
 
     #[must_use]
-    pub fn get_absolute_offset_pel4(&self, mut x: i32, mut y: i32) -> usize {
+    pub fn get_absolute_pix_offset_pel4(&self, mut x: i32, mut y: i32) -> usize {
         let idx = ((x & 3) | ((y & 3) << 2)) as usize;
         x >>= 2;
         y >>= 2;
         (*get_dbg(&self.subpel_window_offsets, idx) as i32 + x + y * self.pitch.get() as i32)
             as usize
+    }
+
+    #[must_use]
+    pub fn get_pix_offset(&self, x: i32, y: i32) -> usize {
+        self.get_absolute_pix_offset(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
+    }
+
+    #[must_use]
+    pub fn get_pix_offset_pel1(&self, x: i32, y: i32) -> usize {
+        self.get_absolute_pix_offset_pel1(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
+    }
+
+    #[must_use]
+    pub fn get_pix_offset_pel2(&self, x: i32, y: i32) -> usize {
+        self.get_absolute_pix_offset_pel2(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
+    }
+
+    #[must_use]
+    pub fn get_pix_offset_pel4(&self, x: i32, y: i32) -> usize {
+        self.get_absolute_pix_offset_pel4(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
     }
 
     pub(crate) fn update(&mut self, src_offset: usize, pitch: NonZeroUsize) {

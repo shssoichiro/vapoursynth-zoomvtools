@@ -491,12 +491,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.blk_idx = (self.blk_y_i * self.blk_x.get()) + blk_x;
 
                 self.src_offset[0] =
-                    get_dbg(&src_frame.planes, 0).get_pel_offset(self.x[0], self.y[0]);
+                    get_dbg(&src_frame.planes, 0).get_pel_pix_offset(self.x[0], self.y[0]);
                 if self.chroma {
                     self.src_offset[1] =
-                        get_dbg(&src_frame.planes, 1).get_pel_offset(self.x[1], self.y[1]);
+                        get_dbg(&src_frame.planes, 1).get_pel_pix_offset(self.x[1], self.y[1]);
                     self.src_offset[2] =
-                        get_dbg(&src_frame.planes, 2).get_pel_offset(self.x[2], self.y[2]);
+                        get_dbg(&src_frame.planes, 2).get_pel_pix_offset(self.x[2], self.y[2]);
                 }
                 // In the C version they copy to a temp aligned array here.
                 // I don't think we need that since we are not using x264's ASM,
@@ -837,12 +837,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.blk_idx = (self.blk_y_i * self.blk_x.get()) + self.blk_x_i;
 
                 self.src_offset[0] =
-                    get_dbg(&src_frame.planes, 0).get_pel_offset(self.x[0], self.y[0]);
+                    get_dbg(&src_frame.planes, 0).get_pel_pix_offset(self.x[0], self.y[0]);
                 if self.chroma {
                     self.src_offset[1] =
-                        get_dbg(&src_frame.planes, 1).get_pel_offset(self.x[1], self.y[1]);
+                        get_dbg(&src_frame.planes, 1).get_pel_pix_offset(self.x[1], self.y[1]);
                     self.src_offset[2] =
-                        get_dbg(&src_frame.planes, 2).get_pel_offset(self.x[2], self.y[2]);
+                        get_dbg(&src_frame.planes, 2).get_pel_pix_offset(self.x[2], self.y[2]);
                 }
                 // In the C version they copy to a temp aligned array here.
                 // I don't think we need that since we are not using x264's ASM,
@@ -1661,9 +1661,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     ) -> &'a [T] {
         let mvplane = get_dbg(&ref_frame.planes, 0);
         let offset = match LOG_PEL {
-            0 => mvplane.get_absolute_offset_pel1(self.x[0] + vx, self.y[0] + vy),
-            1 => mvplane.get_absolute_offset_pel2(self.x[0] * 2 + vx, self.y[0] * 2 + vy),
-            2 => mvplane.get_absolute_offset_pel4(self.x[0] * 4 + vx, self.y[0] * 4 + vy),
+            0 => mvplane.get_absolute_pix_offset_pel1(self.x[0] + vx, self.y[0] + vy),
+            1 => mvplane.get_absolute_pix_offset_pel2(self.x[0] * 2 + vx, self.y[0] * 2 + vy),
+            2 => mvplane.get_absolute_pix_offset_pel4(self.x[0] * 4 + vx, self.y[0] * 4 + vy),
             _ => unreachable!(),
         };
         get_dbg(ref_plane, offset..)
@@ -1710,15 +1710,15 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
         let mvplane = get_dbg(&ref_frame.planes, plane_idx);
         let offset = match LOG_PEL {
-            0 => mvplane.get_absolute_offset_pel1(
+            0 => mvplane.get_absolute_pix_offset_pel1(
                 get_dbg(&self.x, plane_idx) + ((vx + xbias) >> self.log_x_ratio_uv),
                 get_dbg(&self.y, plane_idx) + ((vy + ybias) >> self.log_y_ratio_uv),
             ),
-            1 => mvplane.get_absolute_offset_pel2(
+            1 => mvplane.get_absolute_pix_offset_pel2(
                 get_dbg(&self.x, plane_idx) * 2 + ((vx + xbias) >> self.log_x_ratio_uv),
                 get_dbg(&self.y, plane_idx) * 2 + ((vy + ybias) >> self.log_y_ratio_uv),
             ),
-            2 => mvplane.get_absolute_offset_pel4(
+            2 => mvplane.get_absolute_pix_offset_pel4(
                 get_dbg(&self.x, plane_idx) * 4 + ((vx + xbias) >> self.log_x_ratio_uv),
                 get_dbg(&self.y, plane_idx) * 4 + ((vy + ybias) >> self.log_y_ratio_uv),
             ),

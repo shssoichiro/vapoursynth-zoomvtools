@@ -355,38 +355,90 @@ impl<'core> Compensate<'core> {
                 .super_clip
                 .get_frame_filter(context, nref as usize)
                 .expect("frame is present");
-            let mut dest_cur = [null_mut(); 3];
-            let mut dest_p = [null_mut(); 3];
-            let mut src_p = [null(); 3];
-            let mut ref_p = [null(); 3];
-            for i in 0..num_planes {
-                *get_dbg_mut(&mut dest_cur, i) = dest.data_ptr_mut(i);
-                *get_dbg_mut(&mut dest_p, i) = *get_dbg(&dest_cur, i);
-                *get_dbg_mut(&mut src_p, i) = src.data_ptr(i);
-                *get_dbg_mut(&mut ref_p, i) = ref_.data_ptr(i);
-            }
+            let mut dest_p = (
+                dest.plane_mut(0)?,
+                if num_planes > 1 {
+                    Some(dest.plane_mut(1)?)
+                } else {
+                    None
+                },
+                if num_planes > 1 {
+                    Some(dest.plane_mut(2)?)
+                } else {
+                    None
+                },
+            );
+            let mut dest_cur_offsets = [0; 3];
+            let src_p = (
+                src.plane(0)?,
+                if num_planes > 1 {
+                    Some(src.plane(1)?)
+                } else {
+                    None
+                },
+                if num_planes > 1 {
+                    Some(src.plane(2)?)
+                } else {
+                    None
+                },
+            );
+            let ref_p = (
+                ref_.plane(0)?,
+                if num_planes > 1 {
+                    Some(ref_.plane(1)?)
+                } else {
+                    None
+                },
+                if num_planes > 1 {
+                    Some(ref_.plane(2)?)
+                } else {
+                    None
+                },
+            );
+
             // SAFETY: strides cannot be zero
             let dest_pitches = unsafe {
                 (
-                    NonZeroUsize::new_unchecked(dest.stride(0)),
-                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(dest.stride(1))),
-                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(dest.stride(2))),
+                    // SAFETY: stride cannot be 0
+                    unsafe { NonZeroUsize::new_unchecked(dest.stride(0) / size_of::<T>()) },
+                    // SAFETY: stride cannot be 0
+                    (num_planes > 1).then(|| unsafe {
+                        NonZeroUsize::new_unchecked(dest.stride(1) / size_of::<T>())
+                    }),
+                    // SAFETY: stride cannot be 0
+                    (num_planes > 1).then(|| unsafe {
+                        NonZeroUsize::new_unchecked(dest.stride(2) / size_of::<T>())
+                    }),
                 )
             };
             // SAFETY: strides cannot be zero
             let src_pitches = unsafe {
                 (
-                    NonZeroUsize::new_unchecked(src.stride(0)),
-                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(src.stride(1))),
-                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(src.stride(2))),
+                    // SAFETY: stride cannot be 0
+                    unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
+                    // SAFETY: stride cannot be 0
+                    (num_planes > 1).then(|| unsafe {
+                        NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
+                    }),
+                    // SAFETY: stride cannot be 0
+                    (num_planes > 1).then(|| unsafe {
+                        NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
+                    }),
                 )
             };
             // SAFETY: strides cannot be zero
             let ref_pitches = unsafe {
                 (
-                    NonZeroUsize::new_unchecked(ref_.stride(0)),
-                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(ref_.stride(1))),
-                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(ref_.stride(2))),
+                    // SAFETY: stride cannot be 0
+                    unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
+                    // SAFETY: stride cannot be 0
+                    (num_planes > 1).then(|| unsafe {
+                        NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
+                    }),
+                    // SAFETY: stride cannot be 0
+                    (num_planes > 1).then(|| unsafe {
+                        NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
+                    }),
                 )
             };
 
@@ -476,7 +528,106 @@ impl<'core> Compensate<'core> {
                 0
             };
 
-            todo!("MVCompensate.c:248");
+            if overlap_x == 0 && overlap_y == 0 {
+                for by in 0..blk_y.get() {
+                    let mut xx = [0; 3];
+
+                    for bx in 0..blk_x.get() {
+                        let i = by * blk_x.get() + bx;
+                        let block = fake_gop.get_block(0, i);
+
+                        let mut blx = [0; 3];
+                        let mut bly = [0; 3];
+                        let planes;
+                        let planes_data;
+                        if block.vector.sad < th_sad as i64 {
+                            blx[0] = block.x * pel as i32 + block.vector.x * time256 / 256;
+                            bly[0] =
+                                block.y * pel as i32 + block.vector.y * time256 / 256 + field_shift;
+                            planes = ref_planes;
+                            planes_data = ref_p;
+                        } else {
+                            blx[0] = (bx * blk_size_x.get()) as i32 * pel as i32;
+                            bly[0] = (by * blk_size_y.get()) as i32 * pel as i32 + field_shift;
+                            planes = src_planes;
+                            planes_data = src_p;
+                        }
+
+                        for plane in 0..num_planes {
+                            // SAFETY: SIMD checks performed at fn select time
+                            unsafe {
+                                match plane {
+                                    0 => {
+                                        (self.functions.blit)(
+                                            get_dbg_mut(dest_p.0, xx[0]..).as_mut_ptr(),
+                                            dest_pitches.0,
+                                            get_dbg(
+                                                &planes_data.0,
+                                                planes[0].get_pix_offset(blx[0], bly[0]),
+                                            ),
+                                            planes[0].pitch,
+                                        );
+                                        xx[0] += blk_size_y.get();
+                                    }
+                                    1 => {
+                                        (self.functions.blit_uv)(
+                                            get_dbg_mut(
+                                                dest_p.1.as_mut().expect("has uv plane"),
+                                                xx[1]..,
+                                            )
+                                            .as_mut_ptr(),
+                                            dest_pitches.1.expect("has uv plane"),
+                                            get_dbg(
+                                                &planes_data.1.expect("has uv plane"),
+                                                planes[1].get_pix_offset(blx[1], bly[1]),
+                                            ),
+                                            planes[1].pitch,
+                                        );
+                                        xx[1] += blk_size_y_uv.get();
+                                    }
+                                    2 => {
+                                        (self.functions.blit_uv)(
+                                            get_dbg_mut(
+                                                dest_p.2.as_mut().expect("has uv plane"),
+                                                xx[2]..,
+                                            )
+                                            .as_mut_ptr(),
+                                            dest_pitches.2.expect("has uv plane"),
+                                            get_dbg(
+                                                &planes_data.2.expect("has uv plane"),
+                                                planes[2].get_pix_offset(blx[2], bly[2]),
+                                            ),
+                                            planes[2].pitch,
+                                        );
+                                        xx[2] += blk_size_y_uv.get();
+                                    }
+                                    _ => unreachable!(),
+                                }
+                            }
+                        }
+                    }
+
+                    for plane in 0..num_planes {
+                        dest_cur_offsets[plane] = dest_cur_offsets[plane]
+                            + match plane {
+                                0 => blk_size_y.get() * dest_pitches.0.get(),
+                                1 => {
+                                    blk_size_y_uv.get()
+                                        * dest_pitches.1.expect("has uv plane").get()
+                                }
+                                2 => {
+                                    blk_size_y_uv.get()
+                                        * dest_pitches.2.expect("has uv plane").get()
+                                }
+                                _ => unreachable!(),
+                            };
+                    }
+                }
+            } else {
+                todo!("MVCompensate.c:286")
+            }
+
+            todo!("MVCompensate.c:354");
         } else {
             if sc_behavior == SceneChangeBehavior::ReferenceFrame
                 && let Ok(nref) = usize::try_from(nref)

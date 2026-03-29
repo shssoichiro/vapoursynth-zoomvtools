@@ -276,7 +276,7 @@ impl<'core> Super<'core> {
                             .expect("Super: plane should exist but does not")
                             .fill(0u16);
                     }
-                    _ => unreachable!("Super: does not support clips greater than 16 bits"),
+                    _ => unreachable!(),
                 }
             }
             dest
