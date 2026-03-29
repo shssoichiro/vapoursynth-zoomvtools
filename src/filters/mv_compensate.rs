@@ -403,7 +403,7 @@ impl<'core> Compensate<'core> {
                 self.vectors_data.bits_per_sample,
                 ref_pitches,
                 self.super_clip.info().format,
-            );
+            )?;
             let src_gof = MVGroupOfFrames::new(
                 self.super_levels,
                 width,
@@ -417,8 +417,66 @@ impl<'core> Compensate<'core> {
                 self.vectors_data.bits_per_sample,
                 src_pitches,
                 self.super_clip.info().format,
-            );
-            todo!("MVCompensate.c:197");
+            )?;
+
+            let ref_planes = &get_dbg(&ref_gof.frames, 0).planes;
+            let src_planes = &get_dbg(&src_gof.frames, 0).planes;
+
+            let field_shift = if fields && pel > Subpel::Full && ((nref - n as isize) % 2 != 0) {
+                let mut src_top_field = false;
+                let props = src.props();
+                let src_field = props.get_int("_Field");
+                match src_field {
+                    Ok(tff) => {
+                        src_top_field = tff > 0;
+                    }
+                    Err(_) => {
+                        if self.tff.is_none() {
+                            bail!(
+                                "Compensate: _Field property not found in input frame. Therefore, \
+                                 you must pass `tff` argument."
+                            );
+                        }
+                    }
+                }
+
+                if let Some(tff) = self.tff {
+                    src_top_field = (tff as usize ^ (n % 2)) > 0;
+                }
+
+                let mut ref_top_field = false;
+                let props = ref_.props();
+                let ref_field = props.get_int("_Field");
+                match ref_field {
+                    Ok(tff) => {
+                        ref_top_field = tff > 0;
+                    }
+                    Err(_) => {
+                        if self.tff.is_none() {
+                            bail!(
+                                "Compensate: _Field property not found in input frame. Therefore, \
+                                 you must pass `tff` argument."
+                            );
+                        }
+                    }
+                }
+                if let Some(tff) = self.tff {
+                    ref_top_field = (tff as isize ^ (nref % 2)) > 0;
+                }
+
+                // vertical shift of fields for fieldbased video at finest level pel2
+                if src_top_field && !ref_top_field {
+                    pel as i32 / 2
+                } else if ref_top_field && !src_top_field {
+                    -(pel as i32 / 2)
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
+
+            todo!("MVCompensate.c:248");
         } else {
             if sc_behavior == SceneChangeBehavior::ReferenceFrame
                 && let Ok(nref) = usize::try_from(nref)
