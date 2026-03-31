@@ -75,6 +75,41 @@ clip_zoom.set_output(1)
 """
 
 
+def generate_compensate_script(
+    source_path, super_params, analyse_params, compensate_params
+):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_params_str = ", ".join(f"{k}={v}" for k, v in analyse_params.items())
+    compensate_params_str = ", ".join(f"{k}={v}" for k, v in compensate_params.items())
+    compensate_params_suffix = (
+        f", {compensate_params_str}" if compensate_params_str else ""
+    )
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source="{source_path}")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> Compensate.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_vectors_mv = clip_super_mv.mv.Analyse({analyse_params_str})
+clip_mv = core.mv.Compensate(
+    clip, clip_super_mv, clip_vectors_mv{compensate_params_suffix}
+)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> Compensate.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_vectors_zoom = clip_super_zoom.zoomv.Analyse({analyse_params_str})
+clip_zoom = core.zoomv.Compensate(
+    clip, clip_super_zoom, clip_vectors_zoom{compensate_params_suffix}
+)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
 FILTERS = {
     "super": {
         "generate_script": generate_super_script,
@@ -131,6 +166,41 @@ FILTERS = {
             "dct": {"dct": 1},
             "dct_satd": {"dct": 5},
             "no_chroma": {"chroma": 0},
+        },
+    },
+    "compensate": {
+        "generate_script": generate_compensate_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "compensate": {},
+            },
+            "time_half": {
+                "super": {},
+                "analyse": {},
+                "compensate": {"time": 50.0},
+            },
+            "thsad_low": {
+                "super": {},
+                "analyse": {},
+                "compensate": {"thsad": 100},
+            },
+            "thsad_high": {
+                "super": {},
+                "analyse": {},
+                "compensate": {"thsad": 2000},
+            },
+            "backward": {
+                "super": {},
+                "analyse": {"isb": 1},
+                "compensate": {},
+            },
+            "overlap": {
+                "super": {},
+                "analyse": {"blksize": 16, "overlap": 4},
+                "compensate": {},
+            },
         },
     },
 }
@@ -201,7 +271,15 @@ def main():
         for test_name, params in tests.items():
             print(f"\n=== {filter_name}: {test_name} ({bits}-bit) ===\n", flush=True)
 
-            script_content = generate_script(source_path, params)
+            if args.filter == "compensate":
+                script_content = generate_script(
+                    source_path,
+                    params["super"],
+                    params["analyse"],
+                    params["compensate"],
+                )
+            else:
+                script_content = generate_script(source_path, params)
             tmp = tempfile.NamedTemporaryFile(suffix=".vpy", delete=False, mode="w")
             try:
                 tmp.write(script_content)
