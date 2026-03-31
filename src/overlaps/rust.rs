@@ -19,7 +19,8 @@ pub unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
         let win = slice::from_raw_parts(window.add(j * window_pitch.get()), WIDTH);
 
         for ((src, dest), win) in src.iter().zip(dest.iter_mut()).zip(win.iter()) {
-            *dest += (*src as u16 * *win) >> 6;
+            // intermediate cast needed to avoid overflow
+            *dest += ((*src as u32 * *win as u32) >> 6) as u16;
         }
     }
 }

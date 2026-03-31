@@ -275,7 +275,7 @@ impl<'core> Compensate<'core> {
         let mut dest = unsafe {
             FrameRefMut::new_uninitialized(
                 core,
-                None,
+                Some(&src),
                 self.info.format,
                 match self.info.resolution {
                     Property::Constant(res) => res,
