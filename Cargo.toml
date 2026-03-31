@@ -39,6 +39,11 @@ required-features = ["bench"]
 
 [[bench]]
 harness = false
+name = "overlaps"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
 name = "sad"
 required-features = ["bench"]
 

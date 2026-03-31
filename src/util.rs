@@ -10,15 +10,9 @@ use std::{fmt::Display, num::NonZeroUsize, slice::SliceIndex};
 pub use block_functions::*;
 use cfg_if::cfg_if;
 pub use cpu::*;
-#[cfg(feature = "bench")]
-pub use luma::*;
 pub use math::*;
 use num_traits::PrimInt;
 pub use plane::*;
-#[cfg(feature = "bench")]
-pub use sad::*;
-#[cfg(feature = "bench")]
-pub use satd::*;
 use vapoursynth::prelude::Component;
 
 pub trait Pixel:

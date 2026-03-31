@@ -3,7 +3,7 @@ use std::{hint::black_box, num::NonZeroUsize};
 use criterion::{Criterion, criterion_group, criterion_main};
 use rand::{RngExt, SeedableRng};
 use rand_xoshiro::Xoshiro128StarStar;
-use vapoursynth_zoomvtools::util::select_sad;
+use vapoursynth_zoomvtools::sad::select_sad;
 
 fn bench_get_sad_u8(c: &mut Criterion, name: &str, width: usize, height: usize) {
     c.bench_function(name, |b| {
