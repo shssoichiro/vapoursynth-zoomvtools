@@ -22,7 +22,7 @@ use crate::{
     mv_plane::MVPlane,
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, SceneChangeBehavior, Subpel},
-    util::{Pixel, get_dbg, get_dbg_mut},
+    util::{Pixel, get_dbg, get_dbg_mut, vs_bitblt},
 };
 
 pub struct Compensate<'core> {
@@ -634,7 +634,72 @@ impl<'core> Compensate<'core> {
                 }
             }
 
-            todo!("MVCompensate.c:354");
+            let (sc_src, sc_pitches) = match sc_behavior {
+                SceneChangeBehavior::ReferenceFrame => (ref_, ref_pitches),
+                SceneChangeBehavior::CurrentFrame => (src, src_pitches),
+            };
+
+            for plane in 0..num_planes {
+                let cur_width = if plane == 0 { width } else { width_uv };
+                let cur_width_b = if plane == 0 { width_b } else { width_b_uv };
+                let cur_height = if plane == 0 { height } else { height_uv };
+                let cur_height_b = if plane == 0 { height_b } else { height_b_uv };
+                let cur_dest_pitch = match plane {
+                    0 => dest_pitches.0,
+                    1 => dest_pitches.1.expect("has chroma"),
+                    2 => dest_pitches.2.expect("has chroma"),
+                    _ => unreachable!(),
+                };
+                let cur_sc_pitch = match plane {
+                    0 => sc_pitches.0,
+                    1 => sc_pitches.1.expect("has chroma"),
+                    2 => sc_pitches.2.expect("has chroma"),
+                    _ => unreachable!(),
+                };
+                let cur_h_padding = if plane == 0 { h_padding } else { h_padding_uv };
+                let cur_v_padding = if plane == 0 { v_padding } else { v_padding_uv };
+
+                // intentionally checks luma plane dimensiosn
+                if width_b < width {
+                    // padding of right non-covered region
+                    vs_bitblt(
+                        get_dbg_mut(dest.plane_mut::<T>(plane)?, cur_width_b.get()..),
+                        cur_dest_pitch,
+                        get_dbg(
+                            sc_src.plane(plane)?,
+                            (cur_width_b.get()
+                                + cur_h_padding
+                                + cur_v_padding * cur_sc_pitch.get())..,
+                        ),
+                        cur_sc_pitch,
+                        // SAFETY: cannot be zero due to `if` check
+                        unsafe { NonZeroUsize::new_unchecked(cur_width.get() - cur_width_b.get()) },
+                        cur_height_b,
+                    );
+                }
+
+                if height_b < height {
+                    // padding of bottom non-covered region
+                    vs_bitblt(
+                        get_dbg_mut(
+                            dest.plane_mut::<T>(plane)?,
+                            (cur_height_b.get() * cur_dest_pitch.get())..,
+                        ),
+                        cur_dest_pitch,
+                        get_dbg(
+                            sc_src.plane(plane)?,
+                            (cur_h_padding
+                                + (cur_height_b.get() + cur_v_padding) * cur_sc_pitch.get())..,
+                        ),
+                        cur_sc_pitch,
+                        cur_width,
+                        // SAFETY: cannot be zero due to `if` check
+                        unsafe {
+                            NonZeroUsize::new_unchecked(cur_height.get() - cur_height_b.get())
+                        },
+                    );
+                }
+            }
         } else {
             if sc_behavior == SceneChangeBehavior::ReferenceFrame
                 && let Ok(nref) = usize::try_from(nref)
