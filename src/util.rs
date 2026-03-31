@@ -85,6 +85,50 @@ pub fn vs_bitblt<T: Pixel>(
     let src_stride = src_stride.get();
     let dest_stride = dest_stride.get();
 
+    #[cfg(debug_assertions)]
+    {
+        // RATIONALE: Fail with detailed bounds diagnostics before indexing panics,
+        // so we can identify unit mismatches (bytes vs pixels) at call sites.
+        let required_dest = (height.saturating_sub(1))
+            .saturating_mul(dest_stride)
+            .saturating_add(row_size);
+        let required_src = (height.saturating_sub(1))
+            .saturating_mul(src_stride)
+            .saturating_add(row_size);
+
+        if required_dest > dest.len() || required_src > src.len() {
+            let elem_size = size_of::<T>();
+            let alt_dest_required = dest_stride.is_multiple_of(elem_size).then(|| {
+                (height.saturating_sub(1))
+                    .saturating_mul(dest_stride / elem_size)
+                    .saturating_add(row_size)
+            });
+            let alt_src_required = src_stride.is_multiple_of(elem_size).then(|| {
+                (height.saturating_sub(1))
+                    .saturating_mul(src_stride / elem_size)
+                    .saturating_add(row_size)
+            });
+
+            panic!(
+                "vs_bitblt bounds check failed: T={}, elem_size={}, dest_len={}, src_len={}, \
+                 dest_stride={}, src_stride={}, row_size={}, height={}, required_dest={}, \
+                 required_src={}, alt_required_dest={:?}, alt_required_src={:?}",
+                std::any::type_name::<T>(),
+                elem_size,
+                dest.len(),
+                src.len(),
+                dest_stride,
+                src_stride,
+                row_size,
+                height,
+                required_dest,
+                required_src,
+                alt_dest_required,
+                alt_src_required,
+            );
+        }
+    }
+
     if src_stride == dest_stride && src_stride == row_size {
         // Fast path: single copy when strides match row size
         get_dbg_mut(dest, ..row_size * height).copy_from_slice(get_dbg(src, ..row_size * height));

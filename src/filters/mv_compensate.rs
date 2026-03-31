@@ -19,7 +19,7 @@ use crate::{
     mv_plane::MVPlane,
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, SceneChangeBehavior, Subpel},
-    util::{Pixel, get_dbg, get_dbg_mut, vs_bitblt},
+    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut, vs_bitblt},
 };
 
 pub struct Compensate<'core> {
@@ -356,12 +356,55 @@ impl<'core> Compensate<'core> {
             1
         };
 
-        if fake_gop.is_usable(self.scd1, self.scd2) {
+        let fgop_usable = fake_gop.is_usable(self.scd1, self.scd2);
+
+        #[cfg(debug_assertions)]
+        {
+            // RATIONALE: Surface stride/padding characteristics for source super
+            // frames to diagnose why plane access fails in e2e paths.
+            for plane in 0..num_planes {
+                let src_stride = src.stride(plane);
+                let src_width_bytes = src.width(plane) * size_of::<T>();
+                eprintln!(
+                    "Compensate frame input: n={}, plane={}, T={}, fgop_usable={}, src_stride={}, \
+                     src_width_bytes={}, src_padding={}",
+                    n,
+                    plane,
+                    std::any::type_name::<T>(),
+                    fgop_usable,
+                    src_stride,
+                    src_width_bytes,
+                    src_stride.saturating_sub(src_width_bytes),
+                );
+            }
+        }
+
+        if fgop_usable {
             // No need to check nref because nref is always in range when fgop is usable.
             let ref_ = self
                 .super_clip
                 .get_frame_filter(context, nref as usize)
                 .expect("frame is present");
+
+            #[cfg(debug_assertions)]
+            {
+                // RATIONALE: Compare reference super-frame padding with source to
+                // confirm whether `Frame::plane()` can be used safely here.
+                for plane in 0..num_planes {
+                    let ref_stride = ref_.stride(plane);
+                    let ref_width_bytes = ref_.width(plane) * size_of::<T>();
+                    eprintln!(
+                        "Compensate frame ref: n={}, plane={}, T={}, ref_stride={}, \
+                         ref_width_bytes={}, ref_padding={}",
+                        n,
+                        plane,
+                        std::any::type_name::<T>(),
+                        ref_stride,
+                        ref_width_bytes,
+                        ref_stride.saturating_sub(ref_width_bytes),
+                    );
+                }
+            }
 
             // SAFETY: strides cannot be zero
             let dest_pitches = unsafe {
@@ -490,10 +533,10 @@ impl<'core> Compensate<'core> {
                                 blk_x,
                                 blk_y,
                                 get_dbg(src_planes, 0),
-                                src.plane(0)?,
+                                plane_with_padding::<T>(&src, 0)?,
                                 get_dbg(ref_planes, 0),
-                                ref_.plane(0)?,
-                                dest.plane_mut(0)?,
+                                plane_with_padding::<T>(&ref_, 0)?,
+                                plane_with_padding_mut::<T>(&mut dest, 0)?,
                                 dest_pitches.0,
                                 &fake_gop,
                                 pel,
@@ -509,10 +552,10 @@ impl<'core> Compensate<'core> {
                                 blk_x,
                                 blk_y,
                                 get_dbg(src_planes, 1),
-                                src.plane(1)?,
+                                plane_with_padding::<T>(&src, 1)?,
                                 get_dbg(ref_planes, 1),
-                                ref_.plane(1)?,
-                                dest.plane_mut(1)?,
+                                plane_with_padding::<T>(&ref_, 1)?,
+                                plane_with_padding_mut::<T>(&mut dest, 1)?,
                                 dest_pitches.1.expect("should have chroma planes"),
                                 &fake_gop,
                                 pel,
@@ -528,10 +571,10 @@ impl<'core> Compensate<'core> {
                                 blk_x,
                                 blk_y,
                                 get_dbg(src_planes, 2),
-                                src.plane(2)?,
+                                plane_with_padding::<T>(&src, 2)?,
                                 get_dbg(ref_planes, 2),
-                                ref_.plane(2)?,
-                                dest.plane_mut(2)?,
+                                plane_with_padding::<T>(&ref_, 2)?,
+                                plane_with_padding_mut::<T>(&mut dest, 2)?,
                                 dest_pitches.2.expect("should have chroma planes"),
                                 &fake_gop,
                                 pel,
@@ -557,10 +600,10 @@ impl<'core> Compensate<'core> {
                                 overlap_x,
                                 overlap_y,
                                 get_dbg(src_planes, 0),
-                                src.plane(0)?,
+                                plane_with_padding::<T>(&src, 0)?,
                                 get_dbg(ref_planes, 0),
-                                ref_.plane(0)?,
-                                dest.plane_mut(0)?,
+                                plane_with_padding::<T>(&ref_, 0)?,
+                                plane_with_padding_mut::<T>(&mut dest, 0)?,
                                 dest_pitches.0,
                                 dest_temp_pitch,
                                 &fake_gop,
@@ -583,10 +626,10 @@ impl<'core> Compensate<'core> {
                                 overlap_x_uv,
                                 overlap_y_uv,
                                 get_dbg(src_planes, 1),
-                                src.plane(1)?,
+                                plane_with_padding::<T>(&src, 1)?,
                                 get_dbg(ref_planes, 1),
-                                ref_.plane(1)?,
-                                dest.plane_mut(1)?,
+                                plane_with_padding::<T>(&ref_, 1)?,
+                                plane_with_padding_mut::<T>(&mut dest, 1)?,
                                 dest_pitches.1.expect("has chroma plane"),
                                 dest_temp_pitch_uv,
                                 &fake_gop,
@@ -609,10 +652,10 @@ impl<'core> Compensate<'core> {
                                 overlap_x_uv,
                                 overlap_y_uv,
                                 get_dbg(src_planes, 2),
-                                src.plane(2)?,
+                                plane_with_padding::<T>(&src, 2)?,
                                 get_dbg(ref_planes, 2),
-                                ref_.plane(2)?,
-                                dest.plane_mut(2)?,
+                                plane_with_padding::<T>(&ref_, 2)?,
+                                plane_with_padding_mut::<T>(&mut dest, 2)?,
                                 dest_pitches.2.expect("has chroma plane"),
                                 dest_temp_pitch_uv,
                                 &fake_gop,
@@ -662,7 +705,7 @@ impl<'core> Compensate<'core> {
                         get_dbg_mut(dest.plane_mut::<T>(plane)?, cur_width_b.get()..),
                         cur_dest_pitch,
                         get_dbg(
-                            sc_src.plane(plane)?,
+                            plane_with_padding::<T>(&sc_src, plane)?,
                             (cur_width_b.get()
                                 + cur_h_padding
                                 + cur_v_padding * cur_sc_pitch.get())..,
@@ -683,7 +726,7 @@ impl<'core> Compensate<'core> {
                         ),
                         cur_dest_pitch,
                         get_dbg(
-                            sc_src.plane(plane)?,
+                            plane_with_padding::<T>(&sc_src, plane)?,
                             (cur_h_padding
                                 + (cur_height_b.get() + cur_v_padding) * cur_sc_pitch.get())..,
                         ),
@@ -718,6 +761,39 @@ impl<'core> Compensate<'core> {
                 } else {
                     h_padding_uv + v_padding_uv * src_pitch
                 };
+
+                #[cfg(debug_assertions)]
+                {
+                    // RATIONALE: Log stride units at the failing call site to
+                    // verify byte-vs-pixel mismatches for >8-bit formats.
+                    let elem_size = size_of::<T>();
+                    eprintln!(
+                        "Compensate fallback copy: n={}, plane={}, T={}, elem_size={}, \
+                         dest_pitch_raw={}, src_pitch_raw={}, dest_pitch_px={}, src_pitch_px={}, \
+                         width={}, height={}, offset={}, dest_len={}, src_len={}",
+                        n,
+                        plane,
+                        std::any::type_name::<T>(),
+                        elem_size,
+                        dest_pitch,
+                        src_pitch,
+                        dest_pitch / elem_size,
+                        src_pitch / elem_size,
+                        if plane == 0 {
+                            width.get()
+                        } else {
+                            width_uv.get()
+                        },
+                        if plane == 0 {
+                            height.get()
+                        } else {
+                            height_uv.get()
+                        },
+                        offset,
+                        dest_plane.len(),
+                        src_plane.len(),
+                    );
+                }
 
                 // SAFETY: strides cannot be zero
                 unsafe {
