@@ -713,9 +713,9 @@ impl<'core> Compensate<'core> {
             }
 
             for plane in 0..num_planes {
-                let dest_pitch = dest.stride(plane);
+                let dest_pitch = dest.stride(plane) / size_of::<T>();
                 let dest_plane = plane_with_padding_mut::<T>(&mut dest, plane)?;
-                let src_pitch = src.stride(plane);
+                let src_pitch = src.stride(plane) / size_of::<T>();
                 let src_plane = plane_with_padding::<T>(&src, plane)?;
 
                 let offset = if plane == 0 {
