@@ -433,6 +433,63 @@ make_filter_function! {
     }
 }
 
+// # Compensate
+//
+// Performs full motion compensation of a frame using motion vectors produced by
+// Analyse. Blocks from the reference frame are moved along their motion vectors
+// to reach their positions in the current frame.
+//
+// Motion compensation creates a frame where every object is placed in the same
+// position as in the current frame. This enables strong temporal denoising even
+// for fast-moving objects without producing artifacts and ghosting. The compensated
+// frame can be used directly or combined with other frames for various processing
+// tasks.
+//
+// Overlapped blocks processing is implemented as windowed block summation to reduce
+// blocking artifacts. Overlap values up to blksize/2 are supported.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to be compensated.
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. Must
+//   match the clip used to generate the motion vectors.
+//
+// * `vectors` - Motion vectors clip produced by Analyse. These vectors describe
+//   how blocks should be moved from the reference frame to the current frame.
+//
+// * `scbehavior` - Scene change behavior as boolean (0/1). When true (1), the
+//   frame is left unchanged on scene change. When false (0), the reference frame
+//   is copied into the current one. Same behavior applies to right and bottom
+//   padded areas. Default: 1 (true).
+//
+// * `thsad` - SAD threshold for safe (dummy) compensation. If a block's SAD
+//   exceeds this threshold, the block is considered "bad" and the source block
+//   is used instead of the compensated block. Value is scaled to block size 8x8.
+//   Default: 10000 (effectively disabled). Recommended: 200-1000 for filtering.
+//
+// * `fields` - Whether the input is field-based video (0/1). When true and
+//   pel=2 or 4, adds appropriate vertical shifts (by half-pixel) of fields.
+//   Useful for deinterlacing applications. Default: 0 (false).
+//
+// * `time` - Percent of motion compensation (0.0-100.0). Defines the time moment
+//   between the reference and current frame. 100.0 means full compensation,
+//   50.0 means halfway interpolation. Default: 100.0.
+//
+// * `thscd1` - Scene change detection threshold. SAD threshold that decides
+//   whether a block has changed between frames. When a block's SAD exceeds this
+//   value, it indicates potential scene change or unreliable motion estimation.
+//   Value is scaled to block size 8x8. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Sets how
+//   many blocks must change for the frame to be considered a scene change.
+//   0 means 0%, 255 means 100%. Default: 130 (~51%).
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+//
+// * `tff` - Top field first flag for field-based video (0/1). Only used when
+//   `fields` is true. Indicates field order for proper motion vector correction.
 make_filter_function! {
     CompensateFunction, "Compensate"
     #[allow(unused_variables)]
