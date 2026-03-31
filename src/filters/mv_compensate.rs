@@ -336,13 +336,23 @@ impl<'core> Compensate<'core> {
         let fields = self.fields;
         let time256 = self.time256;
 
-        let bits_per_sample = self.super_info.format.bits_per_sample();
-        let bytes_per_sample = self.super_info.format.bytes_per_sample();
+        // SAFETY: cannot be zero
+        let bits_per_sample =
+            unsafe { NonZeroU8::new_unchecked(self.super_info.format.bits_per_sample()) };
+        let bytes_per_sample = size_of::<T>();
 
-        let width_b = blk_x.get() * (blk_size_x.get() - overlap_x) + overlap_x;
-        let width_b_uv = width_b / x_ratio_uv;
-        let height_b = blk_y.get() * (blk_size_y.get() - overlap_y) + overlap_y;
-        let height_b_uv = height_b / y_ratio_uv;
+        // SAFETY: cannot be zero
+        let width_b = unsafe {
+            NonZeroUsize::new_unchecked(blk_x.get() * (blk_size_x.get() - overlap_x) + overlap_x)
+        };
+        // SAFETY: cannot be zero
+        let width_b_uv = unsafe { NonZeroUsize::new_unchecked(width_b.get() / x_ratio_uv) };
+        // SAFETY: cannot be zero
+        let height_b = unsafe {
+            NonZeroUsize::new_unchecked(blk_y.get() * (blk_size_y.get() - overlap_y) + overlap_y)
+        };
+        // SAFETY: cannot be zero
+        let height_b_uv = unsafe { NonZeroUsize::new_unchecked(height_b.get() / y_ratio_uv) };
 
         let num_planes = if super_mode_yuv.contains(MVPlaneSet::UVPLANES) {
             3
@@ -497,7 +507,7 @@ impl<'core> Compensate<'core> {
                             );
                         }
                         1 => {
-                            self.plane_loop_no_overlap::<T, 0>(
+                            self.plane_loop_no_overlap::<T, 1>(
                                 blk_size_x_uv,
                                 blk_size_y_uv,
                                 blk_x,
@@ -516,7 +526,7 @@ impl<'core> Compensate<'core> {
                             );
                         }
                         2 => {
-                            self.plane_loop_no_overlap::<T, 0>(
+                            self.plane_loop_no_overlap::<T, 2>(
                                 blk_size_x_uv,
                                 blk_size_y_uv,
                                 blk_x,
@@ -539,8 +549,89 @@ impl<'core> Compensate<'core> {
                 }
             } else {
                 // overlap
-
-                todo!("MVCompensate.c:286")
+                for plane in 0..num_planes {
+                    match plane {
+                        0 => {
+                            self.plane_loop_overlap::<T, 0>(
+                                height,
+                                blk_size_x,
+                                blk_size_y,
+                                blk_x,
+                                blk_y,
+                                overlap_x,
+                                overlap_y,
+                                get_dbg(src_planes, 0),
+                                src.plane(0)?,
+                                get_dbg(ref_planes, 0),
+                                ref_.plane(0)?,
+                                dest.plane_mut(0)?,
+                                dest_pitches.0,
+                                dest_temp_pitch,
+                                &fake_gop,
+                                pel,
+                                time256,
+                                field_shift,
+                                th_sad as i64,
+                                width_b,
+                                height_b,
+                                bits_per_sample,
+                            );
+                        }
+                        1 => {
+                            self.plane_loop_overlap::<T, 1>(
+                                height_uv,
+                                blk_size_x_uv,
+                                blk_size_y_uv,
+                                blk_x,
+                                blk_y,
+                                overlap_x_uv,
+                                overlap_y_uv,
+                                get_dbg(src_planes, 1),
+                                src.plane(1)?,
+                                get_dbg(ref_planes, 1),
+                                ref_.plane(1)?,
+                                dest.plane_mut(1)?,
+                                dest_pitches.1.expect("has chroma plane"),
+                                dest_temp_pitch_uv,
+                                &fake_gop,
+                                pel,
+                                time256,
+                                field_shift,
+                                th_sad as i64,
+                                width_b_uv,
+                                height_b_uv,
+                                bits_per_sample,
+                            );
+                        }
+                        2 => {
+                            self.plane_loop_overlap::<T, 2>(
+                                height_uv,
+                                blk_size_x_uv,
+                                blk_size_y_uv,
+                                blk_x,
+                                blk_y,
+                                overlap_x_uv,
+                                overlap_y_uv,
+                                get_dbg(src_planes, 2),
+                                src.plane(2)?,
+                                get_dbg(ref_planes, 2),
+                                ref_.plane(2)?,
+                                dest.plane_mut(2)?,
+                                dest_pitches.2.expect("has chroma plane"),
+                                dest_temp_pitch_uv,
+                                &fake_gop,
+                                pel,
+                                time256,
+                                field_shift,
+                                th_sad as i64,
+                                width_b_uv,
+                                height_b_uv,
+                                bits_per_sample,
+                            );
+                        }
+                        _ => unreachable!(),
+                    }
+                }
             }
 
             todo!("MVCompensate.c:354");
@@ -589,21 +680,31 @@ impl<'core> Compensate<'core> {
                 let i = by * blk_x.get() + bx;
                 let block = fake_gop.get_block(0, i);
 
-                let blx;
-                let bly;
-                let plane;
-                let plane_data;
-                if block.vector.sad < th_sad {
-                    blx = block.x * pel as i32 + block.vector.x * time256 / 256;
-                    bly = block.y * pel as i32 + block.vector.y * time256 / 256 + field_shift;
-                    plane = ref_plane;
-                    plane_data = ref_plane_data;
+                let (blx, bly, plane, plane_data) = if block.vector.sad < th_sad {
+                    (
+                        (block.x * pel as i32 + block.vector.x * time256 / 256)
+                            / if PLANE == 0 {
+                                1
+                            } else {
+                                self.vectors_data.y_ratio_uv.get() as i32
+                            },
+                        (block.y * pel as i32 + block.vector.y * time256 / 256 + field_shift)
+                            / if PLANE == 0 {
+                                1
+                            } else {
+                                self.vectors_data.y_ratio_uv.get() as i32
+                            },
+                        ref_plane,
+                        ref_plane_data,
+                    )
                 } else {
-                    blx = (bx * blk_size_x.get()) as i32 * pel as i32;
-                    bly = (by * blk_size_y.get()) as i32 * pel as i32 + field_shift;
-                    plane = src_plane;
-                    plane_data = src_plane_data;
-                }
+                    (
+                        (bx * blk_size_x.get()) as i32 * pel as i32,
+                        (by * blk_size_y.get()) as i32 * pel as i32 + field_shift,
+                        src_plane,
+                        src_plane_data,
+                    )
+                };
                 // SAFETY: SIMD variant is decided at initialization
                 unsafe {
                     if PLANE == 0 {
@@ -633,6 +734,125 @@ impl<'core> Compensate<'core> {
                 xx += blk_size_y.get();
             }
             dest_cur_offset += blk_size_y.get() * dest_pitch.get();
+        }
+    }
+
+    fn plane_loop_overlap<T: Pixel, const PLANE: usize>(
+        &self,
+        height: NonZeroUsize,
+        blk_size_x: NonZeroUsize,
+        blk_size_y: NonZeroUsize,
+        blk_x: NonZeroUsize,
+        blk_y: NonZeroUsize,
+        overlap_x: usize,
+        overlap_y: usize,
+        src_plane: &MVPlane,
+        src_plane_data: &[T],
+        ref_plane: &MVPlane,
+        ref_plane_data: &[T],
+        dest_plane_data: &mut [T],
+        dest_pitch: NonZeroUsize,
+        dest_temp_pitch: NonZeroUsize,
+        fake_gop: &FakeGroupOfPlanes,
+        pel: Subpel,
+        time256: i32,
+        field_shift: i32,
+        th_sad: i64,
+        width_b: NonZeroUsize,
+        height_b: NonZeroUsize,
+        bits_per_sample: NonZeroU8,
+    ) {
+        let mut dest_temp = vec![0u8; height.get() * dest_temp_pitch.get()];
+        let mut dest_temp_offset = 0;
+
+        let over_wins = if PLANE == 0 {
+            self.over_wins.as_ref()
+        } else {
+            self.over_wins_uv.as_ref()
+        }
+        .expect("should have over_wins if overlap exists");
+        for by in 0..blk_y.get() {
+            let wby = ((by + blk_y.get() - 3) / (blk_y.get() - 2)) * 3;
+            let mut wbx = 0;
+            let mut xx = 0;
+
+            for bx in 0..blk_x.get() {
+                // select window
+                // (bx + nBlkX - 3) / (nBlkX - 2);
+                wbx = if bx == blk_x.get() - 1 { 2 } else { wbx };
+                let win_over = over_wins.get_window(wby + wbx);
+                let i = by * blk_x.get() + bx;
+                let block = fake_gop.get_block(0, i);
+
+                let (blx, bly, plane, plane_data) = if block.vector.sad < th_sad {
+                    (
+                        (block.x * pel as i32 + block.vector.x * time256 / 256)
+                            / if PLANE == 0 {
+                                1
+                            } else {
+                                self.vectors_data.y_ratio_uv.get() as i32
+                            },
+                        (block.y * pel as i32 + block.vector.y * time256 / 256 + field_shift)
+                            / if PLANE == 0 {
+                                1
+                            } else {
+                                self.vectors_data.y_ratio_uv.get() as i32
+                            },
+                        ref_plane,
+                        ref_plane_data,
+                    )
+                } else {
+                    (
+                        (bx * (blk_size_x.get() - overlap_x)) as i32 * pel as i32,
+                        (by * (blk_size_y.get() - overlap_y)) as i32 * pel as i32 + field_shift,
+                        src_plane,
+                        src_plane_data,
+                    )
+                };
+                // SAFETY: SIMD variant is decided at initialization
+                unsafe {
+                    if PLANE == 0 {
+                        (self.functions.overlaps)(
+                            get_dbg_mut(&mut dest_temp, (dest_temp_offset + xx * 2)..).as_mut_ptr(),
+                            dest_temp_pitch,
+                            get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
+                                .as_ptr()
+                                .cast(),
+                            plane.pitch,
+                            win_over.as_ptr(),
+                            blk_size_x,
+                        );
+                    } else {
+                        (self.functions.overlaps_uv)(
+                            get_dbg_mut(&mut dest_temp, (dest_temp_offset + xx * 2)..).as_mut_ptr(),
+                            dest_temp_pitch,
+                            get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
+                                .as_ptr()
+                                .cast(),
+                            plane.pitch,
+                            win_over.as_ptr(),
+                            blk_size_x,
+                        );
+                    }
+                }
+                xx += blk_size_x.get() - overlap_x;
+                wbx = 1;
+            }
+
+            dest_temp_offset += dest_temp_pitch.get() * (blk_size_y.get() - overlap_y);
+        }
+
+        // SAFETY: SIMD variant is decided at initialization
+        unsafe {
+            (self.functions.to_pixels)(
+                dest_plane_data.as_mut_ptr().cast(),
+                dest_pitch,
+                dest_temp.as_ptr(),
+                dest_temp_pitch,
+                width_b,
+                height_b,
+                bits_per_sample,
+            );
         }
     }
 

@@ -9,7 +9,7 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use crate::util::{Pixel, get_dbg_mut};
+use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
 #[derive(Debug, Clone)]
 pub struct OverlapWindows {
@@ -141,6 +141,11 @@ impl OverlapWindows {
     const fn size(&self) -> usize {
         self.nx.get() * self.ny.get()
     }
+
+    pub fn get_window(&self, i: usize) -> &[i16] {
+        let size = self.size();
+        get_dbg(&self.overlap_9_windows, (size * i)..)
+    }
 }
 
 pub type OverlapsFn = unsafe fn(
@@ -148,7 +153,7 @@ pub type OverlapsFn = unsafe fn(
     dest_pitch: NonZeroUsize,
     src: *const u8,
     src_pitch: NonZeroUsize,
-    window: *mut i16,
+    window: *const i16,
     window_pitch: NonZeroUsize,
 ) -> u64;
 
