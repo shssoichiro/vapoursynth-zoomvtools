@@ -358,53 +358,12 @@ impl<'core> Compensate<'core> {
 
         let fgop_usable = fake_gop.is_usable(self.scd1, self.scd2);
 
-        #[cfg(debug_assertions)]
-        {
-            // RATIONALE: Surface stride/padding characteristics for source super
-            // frames to diagnose why plane access fails in e2e paths.
-            for plane in 0..num_planes {
-                let src_stride = src.stride(plane);
-                let src_width_bytes = src.width(plane) * size_of::<T>();
-                eprintln!(
-                    "Compensate frame input: n={}, plane={}, T={}, fgop_usable={}, src_stride={}, \
-                     src_width_bytes={}, src_padding={}",
-                    n,
-                    plane,
-                    std::any::type_name::<T>(),
-                    fgop_usable,
-                    src_stride,
-                    src_width_bytes,
-                    src_stride.saturating_sub(src_width_bytes),
-                );
-            }
-        }
-
         if fgop_usable {
             // No need to check nref because nref is always in range when fgop is usable.
             let ref_ = self
                 .super_clip
                 .get_frame_filter(context, nref as usize)
                 .expect("frame is present");
-
-            #[cfg(debug_assertions)]
-            {
-                // RATIONALE: Compare reference super-frame padding with source to
-                // confirm whether `Frame::plane()` can be used safely here.
-                for plane in 0..num_planes {
-                    let ref_stride = ref_.stride(plane);
-                    let ref_width_bytes = ref_.width(plane) * size_of::<T>();
-                    eprintln!(
-                        "Compensate frame ref: n={}, plane={}, T={}, ref_stride={}, \
-                         ref_width_bytes={}, ref_padding={}",
-                        n,
-                        plane,
-                        std::any::type_name::<T>(),
-                        ref_stride,
-                        ref_width_bytes,
-                        ref_stride.saturating_sub(ref_width_bytes),
-                    );
-                }
-            }
 
             // SAFETY: strides cannot be zero
             let dest_pitches = unsafe {
@@ -702,7 +661,10 @@ impl<'core> Compensate<'core> {
                 if width_b < width {
                     // padding of right non-covered region
                     vs_bitblt(
-                        get_dbg_mut(dest.plane_mut::<T>(plane)?, cur_width_b.get()..),
+                        get_dbg_mut(
+                            plane_with_padding_mut::<T>(&mut dest, plane)?,
+                            cur_width_b.get()..,
+                        ),
                         cur_dest_pitch,
                         get_dbg(
                             plane_with_padding::<T>(&sc_src, plane)?,
@@ -721,7 +683,7 @@ impl<'core> Compensate<'core> {
                     // padding of bottom non-covered region
                     vs_bitblt(
                         get_dbg_mut(
-                            dest.plane_mut::<T>(plane)?,
+                            plane_with_padding_mut::<T>(&mut dest, plane)?,
                             (cur_height_b.get() * cur_dest_pitch.get())..,
                         ),
                         cur_dest_pitch,
@@ -752,48 +714,15 @@ impl<'core> Compensate<'core> {
 
             for plane in 0..num_planes {
                 let dest_pitch = dest.stride(plane);
-                let dest_plane = dest.plane_mut::<T>(plane)?;
+                let dest_plane = plane_with_padding_mut::<T>(&mut dest, plane)?;
                 let src_pitch = src.stride(plane);
-                let src_plane = src.plane::<T>(plane)?;
+                let src_plane = plane_with_padding::<T>(&src, plane)?;
 
                 let offset = if plane == 0 {
                     h_padding + v_padding * src_pitch
                 } else {
                     h_padding_uv + v_padding_uv * src_pitch
                 };
-
-                #[cfg(debug_assertions)]
-                {
-                    // RATIONALE: Log stride units at the failing call site to
-                    // verify byte-vs-pixel mismatches for >8-bit formats.
-                    let elem_size = size_of::<T>();
-                    eprintln!(
-                        "Compensate fallback copy: n={}, plane={}, T={}, elem_size={}, \
-                         dest_pitch_raw={}, src_pitch_raw={}, dest_pitch_px={}, src_pitch_px={}, \
-                         width={}, height={}, offset={}, dest_len={}, src_len={}",
-                        n,
-                        plane,
-                        std::any::type_name::<T>(),
-                        elem_size,
-                        dest_pitch,
-                        src_pitch,
-                        dest_pitch / elem_size,
-                        src_pitch / elem_size,
-                        if plane == 0 {
-                            width.get()
-                        } else {
-                            width_uv.get()
-                        },
-                        if plane == 0 {
-                            height.get()
-                        } else {
-                            height_uv.get()
-                        },
-                        offset,
-                        dest_plane.len(),
-                        src_plane.len(),
-                    );
-                }
 
                 // SAFETY: strides cannot be zero
                 unsafe {

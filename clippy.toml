@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "vapoursynth::frame::Frame::plane", reason = "Use plane_with_padding for all plane reads" },
+    { path = "vapoursynth::frame::Frame::plane_mut", reason = "Use plane_with_padding_mut for all plane writes" },
+]

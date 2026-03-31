@@ -9,6 +9,7 @@
 #![warn(clippy::large_include_file)]
 #![warn(clippy::large_types_passed_by_value)]
 #![deny(clippy::linkedlist)]
+#![deny(clippy::disallowed_methods)]
 #![warn(clippy::indexing_slicing, reason = "use get_dbg instead")]
 #![allow(
     clippy::manual_div_ceil,

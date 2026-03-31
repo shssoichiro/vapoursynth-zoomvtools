@@ -8,9 +8,9 @@ use std::num::NonZeroUsize;
 
 use super::Pixel;
 use crate::{
-    luma::{select_luma_sum, LumaSumFn},
-    sad::{select_sad, SadFn},
-    satd::{select_satd, SatdFn},
+    luma::{LumaSumFn, select_luma_sum},
+    sad::{SadFn, select_sad},
+    satd::{SatdFn, select_satd},
 };
 
 /// Pre-selected block functions for a specific block size configuration.
