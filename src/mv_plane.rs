@@ -548,16 +548,19 @@ impl MVPlane {
     }
 
     #[must_use]
+    #[expect(dead_code)]
     pub fn get_pix_offset_pel1(&self, x: i32, y: i32) -> usize {
         self.get_absolute_pix_offset_pel1(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
     }
 
     #[must_use]
+    #[expect(dead_code)]
     pub fn get_pix_offset_pel2(&self, x: i32, y: i32) -> usize {
         self.get_absolute_pix_offset_pel2(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
     }
 
     #[must_use]
+    #[expect(dead_code)]
     pub fn get_pix_offset_pel4(&self, x: i32, y: i32) -> usize {
         self.get_absolute_pix_offset_pel4(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
     }

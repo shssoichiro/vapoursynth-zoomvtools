@@ -17,16 +17,24 @@ pub struct OverlapWindows {
     nx: NonZeroUsize,
     ny: NonZeroUsize,
     // overlap sizes
+    #[expect(dead_code)]
     ox: usize,
+    #[expect(dead_code)]
     oy: usize,
 
-    overlap_9_windows: Vec<i16>,
+    overlap_9_windows: Vec<u16>,
 
+    #[expect(dead_code)]
     f_win1_uvx: Vec<f32>,
+    #[expect(dead_code)]
     f_win1_uvx_first: Vec<f32>,
+    #[expect(dead_code)]
     f_win1_uvx_last: Vec<f32>,
+    #[expect(dead_code)]
     f_win1_uvy: Vec<f32>,
+    #[expect(dead_code)]
     f_win1_uvy_first: Vec<f32>,
+    #[expect(dead_code)]
     f_win1_uvy_last: Vec<f32>,
 }
 
@@ -44,7 +52,7 @@ impl OverlapWindows {
         let (f_win1_uvy, f_win1_uvy_first, f_win1_uvy_last) =
             Self::build_axis_windows(ny_value, oy);
 
-        let mut overlap_9_windows = vec![0_i16; size * Self::WINDOW_VARIANTS];
+        let mut overlap_9_windows = vec![0_u16; size * Self::WINDOW_VARIANTS];
 
         let (win_over_uvtl, rest) = overlap_9_windows.split_at_mut(size);
         let (win_over_uvtm, rest) = rest.split_at_mut(size);
@@ -134,15 +142,15 @@ impl OverlapWindows {
         cosine * cosine
     }
 
-    fn quantize_window(value: f32) -> i16 {
-        value.mul_add(Self::WINDOW_SCALE, 0.5) as i16
+    fn quantize_window(value: f32) -> u16 {
+        value.mul_add(Self::WINDOW_SCALE, 0.5) as u16
     }
 
     const fn size(&self) -> usize {
         self.nx.get() * self.ny.get()
     }
 
-    pub fn get_window(&self, i: usize) -> &[i16] {
+    pub fn get_window(&self, i: usize) -> &[u16] {
         let size = self.size();
         get_dbg(&self.overlap_9_windows, (size * i)..)
     }
@@ -153,72 +161,132 @@ pub type OverlapsFn = unsafe fn(
     dest_pitch: NonZeroUsize,
     src: *const u8,
     src_pitch: NonZeroUsize,
-    window: *const i16,
+    window: *const u16,
     window_pitch: NonZeroUsize,
-) -> u64;
+);
 
 #[must_use]
 pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> OverlapsFn {
-    todo!();
-    cfg_if::cfg_if! {
-        if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
-            if crate::util::has_avx2() {
-                return match (size_of::<T>(), width.get(), height.get()) {
-                    // (1, 4, 4) => avx2::overlaps_u8::<4, 4>,
-                    // (1, 8, 4) => avx2::overlaps_u8::<8, 4>,
-                    // (1, 8, 8) => avx2::overlaps_u8::<8, 8>,
-                    // (1, 16, 2) => avx2::overlaps_u8::<16, 2>,
-                    // (1, 16, 8) => avx2::overlaps_u8::<16, 8>,
-                    // (1, 16, 16) => avx2::overlaps_u8::<16, 16>,
-                    // (1, 32, 16) => avx2::overlaps_u8::<32, 16>,
-                    // (1, 32, 32) => avx2::overlaps_u8::<32, 32>,
-                    // (1, 64, 32) => avx2::overlaps_u8::<64, 32>,
-                    // (1, 64, 64) => avx2::overlaps_u8::<64, 64>,
-                    // (1, 128, 64) => avx2::overlaps_u8::<128, 64>,
-                    // (1, 128, 128) => avx2::overlaps_u8::<128, 128>,
-                    // (2, 4, 4) => avx2::overlaps_u16::<4, 4>,
-                    // (2, 8, 4) => avx2::overlaps_u16::<8, 4>,
-                    // (2, 8, 8) => avx2::overlaps_u16::<8, 8>,
-                    // (2, 16, 2) => avx2::overlaps_u16::<16, 2>,
-                    // (2, 16, 8) => avx2::overlaps_u16::<16, 8>,
-                    // (2, 16, 16) => avx2::overlaps_u16::<16, 16>,
-                    // (2, 32, 16) => avx2::overlaps_u16::<32, 16>,
-                    // (2, 32, 32) => avx2::overlaps_u16::<32, 32>,
-                    // (2, 64, 32) => avx2::overlaps_u16::<64, 32>,
-                    // (2, 64, 64) => avx2::overlaps_u16::<64, 64>,
-                    // (2, 128, 64) => avx2::overlaps_u16::<128, 64>,
-                    // (2, 128, 128) => avx2::overlaps_u16::<128, 128>,
-                    _ => panic!("unsupported block size for overlaps: {}x{}", width, height),
-                };
-            }
-        }
-    }
+    // TODO: implement avx2
+    // cfg_if! {
+    //     if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
+    //         if crate::util::has_avx2() {
+    //             match (size_of::<T>(), width.get(), height.get()) {
+    //                 (1, 2, 2) => avx2::overlaps_u8::<2, 2>,
+    //                 (1, 2, 4) => avx2::overlaps_u8::<2, 4>,
+    //                 (1, 4, 2) => avx2::overlaps_u8::<4, 2>,
+    //                 (1, 4, 4) => avx2::overlaps_u8::<4, 4>,
+    //                 (1, 4, 8) => avx2::overlaps_u8::<4, 8>,
+    //                 (1, 8, 1) => avx2::overlaps_u8::<8, 1>,
+    //                 (1, 8, 2) => avx2::overlaps_u8::<8, 2>,
+    //                 (1, 8, 4) => avx2::overlaps_u8::<8, 4>,
+    //                 (1, 8, 8) => avx2::overlaps_u8::<8, 8>,
+    //                 (1, 8, 16) => avx2::overlaps_u8::<8, 16>,
+    //                 (1, 16, 1) => avx2::overlaps_u8::<16, 1>,
+    //                 (1, 16, 2) => avx2::overlaps_u8::<16, 2>,
+    //                 (1, 16, 4) => avx2::overlaps_u8::<16, 4>,
+    //                 (1, 16, 8) => avx2::overlaps_u8::<16, 8>,
+    //                 (1, 16, 16) => avx2::overlaps_u8::<16, 16>,
+    //                 (1, 16, 32) => avx2::overlaps_u8::<16, 32>,
+    //                 (1, 32, 8) => avx2::overlaps_u8::<32, 8>,
+    //                 (1, 32, 16) => avx2::overlaps_u8::<32, 16>,
+    //                 (1, 32, 32) => avx2::overlaps_u8::<32, 32>,
+    //                 (1, 32, 64) => avx2::overlaps_u8::<32, 64>,
+    //                 (1, 64, 16) => avx2::overlaps_u8::<64, 16>,
+    //                 (1, 64, 32) => avx2::overlaps_u8::<64, 32>,
+    //                 (1, 64, 64) => avx2::overlaps_u8::<64, 64>,
+    //                 (1, 64, 128) => avx2::overlaps_u8::<64, 128>,
+    //                 (1, 128, 32) => avx2::overlaps_u8::<128, 32>,
+    //                 (1, 128, 64) => avx2::overlaps_u8::<128, 64>,
+    //                 (1, 128, 128) => avx2::overlaps_u8::<128, 128>,
+    //                 (2, 2, 2) => avx2::overlaps_u16::<2, 2>,
+    //                 (2, 2, 4) => avx2::overlaps_u16::<2, 4>,
+    //                 (2, 4, 2) => avx2::overlaps_u16::<4, 2>,
+    //                 (2, 4, 4) => avx2::overlaps_u16::<4, 4>,
+    //                 (2, 4, 8) => avx2::overlaps_u16::<4, 8>,
+    //                 (2, 8, 1) => avx2::overlaps_u16::<8, 1>,
+    //                 (2, 8, 2) => avx2::overlaps_u16::<8, 2>,
+    //                 (2, 8, 4) => avx2::overlaps_u16::<8, 4>,
+    //                 (2, 8, 8) => avx2::overlaps_u16::<8, 8>,
+    //                 (2, 8, 16) => avx2::overlaps_u16::<8, 16>,
+    //                 (2, 16, 1) => avx2::overlaps_u16::<16, 1>,
+    //                 (2, 16, 2) => avx2::overlaps_u16::<16, 2>,
+    //                 (2, 16, 4) => avx2::overlaps_u16::<16, 4>,
+    //                 (2, 16, 8) => avx2::overlaps_u16::<16, 8>,
+    //                 (2, 16, 16) => avx2::overlaps_u16::<16, 16>,
+    //                 (2, 16, 32) => avx2::overlaps_u16::<16, 32>,
+    //                 (2, 32, 8) => avx2::overlaps_u16::<32, 8>,
+    //                 (2, 32, 16) => avx2::overlaps_u16::<32, 16>,
+    //                 (2, 32, 32) => avx2::overlaps_u16::<32, 32>,
+    //                 (2, 32, 64) => avx2::overlaps_u16::<32, 64>,
+    //                 (2, 64, 16) => avx2::overlaps_u16::<64, 16>,
+    //                 (2, 64, 32) => avx2::overlaps_u16::<64, 32>,
+    //                 (2, 64, 64) => avx2::overlaps_u16::<64, 64>,
+    //                 (2, 64, 128) => avx2::overlaps_u16::<64, 128>,
+    //                 (2, 128, 32) => avx2::overlaps_u16::<128, 32>,
+    //                 (2, 128, 64) => avx2::overlaps_u16::<128, 64>,
+    //                 (2, 128, 128) => avx2::overlaps_u16::<128, 128>,
+    //                 _ => panic!("unsupported block size for overlaps: {}x{}", width, height),
+    //             }
+    //         }
+    //     }
+    // }
 
     match (size_of::<T>(), width.get(), height.get()) {
-        // (1, 4, 4) => rust::overlaps_u8::<4, 4>,
-        // (1, 8, 4) => rust::overlaps_u8::<8, 4>,
-        // (1, 8, 8) => rust::overlaps_u8::<8, 8>,
-        // (1, 16, 2) => rust::overlaps_u8::<16, 2>,
-        // (1, 16, 8) => rust::overlaps_u8::<16, 8>,
-        // (1, 16, 16) => rust::overlaps_u8::<16, 16>,
-        // (1, 32, 16) => rust::overlaps_u8::<32, 16>,
-        // (1, 32, 32) => rust::overlaps_u8::<32, 32>,
-        // (1, 64, 32) => rust::overlaps_u8::<64, 32>,
-        // (1, 64, 64) => rust::overlaps_u8::<64, 64>,
-        // (1, 128, 64) => rust::overlaps_u8::<128, 64>,
-        // (1, 128, 128) => rust::overlaps_u8::<128, 128>,
-        // (2, 4, 4) => rust::overlaps_u16::<4, 4>,
-        // (2, 8, 4) => rust::overlaps_u16::<8, 4>,
-        // (2, 8, 8) => rust::overlaps_u16::<8, 8>,
-        // (2, 16, 2) => rust::overlaps_u16::<16, 2>,
-        // (2, 16, 8) => rust::overlaps_u16::<16, 8>,
-        // (2, 16, 16) => rust::overlaps_u16::<16, 16>,
-        // (2, 32, 16) => rust::overlaps_u16::<32, 16>,
-        // (2, 32, 32) => rust::overlaps_u16::<32, 32>,
-        // (2, 64, 32) => rust::overlaps_u16::<64, 32>,
-        // (2, 64, 64) => rust::overlaps_u16::<64, 64>,
-        // (2, 128, 64) => rust::overlaps_u16::<128, 64>,
-        // (2, 128, 128) => rust::overlaps_u16::<128, 128>,
+        (1, 2, 2) => rust::overlaps_u8::<2, 2>,
+        (1, 2, 4) => rust::overlaps_u8::<2, 4>,
+        (1, 4, 2) => rust::overlaps_u8::<4, 2>,
+        (1, 4, 4) => rust::overlaps_u8::<4, 4>,
+        (1, 4, 8) => rust::overlaps_u8::<4, 8>,
+        (1, 8, 1) => rust::overlaps_u8::<8, 1>,
+        (1, 8, 2) => rust::overlaps_u8::<8, 2>,
+        (1, 8, 4) => rust::overlaps_u8::<8, 4>,
+        (1, 8, 8) => rust::overlaps_u8::<8, 8>,
+        (1, 8, 16) => rust::overlaps_u8::<8, 16>,
+        (1, 16, 1) => rust::overlaps_u8::<16, 1>,
+        (1, 16, 2) => rust::overlaps_u8::<16, 2>,
+        (1, 16, 4) => rust::overlaps_u8::<16, 4>,
+        (1, 16, 8) => rust::overlaps_u8::<16, 8>,
+        (1, 16, 16) => rust::overlaps_u8::<16, 16>,
+        (1, 16, 32) => rust::overlaps_u8::<16, 32>,
+        (1, 32, 8) => rust::overlaps_u8::<32, 8>,
+        (1, 32, 16) => rust::overlaps_u8::<32, 16>,
+        (1, 32, 32) => rust::overlaps_u8::<32, 32>,
+        (1, 32, 64) => rust::overlaps_u8::<32, 64>,
+        (1, 64, 16) => rust::overlaps_u8::<64, 16>,
+        (1, 64, 32) => rust::overlaps_u8::<64, 32>,
+        (1, 64, 64) => rust::overlaps_u8::<64, 64>,
+        (1, 64, 128) => rust::overlaps_u8::<64, 128>,
+        (1, 128, 32) => rust::overlaps_u8::<128, 32>,
+        (1, 128, 64) => rust::overlaps_u8::<128, 64>,
+        (1, 128, 128) => rust::overlaps_u8::<128, 128>,
+        (2, 2, 2) => rust::overlaps_u16::<2, 2>,
+        (2, 2, 4) => rust::overlaps_u16::<2, 4>,
+        (2, 4, 2) => rust::overlaps_u16::<4, 2>,
+        (2, 4, 4) => rust::overlaps_u16::<4, 4>,
+        (2, 4, 8) => rust::overlaps_u16::<4, 8>,
+        (2, 8, 1) => rust::overlaps_u16::<8, 1>,
+        (2, 8, 2) => rust::overlaps_u16::<8, 2>,
+        (2, 8, 4) => rust::overlaps_u16::<8, 4>,
+        (2, 8, 8) => rust::overlaps_u16::<8, 8>,
+        (2, 8, 16) => rust::overlaps_u16::<8, 16>,
+        (2, 16, 1) => rust::overlaps_u16::<16, 1>,
+        (2, 16, 2) => rust::overlaps_u16::<16, 2>,
+        (2, 16, 4) => rust::overlaps_u16::<16, 4>,
+        (2, 16, 8) => rust::overlaps_u16::<16, 8>,
+        (2, 16, 16) => rust::overlaps_u16::<16, 16>,
+        (2, 16, 32) => rust::overlaps_u16::<16, 32>,
+        (2, 32, 8) => rust::overlaps_u16::<32, 8>,
+        (2, 32, 16) => rust::overlaps_u16::<32, 16>,
+        (2, 32, 32) => rust::overlaps_u16::<32, 32>,
+        (2, 32, 64) => rust::overlaps_u16::<32, 64>,
+        (2, 64, 16) => rust::overlaps_u16::<64, 16>,
+        (2, 64, 32) => rust::overlaps_u16::<64, 32>,
+        (2, 64, 64) => rust::overlaps_u16::<64, 64>,
+        (2, 64, 128) => rust::overlaps_u16::<64, 128>,
+        (2, 128, 32) => rust::overlaps_u16::<128, 32>,
+        (2, 128, 64) => rust::overlaps_u16::<128, 64>,
+        (2, 128, 128) => rust::overlaps_u16::<128, 128>,
         _ => panic!("unsupported block size for overlaps: {}x{}", width, height),
     }
 }
@@ -231,9 +299,13 @@ pub type ToPixelsFn = unsafe fn(
     width: NonZeroUsize,
     height: NonZeroUsize,
     bits_per_sample: NonZeroU8,
-) -> u64;
+);
 
 #[must_use]
 pub fn select_to_pixels<T: Pixel>() -> ToPixelsFn {
-    todo!()
+    match size_of::<T>() {
+        1 => rust::to_pixels_u16_to_u8,
+        2 => rust::to_pixels_u32_to_u16,
+        _ => unreachable!(),
+    }
 }
