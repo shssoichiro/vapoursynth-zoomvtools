@@ -1,224 +1,107 @@
-# AGENTS.md
+# PROJECT KNOWLEDGE BASE
 
-This file provides guidance to AI agents when working with code in this repository.
+**Generated:** 2026-03-31
 
-## Project Overview
+## OVERVIEW
 
-vapoursynth-zoomvtools is a VapourSynth plugin implementing motion vector estimation tools in Rust. It provides motion analysis and super-resolution functionality for video processing, designed as a Rust rewrite of MVTools for performance and safety.
+VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust nightly, VapourSynth API, AVX2 SIMD.
 
-## Build Commands
+## STRUCTURE
+
+```
+vapoursynth-zoomvtools/
+├── src/
+│   ├── lib.rs              # Plugin entry, filter exports
+│   ├── filters/            # VapourSynth filters (Super, Analyse, Compensate, Recalculate)
+│   ├── util/               # SIMD utilities, Pixel trait, performance code
+│   ├── reduce/             # Downsampling filters (5 algorithms)
+│   ├── refine/             # Sub-pixel interpolation (3 algorithms)
+│   ├── plane_of_blocks.rs  # Core motion search (3200+ lines)
+│   └── ...
+├── benches/                # Criterion benchmarks
+├── tests/                  # E2E tests (feature-gated)
+└── scripts/                # Python benchmark scripts
+```
+
+## WHERE TO LOOK
+
+| Task | Location | Notes |
+|------|----------|-------|
+| Add filter | `src/filters/`, `src/lib.rs` | Follow existing macro patterns |
+| Motion algorithms | `src/plane_of_blocks.rs` | Search patterns, predictors, DCT modes |
+| SIMD optimization | `src/util/`, `src/sad/`, `src/satd/` | rust.rs + avx2.rs pattern |
+| Multi-resolution | `src/mv_plane.rs`, `src/reduce/`, `src/refine/` | Pyramid levels, sub-pixel |
+| Test patterns | `src/tests.rs` | `verify_asm!` macro |
+
+## CODE MAP
+
+| Symbol | Type | File | Role |
+|--------|------|------|------|
+| `PlaneOfBlocks` | struct | `src/plane_of_blocks.rs` | Core motion search engine |
+| `Super` | filter | `src/filters/mv_super.rs` | Multi-resolution pyramid creation |
+| `Analyse` | filter | `src/filters/mv_analyse.rs` | Motion vector estimation |
+| `MVGroupOfFrames` | struct | `src/mv_gof.rs` | Temporal frame management |
+| `Pixel` | trait | `src/util.rs` | Generic u8/u16 pixel abstraction |
+| `SearchType` | enum | `src/params.rs` | Algorithm selection (Hex2, UMH, etc.) |
+
+## CONVENTIONS (DEVIATIONS FROM STANDARD RUST)
+
+**Module Structure:** Uses `mod_module_files` - top-level modules stay as `src/util.rs`, NOT `src/util/mod.rs`. Nested modules (e.g., `reduce/average/`) DO use subdirectories.
+
+**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `cfg_if!` checking `crate::util::has_avx2()`.
+
+**Bench Feature Gate:** Modules declared twice in `lib.rs` - `pub` under `bench` feature, `mod` otherwise. Exposes internals for Criterion benchmarks.
+
+**Debug-Checked Indexing:** Use `get_dbg()`/`get_dbg_mut()` from `src/util.rs`. Bounds-checked in debug, unchecked in release.
+
+**Test Structure:** Unit tests in `#[cfg(test)] mod tests` in separate files (e.g., `src/pad/tests.rs`). Integration tests use `#[macro_use] mod tests` in `src/tests.rs`.
+
+## ANTI-PATTERNS (FORBIDDEN)
+
+| Pattern | Status | Replacement |
+|---------|--------|-------------|
+| `Frame::plane()` | DENIED | `plane_with_padding()` |
+| `Frame::plane_mut()` | DENIED | `plane_with_padding_mut()` |
+| `LinkedList` | DENIED | `VecDeque` |
+| Direct indexing `arr[i]` | WARN | `get_dbg(arr, i)` |
+| `parameterized` inside `paste!` | FORBIDDEN | Use `for` loops over const arrays |
+| `no_simd` in production | DISCOURAGED | Testing only |
+
+## COMMANDS
 
 ```bash
-# Build the plugin
-cargo build --release
-
-# Install the plugin to system VapourSynth directory (optimized release)
-just install
-
-# Install debug version
+# Install (required after any code change before e2e tests)
 just install-debug
-
-# Install release-with-debuginfo build
-just install-relwithdebug
-
-# Install release build with tracing support
-just install-tracing
 
 # Run tests
 cargo test
+cargo test --features e2e
 
-# Run a specific test
-cargo test <test_name>
-
-# Run with ignored tests
-cargo test -- --ignored
-
-# Format code
-cargo fmt
-
-# Run linter
-cargo clippy
-
-# Pre-commit checks (format, lint, coverage, bench build)
+# Pre-commit (fmt, clippy, e2e, bench-build)
 just precommit
-```
 
-## Testing and Coverage
-
-```bash
-# Generate coverage report (lcov.info + HTML report in target/coverage_html/)
+# Coverage
 just coverage
 
-# Run e2e tests with coverage (includes instrumented library coverage)
-just coverage-e2e
-
-# Generate codecov JSON
-just codecov
-
-# Upload to codecov (requires ZOOMV_CODECOV_TOKEN)
-just codecov-upload
-```
-
-## End-to-End Testing
-
-E2E tests compare the Rust implementation against the original C MVTools plugin. Requires C MVTools to be installed.
-
-```bash
-# Check if C MVTools is installed
-just check-mvtools
-
-# Run end-to-end tests
-just e2e
-
-# Run specific e2e test with output
-cargo test --features e2e test_name -- --nocapture
-```
-
-Since the e2e tests use the system Vapoursynth, you MUST run `just install-debug` before rerunning `cargo test` if you have made any changes to non-test code. The `just e2e` command does this automatically if you are using it.
-
-## Benchmarking
-
-Benchmarks use Criterion and require the `bench` feature flag:
-
-```bash
-# Run all benchmarks
+# Benchmarks
 just bench
-
-# Build benchmarks without running
-just bench-build
-
-# Run specific benchmark
-cargo bench --features bench --bench <benchmark_name>
-```
-
-Available benchmarks: `average`, `luma`, `pad`, `reduce`, `refine`, `sad`, `satd`, `util`
-
-### Comparative Benchmarks (vs C MVTools)
-
-`scripts/benchmark.py` uses `hyperfine` to compare zoomv (Rust) against mv (C) filter performance. Requires `hyperfine`, `vspipe`, and C MVTools installed.
-
-```bash
-# Run all Super parameter sets at both bit depths
 python scripts/benchmark.py super
-
-# Run a specific test at a specific bit depth
-python scripts/benchmark.py super --test pel4 --bits 8
 ```
 
-New filters can be added to the `FILTERS` dict in the script with a `generate_script` function and `tests` dict.
+## FEATURE FLAGS
 
-## Architecture
+- `bench` - Expose internals for Criterion benchmarks
+- `e2e` - End-to-end tests vs C MVTools
+- `no_simd` - Disable SIMD (testing only)
+- `static_simd` - Compile-time SIMD selection
+- `tracing` - Perfetto trace support
 
-### VapourSynth Plugin Structure
+## NOTES
 
-The plugin exports filters via `lib.rs`:
+**E2E Test Requirement:** You MUST run `just install-debug` before rerunning `cargo test` if you changed non-test code. E2E tests load the system-installed plugin.
 
-- **Super**: Creates hierarchical multi-resolution representations with optional padding and sub-pixel precision (`src/filters/mv_super.rs`)
-- **Analyse**: Performs motion vector estimation on super clips (`src/filters/mv_analyse.rs`)
-- **Recalculate**: Recalculates high SAD motion vectors generated by the Analyse clip (`src/filters/mv_recalculate.rs`)
+**Toolchain:** Nightly required (nightly-2026-02-01). Formatting uses unstable features.
 
-The filters integrate with VapourSynth's API through the `vapoursynth` crate and use the `make_filter_function!` and `export_vapoursynth_plugin!` macros.
+**Safety Comments:** All `unsafe` blocks require `// SAFETY:` explaining why safe. SIMD is the primary unsafe usage.
 
-### Motion Vector Estimation Pipeline
-
-The core motion estimation is organized hierarchically:
-
-1. **MVGroupOfFrames** (`src/mv_gof.rs`): Manages groups of frames for temporal motion analysis
-2. **GroupOfPlanes** (`src/group_of_planes.rs`): Container for multi-level plane hierarchies
-3. **PlaneOfBlocks** (`src/plane_of_blocks.rs`): The main workhorse - performs block matching and motion search on individual planes. Contains complex search algorithms (exhaustive, diamond, hexagon, UMH) and predictor logic
-4. **MVFrame** (`src/mv_frame.rs`): Represents motion vector data for a single frame
-5. **MVPlane** (`src/mv_plane.rs`): Plane-level motion vector storage and operations
-
-### Key Data Structures
-
-- **MotionVector** (`src/mv.rs`): Compact representation of motion vectors with SAD/cost metrics
-- **MVAnalysisData**: Metadata structure embedded in output frames describing the motion search configuration
-- **Subpel** (`src/params.rs`): Sub-pixel precision levels (Full/Half/Quarter)
-- **SearchType** (`src/params.rs`): Motion search algorithms (Exhaustive, Logarithmic, Diamond, Hexagon, UMH, etc.)
-
-### Interpolation and Downsampling
-
-Multi-resolution support uses specialized filters:
-
-- **reduce/** (`src/reduce/`): Downsampling filters (Average, Triangle, Bilinear, Quadratic, Cubic)
-- **refine/** (`src/refine/`): Sub-pixel interpolation (Bicubic, Bilinear, Wiener)
-- **pad.rs**: Edge padding strategies for block matching at frame boundaries
-
-### Performance-Critical Components
-
-Performance-sensitive code in `src/util/`:
-
-- **sad/** (`src/util/sad/mod.rs`): Sum of Absolute Differences calculation with size-specific optimizations
-- **satd/** (`src/util/satd/mod.rs`): Sum of Absolute Transformed Differences (uses Hadamard transform via DCT)
-- **luma/** (`src/util/luma/mod.rs`): Luma sum calculations
-- **Pixel trait** (`src/util/mod.rs`): Generic trait over `u8` and `u16` pixel types with arithmetic operations
-
-AVX2 detection via `cpufeatures` crate is available. AVX512 will be added in the future. Feature sets below AVX2 will not be explicitly supported.
-
-### Feature Flags
-
-- `bench`: Exposes internal modules as `pub` for benchmarking
-- `e2e`: Enables end-to-end tests that compare against C MVTools
-- `no_simd`: Disables SIMD optimizations (testing/debugging only)
-- `static_simd`: Statically compile best supported SIMD optimizations on the current CPU instead of using runtime CPU detection
-- `tracing`: Enables performance tracing with Perfetto (used with `install-tracing`)
-
-## Development Notes
-
-### SIMD Code
-
-- SIMD intrinsics are the primary use of `unsafe` code
-- The linter allows `unsafe_op_in_unsafe_fn` specifically for SIMD operations
-- The `no_simd` feature exists for testing but should not be used in production
-
-### Tracing Support
-
-The `trace_support.rs` module provides Perfetto tracing integration when the `tracing` feature is enabled. Set the `ZOOMV_PERFETTO_TRACE` environment variable to a file path to capture traces:
-
-```bash
-ZOOMV_PERFETTO_TRACE=/tmp/trace.perfetto just install-tracing
-# Run your VapourSynth script
-# Open /tmp/trace.perfetto in Perfetto UI
-```
-
-### Linter Configuration
-
-Many clippy overrides at the top of `lib.rs`.
-
-Notable overrides:
-
-- We are using the `mod_module_files` pattern, so top-level modules remain e.g. `src/util.rs` and do _not_ get moved to `mod.rs` in a subfolder.
-
-### Testing Structure
-
-Tests are co-located with modules:
-
-- Unit tests in `#[cfg(test)] mod tests` within each module, in separate files (e.g., `src/pad/tests.rs`, `src/refine/tests.rs`)
-- Integration tests use `#[macro_use] mod tests` in `src/tests.rs`
-- End-to-end tests require the C version of the plugin to be installed, and intend to verify our results are equivalent to theirs
-
-Use parameterized tests via the `parameterized` crate to simplify validating functions that have many possible values to test, and to validate the most commonly processed image formats, which are "vs.YUV420P8", "vs.YUV420P10", and "vs.YUV420P16". However, do NOT use `parameterized` inside `paste!`-based test macros — `parameterized` generates submodules that break `verify_asm!`'s `super::rust::` path resolution. Use `for` loops over const arrays instead.
-
-The `parameterized` crate uses named parameter columns (not tuples). For multi-dimensional parameters, use separate columns that get zipped: `#[parameterized(w = { 4, 8 }, h = { 4, 8 })] fn test(w: usize, h: usize)` — not `width_height = { (4, 4), (8, 8) }`.
-
-### SIMD-Ready Test Macros
-
-Performance-critical functions use `paste!`-based test macros with `verify_asm!` (defined in `src/tests.rs`) to enable automatic Rust-vs-SIMD comparison. Reference pattern: `src/refine/bicubic/tests.rs`.
-
-- **Dest-first functions** (write to `&mut dest`): `verify_asm!($module, func(&mut dest, ...))` — clones dest, runs both, compares
-- **Return-value functions** (return a result): `verify_asm!(ret $module, func(...))` — runs both, compares return values
-- Macros are invoked per module: `my_tests!(rust);` and `#[cfg(target_feature = "avx2")] my_tests!(avx2);`
-- `should_panic` tests stay outside the macro (they test dispatch, not implementation)
-- Internal `rust::` module functions must use dest-first arg order to match `verify_asm!`'s dest pattern
-
-### Motion Search Implementation Details
-
-The `PlaneOfBlocks` struct contains the core search logic. Key aspects:
-
-- Supports multiple search patterns (exhaustive, diamond, hexagon, UMH with increasing complexity)
-- Uses predictors from neighboring blocks and previous frames
-- Implements hierarchical search from coarse to fine levels
-- DCT-based SAD calculation option via `dct.rs` for handling luma changes
-- Bad block handling with extended search radius
-- Global motion estimation support
-- Block subdivision with median motion vectors
+**Clippy:** Extensive lint config at top of `lib.rs`. See `clippy.toml` for disallowed methods.
