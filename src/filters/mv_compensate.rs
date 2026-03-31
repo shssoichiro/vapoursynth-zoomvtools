@@ -1,7 +1,4 @@
-use std::{
-    num::{NonZeroU8, NonZeroUsize},
-    ptr::{null, null_mut},
-};
+use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
@@ -339,7 +336,6 @@ impl<'core> Compensate<'core> {
         // SAFETY: cannot be zero
         let bits_per_sample =
             unsafe { NonZeroU8::new_unchecked(self.super_info.format.bits_per_sample()) };
-        let bytes_per_sample = size_of::<T>();
 
         // SAFETY: cannot be zero
         let width_b = unsafe {
@@ -712,7 +708,28 @@ impl<'core> Compensate<'core> {
             }
 
             for plane in 0..num_planes {
-                todo!("MVCompensate.c:399");
+                let dest_pitch = dest.stride(plane);
+                let dest_plane = dest.plane_mut::<T>(plane)?;
+                let src_pitch = src.stride(plane);
+                let src_plane = src.plane::<T>(plane)?;
+
+                let offset = if plane == 0 {
+                    h_padding + v_padding * src_pitch
+                } else {
+                    h_padding_uv + v_padding_uv * src_pitch
+                };
+
+                // SAFETY: strides cannot be zero
+                unsafe {
+                    vs_bitblt(
+                        dest_plane,
+                        NonZeroUsize::new_unchecked(dest_pitch),
+                        get_dbg(src_plane, offset..),
+                        NonZeroUsize::new_unchecked(src_pitch),
+                        if plane == 0 { width } else { width_uv },
+                        if plane == 0 { height } else { height_uv },
+                    );
+                }
             }
         }
 
