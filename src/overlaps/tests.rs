@@ -1,3 +1,7 @@
+#![allow(clippy::unwrap_used, reason = "allow in test files")]
+#![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
+#![allow(clippy::indexing_slicing, reason = "allow in test files")]
+
 use std::{num::NonZeroUsize, slice};
 
 fn nz(value: usize) -> NonZeroUsize {
@@ -6,14 +10,14 @@ fn nz(value: usize) -> NonZeroUsize {
 
 #[test]
 fn overlaps_u8_uses_byte_strides() {
-    let mut dest = vec![0_u8; 32];
-    let mut src = vec![0_u8; 8];
+    let mut dest = [0_u8; 32];
+    let mut src = [0_u8; 8];
     src[0] = 10;
     src[1] = 20;
     src[4] = 30;
     src[5] = 40;
 
-    let window = vec![64_u16; 4];
+    let window = [64_u16; 4];
 
     // SAFETY: Buffers are valid for the configured widths/heights/strides.
     unsafe {
@@ -37,14 +41,14 @@ fn overlaps_u8_uses_byte_strides() {
 
 #[test]
 fn overlaps_u16_uses_byte_strides() {
-    let mut dest = vec![0_u8; 64];
-    let mut src = vec![0_u16; 16];
+    let mut dest = [0_u8; 64];
+    let mut src = [0_u16; 16];
     src[0] = 100;
     src[1] = 200;
     src[4] = 300;
     src[5] = 400;
 
-    let window = vec![64_u16; 4];
+    let window = [64_u16; 4];
 
     // SAFETY: Buffers are valid for the configured widths/heights/strides.
     unsafe {
@@ -68,8 +72,8 @@ fn overlaps_u16_uses_byte_strides() {
 
 #[test]
 fn to_pixels_u32_to_u16_uses_byte_strides() {
-    let mut dest = vec![0_u16; 8];
-    let mut src = vec![0_u32; 20];
+    let mut dest = [0_u16; 8];
+    let mut src = [0_u32; 20];
     src[0] = 32 * 100;
     src[1] = 32 * 200;
     src[3] = 32 * 300;
