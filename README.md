@@ -28,7 +28,9 @@ Zoomy MV tools, written in Rust.
 - [x] Recalculate
   - [x] Equivalent output to C
   - [ ] Similar performance to C (intrinsically related to Analyse performance)
-- [ ] Compensate
+- [x] Compensate
+  - [x] Equivalent output to C
+  - [ ] Similar performance to C (benchmarks are dependent on Analyse performance)
 - [ ] Degrain1
 - [ ] Degrain2
 - [ ] Degrain3
