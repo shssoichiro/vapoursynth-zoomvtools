@@ -494,7 +494,6 @@ impl MVPlane {
     }
 
     #[must_use]
-    // TODO: Possibly hot function for Compensate, consider making PEL a const generic
     pub fn get_absolute_pix_offset(&self, mut x: i32, mut y: i32) -> usize {
         let base_offset = match self.pel {
             Subpel::Full => *get_dbg(&self.subpel_window_offsets, 0) as i32,
