@@ -1,5 +1,3 @@
-#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
-
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;

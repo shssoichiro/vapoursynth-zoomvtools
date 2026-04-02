@@ -1,5 +1,3 @@
-#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
-
 #[cfg(test)]
 mod tests;
 

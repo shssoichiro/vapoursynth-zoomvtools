@@ -2,6 +2,7 @@
 /.claude
 /.vscode
 /.zed
+/.kilo
 /target
 /.ckignore
 *.log

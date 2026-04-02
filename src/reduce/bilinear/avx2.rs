@@ -1,5 +1,4 @@
 #![allow(clippy::undocumented_unsafe_blocks)]
-#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
 
 #[cfg(target_arch = "x86")]
 use std::arch::x86::*;

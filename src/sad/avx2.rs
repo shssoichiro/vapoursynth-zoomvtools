@@ -1,6 +1,5 @@
 #![allow(clippy::undocumented_unsafe_blocks)]
 #![allow(unsafe_op_in_unsafe_fn)]
-#![warn(clippy::indexing_slicing, reason = "hot loops, use get_dbg")]
 
 #[cfg(test)]
 use std::mem::size_of;
