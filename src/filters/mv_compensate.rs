@@ -4,6 +4,7 @@ use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
     api::API,
     core::CoreRef,
+    format::{ColorFamily, SampleType},
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
@@ -39,8 +40,8 @@ pub struct Compensate<'core> {
     super_levels: usize,
     vectors: Node<'core>,
     vectors_data: MVAnalysisData,
-    dest_temp_pitch: NonZeroUsize,
-    dest_temp_pitch_uv: NonZeroUsize,
+    dest_temp_stride_bytes: NonZeroUsize,
+    dest_temp_stride_bytes_uv: NonZeroUsize,
     super_info: VideoInfo<'core>,
     over_wins: Option<OverlapWindows>,
     over_wins_uv: Option<OverlapWindows>,
@@ -153,23 +154,33 @@ impl<'core> Compensate<'core> {
         let thsad = thsad * scd1 / scd1_old;
 
         let info = clip.info();
+        let format = info.format;
         let resolution = match info.resolution {
             Property::Variable => {
                 bail!("Recalculate: variable resolution clips are not supported.")
             }
             Property::Constant(res) => res,
         };
-        let dest_temp_pitch = NonZeroUsize::new(
-            ((vectors_data.width.get() + 15) / 16)
-                * 16
-                * info.format.bytes_per_sample() as usize
-                * 2,
-        )
-        .expect("cannot be zero");
-        let dest_temp_pitch_uv = NonZeroUsize::new(
+        if format.bits_per_sample() > 16
+            || format.sample_type() != SampleType::Integer
+            || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
+            || format.sub_sampling_w() > 1
+            || format.sub_sampling_h() > 1
+        {
+            bail!(
+                "Compensate: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with \
+                 constant dimensions."
+            );
+        }
+
+        let bytes_per_sample = format.bytes_per_sample() as usize;
+        let dest_temp_stride_bytes =
+            NonZeroUsize::new(((vectors_data.width.get() + 15) / 16) * 16 * bytes_per_sample * 2)
+                .expect("cannot be zero");
+        let dest_temp_stride_bytes_uv = NonZeroUsize::new(
             (((vectors_data.width.get() / vectors_data.x_ratio_uv.get() as usize) + 15) / 16)
                 * 16
-                * info.format.bytes_per_sample() as usize
+                * bytes_per_sample
                 * 2,
         )
         .expect("cannot be zero");
@@ -215,7 +226,7 @@ impl<'core> Compensate<'core> {
                 OverlapWindows::new(
                     blk_size_uv_x,
                     blk_size_uv_y,
-                    vectors_data.overlap_x / vectors_data.y_ratio_uv.get() as usize,
+                    vectors_data.overlap_x / vectors_data.x_ratio_uv.get() as usize,
                     vectors_data.overlap_y / vectors_data.y_ratio_uv.get() as usize,
                 )
             });
@@ -250,8 +261,8 @@ impl<'core> Compensate<'core> {
             super_levels,
             vectors,
             vectors_data,
-            dest_temp_pitch,
-            dest_temp_pitch_uv,
+            dest_temp_stride_bytes,
+            dest_temp_stride_bytes_uv,
             super_info,
             over_wins,
             over_wins_uv,
@@ -321,10 +332,13 @@ impl<'core> Compensate<'core> {
         let blk_x = self.vectors_data.blk_x;
         let blk_y = self.vectors_data.blk_y;
         let th_sad = self.thsad;
-        let dest_temp_pitch = self.dest_temp_pitch;
-        let dest_temp_pitch_uv = self.dest_temp_pitch_uv;
+        let dest_temp_stride_bytes = self.dest_temp_stride_bytes;
+        let dest_temp_stride_bytes_uv = self.dest_temp_stride_bytes_uv;
         let super_mode_yuv = self.super_mode_yuv;
         let pel = self.vectors_data.pel;
+        let pel_i32 = pel as i32;
+        let x_ratio_uv_i32 = x_ratio_uv as i32;
+        let y_ratio_uv_i32 = y_ratio_uv as i32;
         let h_padding = self.vectors_data.h_padding;
         let h_padding_uv = h_padding / x_ratio_uv;
         let v_padding = self.vectors_data.v_padding;
@@ -366,33 +380,64 @@ impl<'core> Compensate<'core> {
                 .expect("frame is present");
 
             // SAFETY: strides cannot be zero
-            let dest_pitches = unsafe {
+            let dest_strides_bytes = unsafe {
                 (
-                    NonZeroUsize::new_unchecked(dest.stride(0) / size_of::<T>()),
-                    (num_planes > 1)
-                        .then(|| NonZeroUsize::new_unchecked(dest.stride(1) / size_of::<T>())),
-                    (num_planes > 1)
-                        .then(|| NonZeroUsize::new_unchecked(dest.stride(2) / size_of::<T>())),
+                    NonZeroUsize::new_unchecked(dest.stride(0)),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(dest.stride(1))),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(dest.stride(2))),
                 )
             };
             // SAFETY: strides cannot be zero
-            let src_pitches = unsafe {
+            let src_strides_bytes = unsafe {
                 (
-                    NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()),
-                    (num_planes > 1)
-                        .then(|| NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())),
-                    (num_planes > 1)
-                        .then(|| NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())),
+                    NonZeroUsize::new_unchecked(src.stride(0)),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(src.stride(1))),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(src.stride(2))),
                 )
             };
             // SAFETY: strides cannot be zero
-            let ref_pitches = unsafe {
+            let ref_strides_bytes = unsafe {
                 (
-                    NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()),
-                    (num_planes > 1)
-                        .then(|| NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())),
-                    (num_planes > 1)
-                        .then(|| NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())),
+                    NonZeroUsize::new_unchecked(ref_.stride(0)),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(ref_.stride(1))),
+                    (num_planes > 1).then(|| NonZeroUsize::new_unchecked(ref_.stride(2))),
+                )
+            };
+
+            // SAFETY: byte strides are non-zero and divisible by pixel size.
+            let dest_strides_pixels = unsafe {
+                (
+                    NonZeroUsize::new_unchecked(dest_strides_bytes.0.get() / size_of::<T>()),
+                    dest_strides_bytes
+                        .1
+                        .map(|stride| NonZeroUsize::new_unchecked(stride.get() / size_of::<T>())),
+                    dest_strides_bytes
+                        .2
+                        .map(|stride| NonZeroUsize::new_unchecked(stride.get() / size_of::<T>())),
+                )
+            };
+            // SAFETY: byte strides are non-zero and divisible by pixel size.
+            let src_strides_pixels = unsafe {
+                (
+                    NonZeroUsize::new_unchecked(src_strides_bytes.0.get() / size_of::<T>()),
+                    src_strides_bytes
+                        .1
+                        .map(|stride| NonZeroUsize::new_unchecked(stride.get() / size_of::<T>())),
+                    src_strides_bytes
+                        .2
+                        .map(|stride| NonZeroUsize::new_unchecked(stride.get() / size_of::<T>())),
+                )
+            };
+            // SAFETY: byte strides are non-zero and divisible by pixel size.
+            let ref_strides_pixels = unsafe {
+                (
+                    NonZeroUsize::new_unchecked(ref_strides_bytes.0.get() / size_of::<T>()),
+                    ref_strides_bytes
+                        .1
+                        .map(|stride| NonZeroUsize::new_unchecked(stride.get() / size_of::<T>())),
+                    ref_strides_bytes
+                        .2
+                        .map(|stride| NonZeroUsize::new_unchecked(stride.get() / size_of::<T>())),
                 )
             };
 
@@ -407,7 +452,7 @@ impl<'core> Compensate<'core> {
                 self.vectors_data.x_ratio_uv,
                 self.vectors_data.y_ratio_uv,
                 self.vectors_data.bits_per_sample,
-                ref_pitches,
+                ref_strides_pixels,
                 self.super_clip.info().format,
             )?;
             let mut src_gof = MVGroupOfFrames::new(
@@ -421,11 +466,11 @@ impl<'core> Compensate<'core> {
                 self.vectors_data.x_ratio_uv,
                 self.vectors_data.y_ratio_uv,
                 self.vectors_data.bits_per_sample,
-                src_pitches,
+                src_strides_pixels,
                 self.super_clip.info().format,
             )?;
-            ref_gof.update(ref_pitches);
-            src_gof.update(src_pitches);
+            ref_gof.update(ref_strides_pixels);
+            src_gof.update(src_strides_pixels);
 
             let ref_planes = &get_dbg(&ref_gof.frames, 0).planes;
             let src_planes = &get_dbg(&src_gof.frames, 0).planes;
@@ -498,9 +543,12 @@ impl<'core> Compensate<'core> {
                                 get_dbg(ref_planes, 0),
                                 plane_with_padding::<T>(&ref_, 0)?,
                                 plane_with_padding_mut::<T>(&mut dest, 0)?,
-                                dest_pitches.0,
+                                dest_strides_bytes.0,
                                 &fake_gop,
                                 pel,
+                                pel_i32,
+                                x_ratio_uv_i32,
+                                y_ratio_uv_i32,
                                 time256,
                                 field_shift,
                                 th_sad as i64,
@@ -517,9 +565,12 @@ impl<'core> Compensate<'core> {
                                 get_dbg(ref_planes, 1),
                                 plane_with_padding::<T>(&ref_, 1)?,
                                 plane_with_padding_mut::<T>(&mut dest, 1)?,
-                                dest_pitches.1.expect("should have chroma planes"),
+                                dest_strides_bytes.1.expect("should have chroma planes"),
                                 &fake_gop,
                                 pel,
+                                pel_i32,
+                                x_ratio_uv_i32,
+                                y_ratio_uv_i32,
                                 time256,
                                 field_shift,
                                 th_sad as i64,
@@ -536,9 +587,12 @@ impl<'core> Compensate<'core> {
                                 get_dbg(ref_planes, 2),
                                 plane_with_padding::<T>(&ref_, 2)?,
                                 plane_with_padding_mut::<T>(&mut dest, 2)?,
-                                dest_pitches.2.expect("should have chroma planes"),
+                                dest_strides_bytes.2.expect("should have chroma planes"),
                                 &fake_gop,
                                 pel,
+                                pel_i32,
+                                x_ratio_uv_i32,
+                                y_ratio_uv_i32,
                                 time256,
                                 field_shift,
                                 th_sad as i64,
@@ -565,10 +619,13 @@ impl<'core> Compensate<'core> {
                                 get_dbg(ref_planes, 0),
                                 plane_with_padding::<T>(&ref_, 0)?,
                                 plane_with_padding_mut::<T>(&mut dest, 0)?,
-                                dest_pitches.0,
-                                dest_temp_pitch,
+                                dest_strides_bytes.0,
+                                dest_temp_stride_bytes,
                                 &fake_gop,
                                 pel,
+                                pel_i32,
+                                x_ratio_uv_i32,
+                                y_ratio_uv_i32,
                                 time256,
                                 field_shift,
                                 th_sad as i64,
@@ -591,10 +648,13 @@ impl<'core> Compensate<'core> {
                                 get_dbg(ref_planes, 1),
                                 plane_with_padding::<T>(&ref_, 1)?,
                                 plane_with_padding_mut::<T>(&mut dest, 1)?,
-                                dest_pitches.1.expect("has chroma plane"),
-                                dest_temp_pitch_uv,
+                                dest_strides_bytes.1.expect("has chroma plane"),
+                                dest_temp_stride_bytes_uv,
                                 &fake_gop,
                                 pel,
+                                pel_i32,
+                                x_ratio_uv_i32,
+                                y_ratio_uv_i32,
                                 time256,
                                 field_shift,
                                 th_sad as i64,
@@ -617,10 +677,13 @@ impl<'core> Compensate<'core> {
                                 get_dbg(ref_planes, 2),
                                 plane_with_padding::<T>(&ref_, 2)?,
                                 plane_with_padding_mut::<T>(&mut dest, 2)?,
-                                dest_pitches.2.expect("has chroma plane"),
-                                dest_temp_pitch_uv,
+                                dest_strides_bytes.2.expect("has chroma plane"),
+                                dest_temp_stride_bytes_uv,
                                 &fake_gop,
                                 pel,
+                                pel_i32,
+                                x_ratio_uv_i32,
+                                y_ratio_uv_i32,
                                 time256,
                                 field_shift,
                                 th_sad as i64,
@@ -635,8 +698,8 @@ impl<'core> Compensate<'core> {
             }
 
             let (sc_src, sc_pitches) = match sc_behavior {
-                SceneChangeBehavior::ReferenceFrame => (ref_, ref_pitches),
-                SceneChangeBehavior::CurrentFrame => (src, src_pitches),
+                SceneChangeBehavior::ReferenceFrame => (ref_, ref_strides_pixels),
+                SceneChangeBehavior::CurrentFrame => (src, src_strides_pixels),
             };
 
             for plane in 0..num_planes {
@@ -644,13 +707,13 @@ impl<'core> Compensate<'core> {
                 let cur_width_b = if plane == 0 { width_b } else { width_b_uv };
                 let cur_height = if plane == 0 { height } else { height_uv };
                 let cur_height_b = if plane == 0 { height_b } else { height_b_uv };
-                let cur_dest_pitch = match plane {
-                    0 => dest_pitches.0,
-                    1 => dest_pitches.1.expect("has chroma"),
-                    2 => dest_pitches.2.expect("has chroma"),
+                let cur_dest_stride_pixels = match plane {
+                    0 => dest_strides_pixels.0,
+                    1 => dest_strides_pixels.1.expect("has chroma"),
+                    2 => dest_strides_pixels.2.expect("has chroma"),
                     _ => unreachable!(),
                 };
-                let cur_sc_pitch = match plane {
+                let cur_sc_stride_pixels = match plane {
                     0 => sc_pitches.0,
                     1 => sc_pitches.1.expect("has chroma"),
                     2 => sc_pitches.2.expect("has chroma"),
@@ -667,14 +730,14 @@ impl<'core> Compensate<'core> {
                             plane_with_padding_mut::<T>(&mut dest, plane)?,
                             cur_width_b.get()..,
                         ),
-                        cur_dest_pitch,
+                        cur_dest_stride_pixels,
                         get_dbg(
                             plane_with_padding::<T>(&sc_src, plane)?,
                             (cur_width_b.get()
                                 + cur_h_padding
-                                + cur_v_padding * cur_sc_pitch.get())..,
+                                + cur_v_padding * cur_sc_stride_pixels.get())..,
                         ),
-                        cur_sc_pitch,
+                        cur_sc_stride_pixels,
                         // SAFETY: cannot be zero due to `if` check
                         unsafe { NonZeroUsize::new_unchecked(cur_width.get() - cur_width_b.get()) },
                         cur_height_b,
@@ -686,15 +749,16 @@ impl<'core> Compensate<'core> {
                     vs_bitblt(
                         get_dbg_mut(
                             plane_with_padding_mut::<T>(&mut dest, plane)?,
-                            (cur_height_b.get() * cur_dest_pitch.get())..,
+                            (cur_height_b.get() * cur_dest_stride_pixels.get())..,
                         ),
-                        cur_dest_pitch,
+                        cur_dest_stride_pixels,
                         get_dbg(
                             plane_with_padding::<T>(&sc_src, plane)?,
                             (cur_h_padding
-                                + (cur_height_b.get() + cur_v_padding) * cur_sc_pitch.get())..,
+                                + (cur_height_b.get() + cur_v_padding)
+                                    * cur_sc_stride_pixels.get())..,
                         ),
-                        cur_sc_pitch,
+                        cur_sc_stride_pixels,
                         cur_width,
                         // SAFETY: cannot be zero due to `if` check
                         unsafe {
@@ -715,24 +779,26 @@ impl<'core> Compensate<'core> {
             }
 
             for plane in 0..num_planes {
-                let dest_pitch = dest.stride(plane) / size_of::<T>();
+                let dest_stride_bytes = dest.stride(plane);
                 let dest_plane = plane_with_padding_mut::<T>(&mut dest, plane)?;
-                let src_pitch = src.stride(plane) / size_of::<T>();
+                let src_stride_bytes = src.stride(plane);
                 let src_plane = plane_with_padding::<T>(&src, plane)?;
 
+                let src_stride_pixels = src_stride_bytes / size_of::<T>();
+
                 let offset = if plane == 0 {
-                    h_padding + v_padding * src_pitch
+                    h_padding + v_padding * src_stride_pixels
                 } else {
-                    h_padding_uv + v_padding_uv * src_pitch
+                    h_padding_uv + v_padding_uv * src_stride_pixels
                 };
 
                 // SAFETY: strides cannot be zero
                 unsafe {
                     vs_bitblt(
                         dest_plane,
-                        NonZeroUsize::new_unchecked(dest_pitch),
+                        NonZeroUsize::new_unchecked(dest_stride_bytes / size_of::<T>()),
                         get_dbg(src_plane, offset..),
-                        NonZeroUsize::new_unchecked(src_pitch),
+                        NonZeroUsize::new_unchecked(src_stride_pixels),
                         if plane == 0 { width } else { width_uv },
                         if plane == 0 { height } else { height_uv },
                     );
@@ -754,13 +820,22 @@ impl<'core> Compensate<'core> {
         ref_plane: &MVPlane,
         ref_plane_data: &[T],
         dest_plane_data: &mut [T],
-        dest_pitch: NonZeroUsize,
+        dest_stride_bytes: NonZeroUsize,
         fake_gop: &FakeGroupOfPlanes,
         pel: Subpel,
+        pel_i32: i32,
+        x_ratio_uv: i32,
+        y_ratio_uv: i32,
         time256: i32,
         field_shift: i32,
         th_sad: i64,
     ) {
+        // SAFETY: byte strides are non-zero and divisible by pixel size.
+        let dest_stride_pixels =
+            unsafe { NonZeroUsize::new_unchecked(dest_stride_bytes.get() / size_of::<T>()) };
+
+        let field_shift_uv = field_shift / y_ratio_uv;
+
         let mut dest_cur_offset = 0;
         for by in 0..blk_y.get() {
             let mut xx = 0;
@@ -772,24 +847,21 @@ impl<'core> Compensate<'core> {
                 let (blx, bly, plane, plane_data) = if block.vector.sad < th_sad {
                     (
                         (block.x * pel as i32 + block.vector.x * time256 / 256)
-                            / if PLANE == 0 {
-                                1
-                            } else {
-                                self.vectors_data.y_ratio_uv.get() as i32
-                            },
+                            / if PLANE == 0 { 1 } else { x_ratio_uv },
                         (block.y * pel as i32 + block.vector.y * time256 / 256 + field_shift)
-                            / if PLANE == 0 {
-                                1
-                            } else {
-                                self.vectors_data.y_ratio_uv.get() as i32
-                            },
+                            / if PLANE == 0 { 1 } else { y_ratio_uv },
                         ref_plane,
                         ref_plane_data,
                     )
                 } else {
                     (
-                        (bx * blk_size_x.get()) as i32 * pel as i32,
-                        (by * blk_size_y.get()) as i32 * pel as i32 + field_shift,
+                        (bx * blk_size_x.get()) as i32 * pel_i32,
+                        (by * blk_size_y.get()) as i32 * pel_i32
+                            + if PLANE == 0 {
+                                field_shift
+                            } else {
+                                field_shift_uv
+                            },
                         src_plane,
                         src_plane_data,
                     )
@@ -801,28 +873,34 @@ impl<'core> Compensate<'core> {
                             get_dbg_mut(dest_plane_data, (dest_cur_offset + xx)..)
                                 .as_mut_ptr()
                                 .cast(),
-                            dest_pitch,
+                            dest_stride_bytes,
                             get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
-                            plane.pitch,
+                            // SAFETY: size of T cannot be zero
+                            plane
+                                .pitch
+                                .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                         );
                     } else {
                         (self.functions.blit_uv)(
                             get_dbg_mut(dest_plane_data, (dest_cur_offset + xx)..)
                                 .as_mut_ptr()
                                 .cast(),
-                            dest_pitch,
+                            dest_stride_bytes,
                             get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
-                            plane.pitch,
+                            // SAFETY: size of T cannot be zero
+                            plane
+                                .pitch
+                                .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                         );
                     }
                 }
-                xx += blk_size_y.get();
+                xx += blk_size_x.get();
             }
-            dest_cur_offset += blk_size_y.get() * dest_pitch.get();
+            dest_cur_offset += blk_size_y.get() * dest_stride_pixels.get();
         }
     }
 
@@ -840,10 +918,13 @@ impl<'core> Compensate<'core> {
         ref_plane: &MVPlane,
         ref_plane_data: &[T],
         dest_plane_data: &mut [T],
-        dest_pitch: NonZeroUsize,
-        dest_temp_pitch: NonZeroUsize,
+        dest_stride_bytes: NonZeroUsize,
+        dest_temp_stride_bytes: NonZeroUsize,
         fake_gop: &FakeGroupOfPlanes,
         pel: Subpel,
+        pel_i32: i32,
+        x_ratio_uv: i32,
+        y_ratio_uv: i32,
         time256: i32,
         field_shift: i32,
         th_sad: i64,
@@ -851,8 +932,9 @@ impl<'core> Compensate<'core> {
         height_b: NonZeroUsize,
         bits_per_sample: NonZeroU8,
     ) {
-        let mut dest_temp = vec![0u8; height.get() * dest_temp_pitch.get()];
-        let mut dest_temp_offset = 0;
+        let mut dest_temp = vec![0u8; height.get() * dest_temp_stride_bytes.get()];
+        let mut dest_temp_offset_bytes = 0;
+        let field_shift_uv = field_shift / y_ratio_uv;
 
         let over_wins = if PLANE == 0 {
             self.over_wins.as_ref()
@@ -876,49 +958,61 @@ impl<'core> Compensate<'core> {
                 let (blx, bly, plane, plane_data) = if block.vector.sad < th_sad {
                     (
                         (block.x * pel as i32 + block.vector.x * time256 / 256)
-                            / if PLANE == 0 {
-                                1
-                            } else {
-                                self.vectors_data.y_ratio_uv.get() as i32
-                            },
+                            / if PLANE == 0 { 1 } else { x_ratio_uv },
                         (block.y * pel as i32 + block.vector.y * time256 / 256 + field_shift)
-                            / if PLANE == 0 {
-                                1
-                            } else {
-                                self.vectors_data.y_ratio_uv.get() as i32
-                            },
+                            / if PLANE == 0 { 1 } else { y_ratio_uv },
                         ref_plane,
                         ref_plane_data,
                     )
                 } else {
                     (
-                        (bx * (blk_size_x.get() - overlap_x)) as i32 * pel as i32,
-                        (by * (blk_size_y.get() - overlap_y)) as i32 * pel as i32 + field_shift,
+                        (bx * (blk_size_x.get() - overlap_x)) as i32 * pel_i32,
+                        (by * (blk_size_y.get() - overlap_y)) as i32 * pel_i32
+                            + if PLANE == 0 {
+                                field_shift
+                            } else {
+                                field_shift_uv
+                            },
                         src_plane,
                         src_plane_data,
                     )
                 };
                 // SAFETY: SIMD variant is decided at initialization
                 unsafe {
+                    let temp_x_offset_bytes = xx * size_of::<T>() * 2;
                     if PLANE == 0 {
                         (self.functions.overlaps)(
-                            get_dbg_mut(&mut dest_temp, (dest_temp_offset + xx * 2)..).as_mut_ptr(),
-                            dest_temp_pitch,
+                            get_dbg_mut(
+                                &mut dest_temp,
+                                (dest_temp_offset_bytes + temp_x_offset_bytes)..,
+                            )
+                            .as_mut_ptr(),
+                            dest_temp_stride_bytes,
                             get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
-                            plane.pitch,
+                            // SAFETY: byte strides are non-zero and divisible by pixel size.
+                            plane
+                                .pitch
+                                .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                             win_over.as_ptr(),
                             blk_size_x,
                         );
                     } else {
                         (self.functions.overlaps_uv)(
-                            get_dbg_mut(&mut dest_temp, (dest_temp_offset + xx * 2)..).as_mut_ptr(),
-                            dest_temp_pitch,
+                            get_dbg_mut(
+                                &mut dest_temp,
+                                (dest_temp_offset_bytes + temp_x_offset_bytes)..,
+                            )
+                            .as_mut_ptr(),
+                            dest_temp_stride_bytes,
                             get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
-                            plane.pitch,
+                            // SAFETY: byte strides are non-zero and divisible by pixel size.
+                            plane
+                                .pitch
+                                .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                             win_over.as_ptr(),
                             blk_size_x,
                         );
@@ -928,16 +1022,16 @@ impl<'core> Compensate<'core> {
                 wbx = 1;
             }
 
-            dest_temp_offset += dest_temp_pitch.get() * (blk_size_y.get() - overlap_y);
+            dest_temp_offset_bytes += dest_temp_stride_bytes.get() * (blk_size_y.get() - overlap_y);
         }
 
         // SAFETY: SIMD variant is decided at initialization
         unsafe {
             (self.functions.to_pixels)(
                 dest_plane_data.as_mut_ptr().cast(),
-                dest_pitch,
+                dest_stride_bytes,
                 dest_temp.as_ptr(),
-                dest_temp_pitch,
+                dest_temp_stride_bytes,
                 width_b,
                 height_b,
                 bits_per_sample,

@@ -158,11 +158,11 @@ impl OverlapWindows {
 
 pub type OverlapsFn = unsafe fn(
     dest: *mut u8,
-    dest_pitch: NonZeroUsize,
+    dest_stride_bytes: NonZeroUsize,
     src: *const u8,
-    src_pitch: NonZeroUsize,
+    src_stride_bytes: NonZeroUsize,
     window: *const u16,
-    window_pitch: NonZeroUsize,
+    window_stride: NonZeroUsize,
 );
 
 #[must_use]
@@ -293,9 +293,9 @@ pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> O
 
 pub type ToPixelsFn = unsafe fn(
     dest: *mut u8,
-    dest_pitch: NonZeroUsize,
+    dest_stride_bytes: NonZeroUsize,
     src: *const u8,
-    src_pitch: NonZeroUsize,
+    src_stride_bytes: NonZeroUsize,
     width: NonZeroUsize,
     height: NonZeroUsize,
     bits_per_sample: NonZeroU8,

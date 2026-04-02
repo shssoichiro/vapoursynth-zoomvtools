@@ -2,8 +2,12 @@ use std::{num::NonZeroUsize, ptr::copy_nonoverlapping};
 
 use crate::util::Pixel;
 
-pub type CopyFn =
-    unsafe fn(dest: *mut u8, dest_pitch: NonZeroUsize, src: *const u8, src_pitch: NonZeroUsize);
+pub type CopyFn = unsafe fn(
+    dest: *mut u8,
+    dest_stride_bytes: NonZeroUsize,
+    src: *const u8,
+    src_stride_bytes: NonZeroUsize,
+);
 
 #[must_use]
 pub fn select_copy<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> CopyFn {
@@ -41,15 +45,15 @@ pub fn select_copy<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> CopyF
 
 unsafe fn copy_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
-    dest_pitch: NonZeroUsize,
+    dest_stride_bytes: NonZeroUsize,
     src: *const u8,
-    src_pitch: NonZeroUsize,
+    src_stride_bytes: NonZeroUsize,
 ) {
     // The C code does manual unrolling here, but we can let the compiler handle it.
     for j in 0..HEIGHT {
         copy_nonoverlapping(
-            src.add(src_pitch.get() * j),
-            dest.add(dest_pitch.get() * j),
+            src.add(src_stride_bytes.get() * j),
+            dest.add(dest_stride_bytes.get() * j),
             WIDTH * size_of::<T>(),
         );
     }
