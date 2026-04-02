@@ -396,7 +396,7 @@ impl<'core> Compensate<'core> {
                 )
             };
 
-            let ref_gof = MVGroupOfFrames::new(
+            let mut ref_gof = MVGroupOfFrames::new(
                 self.super_levels,
                 width,
                 height,
@@ -410,7 +410,7 @@ impl<'core> Compensate<'core> {
                 ref_pitches,
                 self.super_clip.info().format,
             )?;
-            let src_gof = MVGroupOfFrames::new(
+            let mut src_gof = MVGroupOfFrames::new(
                 self.super_levels,
                 width,
                 height,
@@ -424,6 +424,8 @@ impl<'core> Compensate<'core> {
                 src_pitches,
                 self.super_clip.info().format,
             )?;
+            ref_gof.update(ref_pitches);
+            src_gof.update(src_pitches);
 
             let ref_planes = &get_dbg(&ref_gof.frames, 0).planes;
             let src_planes = &get_dbg(&src_gof.frames, 0).planes;
