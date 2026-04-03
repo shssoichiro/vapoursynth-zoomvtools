@@ -59,7 +59,7 @@ impl MVPlane {
 
         // pel clip may be already padded (i.e. is finest clip)
         if !is_ext_padded {
-            let offset = self.pitch.get() * self.vpad + self.hpad;
+            let offset = self.stride.get() * self.vpad + self.hpad;
             p1 += offset;
             p2 += offset;
             p3 += offset;
@@ -72,9 +72,9 @@ impl MVPlane {
                 *get_dbg_mut(dest, p2 + w) = *get_dbg(src_2x, (w << 1) + src_2x_pitch.get());
                 *get_dbg_mut(dest, p3 + w) = *get_dbg(src_2x, (w << 1) + src_2x_pitch.get() + 1);
             }
-            p1 += self.pitch.get();
-            p2 += self.pitch.get();
-            p3 += self.pitch.get();
+            p1 += self.stride.get();
+            p2 += self.stride.get();
+            p3 += self.stride.get();
             src_2x = get_dbg(src_2x, src_2x_pitch.get() * 2..);
         }
 
@@ -82,7 +82,7 @@ impl MVPlane {
             for i in 1..4 {
                 pad_reference_frame(
                     *get_dbg(&self.subpel_window_offsets, i),
-                    self.pitch,
+                    self.stride,
                     self.hpad,
                     self.vpad,
                     self.width,
@@ -130,7 +130,7 @@ impl MVPlane {
 
         // pel clip may be already padded (i.e. is finest clip)
         if !is_ext_padded {
-            let offset = self.pitch.get() * self.vpad + self.hpad;
+            let offset = self.stride.get() * self.vpad + self.hpad;
             for ppi in pp[1..16].iter_mut() {
                 *ppi += offset;
             }
@@ -163,7 +163,7 @@ impl MVPlane {
                     *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 3);
             }
             for ppi in pp[1..16].iter_mut() {
-                *ppi += self.pitch.get();
+                *ppi += self.stride.get();
             }
             src_2x = get_dbg(src_2x, src_2x_pitch.get() * 4..);
         }
@@ -172,7 +172,7 @@ impl MVPlane {
             for i in 1..16 {
                 pad_reference_frame(
                     *get_dbg(&self.subpel_window_offsets, i),
-                    self.pitch,
+                    self.stride,
                     self.hpad,
                     self.vpad,
                     self.width,

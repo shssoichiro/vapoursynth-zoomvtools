@@ -78,8 +78,8 @@ impl<'core> Compensate<'core> {
         let fields = fields.is_some_and(|fields| fields > 0);
         let tff = tff.map(|tff| tff > 0);
         let time = time.map_or(100.0, |time| time) as f32;
-        let mut scd1 = thscd1.map_or(MV_DEFAULT_SCD1 as u64, |scd| scd as u64);
-        let mut scd2 = thscd2.map_or(MV_DEFAULT_SCD2 as u64, |scd| scd as u64);
+        let mut scd1 = thscd1.map_or(MV_DEFAULT_SCD1, |scd| scd as u64);
+        let mut scd2 = thscd2.map_or(MV_DEFAULT_SCD2, |scd| scd as u64);
 
         if !(0.0..=100.0).contains(&time) {
             bail!("Compensate: time must be between 0.0 and 100.0 (inclusive).");
@@ -90,7 +90,8 @@ impl<'core> Compensate<'core> {
             Ok(frame) => frame,
             Err(e) => {
                 bail!(
-                    "Analyse: failed to retrieve first frame from super clip. Error message: {e}"
+                    "Compensate: failed to retrieve first frame from super clip. Error message: \
+                     {e}"
                 );
             }
         };
@@ -879,7 +880,7 @@ impl<'core> Compensate<'core> {
                                 .cast(),
                             // SAFETY: size of T cannot be zero
                             plane
-                                .pitch
+                                .stride
                                 .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                         );
                     } else {
@@ -893,7 +894,7 @@ impl<'core> Compensate<'core> {
                                 .cast(),
                             // SAFETY: size of T cannot be zero
                             plane
-                                .pitch
+                                .stride
                                 .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                         );
                     }
@@ -993,7 +994,7 @@ impl<'core> Compensate<'core> {
                                 .cast(),
                             // SAFETY: byte strides are non-zero and divisible by pixel size.
                             plane
-                                .pitch
+                                .stride
                                 .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                             win_over.as_ptr(),
                             blk_size_x,
@@ -1011,7 +1012,7 @@ impl<'core> Compensate<'core> {
                                 .cast(),
                             // SAFETY: byte strides are non-zero and divisible by pixel size.
                             plane
-                                .pitch
+                                .stride
                                 .saturating_mul(NonZeroUsize::new_unchecked(size_of::<T>())),
                             win_over.as_ptr(),
                             blk_size_x,

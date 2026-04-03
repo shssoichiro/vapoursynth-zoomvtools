@@ -6,6 +6,7 @@ use quickcheck::TestResult;
 use quickcheck_macros::quickcheck;
 
 use super::*;
+use crate::util::PlaneSizeTuple;
 
 /// Test helper to create minimal valid parameters for MVFrame::new
 #[allow(clippy::type_complexity)]
@@ -20,7 +21,7 @@ fn create_test_params() -> (
     NonZeroU8,
     NonZeroU8,
     SmallVec<[usize; 3]>,
-    (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
+    PlaneSizeTuple,
 ) {
     let width = NonZeroUsize::new(64).unwrap();
     let height = NonZeroUsize::new(48).unwrap();
@@ -477,7 +478,7 @@ fn mvframe_memory_layout_expectations() {
         assert!(plane.padded_height.get() >= plane.height.get());
 
         // Pitch should be at least as wide as padded width
-        assert!(plane.pitch.get() >= plane.padded_width.get());
+        assert!(plane.stride.get() >= plane.padded_width.get());
 
         // Padding values should be consistent
         assert_eq!(plane.padded_width.get(), plane.width.get() + 2 * plane.hpad);

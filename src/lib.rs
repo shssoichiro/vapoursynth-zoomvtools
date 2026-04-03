@@ -133,7 +133,7 @@ use vapoursynth::{
     plugins::{Filter, FilterArgument, Metadata},
 };
 
-use crate::filters::{Compensate, Recalculate};
+use crate::filters::{Compensate, Degrain, Recalculate};
 
 #[cfg(test)]
 #[macro_use]
@@ -146,11 +146,15 @@ pub mod copy;
 #[cfg(feature = "bench")]
 pub mod dct;
 #[cfg(feature = "bench")]
+pub mod degrain;
+#[cfg(feature = "bench")]
 pub mod fake;
 #[cfg(feature = "bench")]
 pub mod filters;
 #[cfg(feature = "bench")]
 pub mod group_of_planes;
+#[cfg(feature = "bench")]
+pub mod limit;
 #[cfg(feature = "bench")]
 pub mod luma;
 #[cfg(feature = "bench")]
@@ -187,11 +191,15 @@ mod copy;
 #[cfg(not(feature = "bench"))]
 mod dct;
 #[cfg(not(feature = "bench"))]
+mod degrain;
+#[cfg(not(feature = "bench"))]
 mod fake;
 #[cfg(not(feature = "bench"))]
 mod filters;
 #[cfg(not(feature = "bench"))]
 mod group_of_planes;
+#[cfg(not(feature = "bench"))]
+mod limit;
 #[cfg(not(feature = "bench"))]
 mod luma;
 #[cfg(not(feature = "bench"))]
@@ -526,6 +534,641 @@ make_filter_function! {
     }
 }
 
+// # Degrain1
+//
+// Performs temporal denoising with motion compensation using one previous and one
+// next frame (temporal radius 1). Blocks from neighboring frames are motion
+// compensated and then averaged with the current frame.
+//
+// The weighting factors depend on the block's SAD (Sum of Absolute Differences)
+// relative to the current frame. Blocks with SAD below `thsad` receive high weight
+// and contribute more to the denoised output. Blocks with SAD above `thsad` receive
+// zero weight, meaning only the original pixels are used. This prevents ghosting
+// artifacts on blocks with unreliable motion estimates.
+//
+// Overlapped blocks processing is supported and reduces blocking artifacts through
+// windowed block summation (similar to FFT3DFilter).
+//
+// This is the fastest Degrain filter but provides the least temporal denoising.
+// For stronger denoising, use Degrain2 or Degrain3.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to be denoised.
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. Must
+//   match the clip used to generate the motion vectors.
+//
+// * `mvbw` - Backward motion vectors clip produced by Analyse (motion from next
+//   frame to current frame).
+//
+// * `mvfw` - Forward motion vectors clip produced by Analyse (motion from previous
+//   frame to current frame).
+//
+// * `thsad` - SAD threshold for denoising weight. Blocks with SAD above this
+//   threshold have zero weight (no denoising contribution). Blocks with low SAD
+//   receive the highest weight. Value is scaled to 8x8 block size. Low values
+//   can result in staggered denoising, high values in ghosting. Default: 400.
+//
+// * `thsadc` - Chroma SAD threshold. When set, this overrides `thsad` for chroma
+//   planes while `thsad` applies to luma. Default: same as `thsad`.
+//
+// * `plane` - Color planes to process:
+//   - 0: Luma only
+//   - 1: Chroma U only
+//   - 2: Chroma V only
+//   - 3: Both chroma planes
+//   - 4: All planes (default)
+//
+// * `limit` - Maximum pixel value change for luma (post-process clamp). Prevents
+//   artifacts from overly aggressive denoising. Default: 255 (no limit).
+//
+// * `limitc` - Maximum pixel value change for chroma. Default: same as `limit`.
+//
+// * `thscd1` - Scene change detection threshold. SAD threshold for identifying
+//   changed blocks. Value is scaled to block size 8x8. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Sets how
+//   many blocks must change for the frame to be considered a scene change.
+//   0 means 0%, 255 means 100%. Default: 130 (~51%).
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+make_filter_function! {
+    Degrain1Function, "Degrain1"
+    #[allow(unused_variables)]
+    fn create_degrain1<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        thsad: Option<i64>,
+        thsadc: Option<i64>,
+        plane: Option<i64>,
+        limit: Option<i64>,
+        limitc: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdegrain = Degrain::<1>::new(
+            clip,
+            super_clip,
+            [mvbw],
+            [mvfw],
+            thsad,
+            thsadc,
+            plane,
+            limit,
+            limitc,
+            thscd1,
+            thscd2,
+        )?;
+
+        Ok(Some(Box::new(mvdegrain)))
+    }
+}
+
+// # Degrain2
+//
+// Performs temporal denoising with motion compensation using two previous and two
+// next frames (temporal radius 2). Blocks from neighboring frames are motion
+// compensated and then averaged with the current frame.
+//
+// The weighting factors depend on the block's SAD (Sum of Absolute Differences)
+// relative to the current frame. Blocks with SAD below `thsad` receive high weight
+// and contribute more to the denoised output. Blocks with SAD above `thsad` receive
+// zero weight, meaning only the original pixels are used. This prevents ghosting
+// artifacts on blocks with unreliable motion estimates.
+//
+// Overlapped blocks processing is supported and reduces blocking artifacts through
+// windowed block summation (similar to FFT3DFilter).
+//
+// This filter uses twice as many frames as Degrain1, providing stronger temporal
+// denoising at the cost of increased computation. For even stronger denoising,
+// use Degrain3.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to be denoised.
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. Must
+//   match the clip used to generate the motion vectors.
+//
+// * `mvbw` - Backward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvfw` - Forward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvbw2` - Backward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvfw2` - Forward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `thsad` - SAD threshold for denoising weight. Blocks with SAD above this
+//   threshold have zero weight. Value is scaled to 8x8 block size. Default: 400.
+//
+// * `thsadc` - Chroma SAD threshold. When set, this overrides `thsad` for chroma
+//   planes. Default: same as `thsad`.
+//
+// * `plane` - Color planes to process:
+//   - 0: Luma only
+//   - 1: Chroma U only
+//   - 2: Chroma V only
+//   - 3: Both chroma planes
+//   - 4: All planes (default)
+//
+// * `limit` - Maximum pixel value change for luma. Default: 255 (no limit).
+//
+// * `limitc` - Maximum pixel value change for chroma. Default: same as `limit`.
+//
+// * `thscd1` - Scene change detection threshold. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Default: 130.
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+make_filter_function! {
+    Degrain2Function, "Degrain2"
+    #[allow(unused_variables)]
+    fn create_degrain2<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        mvbw2: Node<'core>,
+        mvfw2: Node<'core>,
+        thsad: Option<i64>,
+        thsadc: Option<i64>,
+        plane: Option<i64>,
+        limit: Option<i64>,
+        limitc: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdegrain = Degrain::<2>::new(
+            clip,
+            super_clip,
+            [mvbw, mvbw2],
+            [mvfw, mvfw2],
+            thsad,
+            thsadc,
+            plane,
+            limit,
+            limitc,
+            thscd1,
+            thscd2,
+        )?;
+
+        Ok(Some(Box::new(mvdegrain)))
+    }
+}
+
+// # Degrain3
+//
+// Performs temporal denoising with motion compensation using three previous and three
+// next frames (temporal radius 3). Blocks from neighboring frames are motion
+// compensated and then averaged with the current frame.
+//
+// The weighting factors depend on the block's SAD (Sum of Absolute Differences)
+// relative to the current frame. Blocks with SAD below `thsad` receive high weight
+// and contribute more to the denoised output. Blocks with SAD above `thsad` receive
+// zero weight, meaning only the original pixels are used. This prevents ghosting
+// artifacts on blocks with unreliable motion estimates.
+//
+// Overlapped blocks processing is supported and reduces blocking artifacts through
+// windowed block summation (similar to FFT3DFilter).
+//
+// This is the strongest and slowest Degrain filter, providing the most aggressive
+// temporal denoising by considering six neighboring frames. Use for very noisy
+// content where maximum denoising is desired.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to be denoised.
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. Must
+//   match the clip used to generate the motion vectors.
+//
+// * `mvbw` - Backward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvfw` - Forward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvbw2` - Backward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvfw2` - Forward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvbw3` - Backward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `mvfw3` - Forward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `thsad` - SAD threshold for denoising weight. Blocks with SAD above this
+//   threshold have zero weight. Value is scaled to 8x8 block size. Default: 400.
+//
+// * `thsadc` - Chroma SAD threshold. When set, this overrides `thsad` for chroma
+//   planes. Default: same as `thsad`.
+//
+// * `plane` - Color planes to process:
+//   - 0: Luma only
+//   - 1: Chroma U only
+//   - 2: Chroma V only
+//   - 3: Both chroma planes
+//   - 4: All planes (default)
+//
+// * `limit` - Maximum pixel value change for luma. Default: 255 (no limit).
+//
+// * `limitc` - Maximum pixel value change for chroma. Default: same as `limit`.
+//
+// * `thscd1` - Scene change detection threshold. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Default: 130.
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+make_filter_function! {
+    Degrain3Function, "Degrain3"
+    #[allow(unused_variables)]
+    fn create_degrain3<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        mvbw2: Node<'core>,
+        mvfw2: Node<'core>,
+        mvbw3: Node<'core>,
+        mvfw3: Node<'core>,
+        thsad: Option<i64>,
+        thsadc: Option<i64>,
+        plane: Option<i64>,
+        limit: Option<i64>,
+        limitc: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdegrain = Degrain::<3>::new(
+            clip,
+            super_clip,
+            [mvbw, mvbw2, mvbw3],
+            [mvfw, mvfw2, mvfw3],
+            thsad,
+            thsadc,
+            plane,
+            limit,
+            limitc,
+            thscd1,
+            thscd2,
+        )?;
+
+        Ok(Some(Box::new(mvdegrain)))
+    }
+}
+
+// # Degrain4
+//
+// Performs temporal denoising with motion compensation using four previous and four
+// next frames (temporal radius 4). This extends the Degrain3 approach by considering
+// even more temporal context for denoising.
+//
+// The weighting factors depend on the block's SAD (Sum of Absolute Differences)
+// relative to the current frame. Blocks with SAD below `thsad` receive high weight
+// and contribute more to the denoised output. Blocks with SAD above `thsad` receive
+// zero weight, meaning only the original pixels are used. This prevents ghosting
+// artifacts on blocks with unreliable motion estimates.
+//
+// Overlapped blocks processing is supported and reduces blocking artifacts through
+// windowed block summation.
+//
+// This filter uses eight motion vector clips (four forward, four backward) for
+// the widest temporal context. It is significantly slower than Degrain1-3.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to be denoised.
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. Must
+//   match the clip used to generate the motion vectors.
+//
+// * `mvbw` - Backward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvfw` - Forward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvbw2` - Backward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvfw2` - Forward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvbw3` - Backward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `mvfw3` - Forward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `mvbw4` - Backward motion vectors clip (delta=4) produced by Analyse.
+//
+// * `mvfw4` - Forward motion vectors clip (delta=4) produced by Analyse.
+//
+// * `thsad` - SAD threshold for denoising weight. Blocks with SAD above this
+//   threshold have zero weight. Value is scaled to 8x8 block size. Default: 400.
+//
+// * `thsadc` - Chroma SAD threshold. When set, this overrides `thsad` for chroma
+//   planes. Default: same as `thsad`.
+//
+// * `plane` - Color planes to process:
+//   - 0: Luma only
+//   - 1: Chroma U only
+//   - 2: Chroma V only
+//   - 3: Both chroma planes
+//   - 4: All planes (default)
+//
+// * `limit` - Maximum pixel value change for luma. Default: 255 (no limit).
+//
+// * `limitc` - Maximum pixel value change for chroma. Default: same as `limit`.
+//
+// * `thscd1` - Scene change detection threshold. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Default: 130.
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+make_filter_function! {
+    Degrain4Function, "Degrain4"
+    #[allow(unused_variables)]
+    fn create_degrain4<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        mvbw2: Node<'core>,
+        mvfw2: Node<'core>,
+        mvbw3: Node<'core>,
+        mvfw3: Node<'core>,
+        mvbw4: Node<'core>,
+        mvfw4: Node<'core>,
+        thsad: Option<i64>,
+        thsadc: Option<i64>,
+        plane: Option<i64>,
+        limit: Option<i64>,
+        limitc: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdegrain = Degrain::<4>::new(
+            clip,
+            super_clip,
+            [mvbw, mvbw2, mvbw3, mvbw4],
+            [mvfw, mvfw2, mvfw3, mvfw4],
+            thsad,
+            thsadc,
+            plane,
+            limit,
+            limitc,
+            thscd1,
+            thscd2,
+        )?;
+
+        Ok(Some(Box::new(mvdegrain)))
+    }
+}
+
+// # Degrain5
+//
+// Performs temporal denoising with motion compensation using five previous and five
+// next frames (temporal radius 5). This extends the Degrain4 approach by considering
+// five frames of temporal context on each side.
+//
+// The weighting factors depend on the block's SAD (Sum of Absolute Differences)
+// relative to the current frame. Blocks with SAD below `thsad` receive high weight
+// and contribute more to the denoised output. Blocks with SAD above `thsad` receive
+// zero weight, meaning only the original pixels are used. This prevents ghosting
+// artifacts on blocks with unreliable motion estimates.
+//
+// Overlapped blocks processing is supported and reduces blocking artifacts through
+// windowed block summation.
+//
+// This filter uses ten motion vector clips (five forward, five backward) for
+// extensive temporal denoising. It is much slower than the lower Degrain variants.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to be denoised.
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. Must
+//   match the clip used to generate the motion vectors.
+//
+// * `mvbw` - Backward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvfw` - Forward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvbw2` - Backward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvfw2` - Forward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvbw3` - Backward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `mvfw3` - Forward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `mvbw4` - Backward motion vectors clip (delta=4) produced by Analyse.
+//
+// * `mvfw4` - Forward motion vectors clip (delta=4) produced by Analyse.
+//
+// * `mvbw5` - Backward motion vectors clip (delta=5) produced by Analyse.
+//
+// * `mvfw5` - Forward motion vectors clip (delta=5) produced by Analyse.
+//
+// * `thsad` - SAD threshold for denoising weight. Blocks with SAD above this
+//   threshold have zero weight. Value is scaled to 8x8 block size. Default: 400.
+//
+// * `thsadc` - Chroma SAD threshold. When set, this overrides `thsad` for chroma
+//   planes. Default: same as `thsad`.
+//
+// * `plane` - Color planes to process:
+//   - 0: Luma only
+//   - 1: Chroma U only
+//   - 2: Chroma V only
+//   - 3: Both chroma planes
+//   - 4: All planes (default)
+//
+// * `limit` - Maximum pixel value change for luma. Default: 255 (no limit).
+//
+// * `limitc` - Maximum pixel value change for chroma. Default: same as `limit`.
+//
+// * `thscd1` - Scene change detection threshold. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Default: 130.
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+make_filter_function! {
+    Degrain5Function, "Degrain5"
+    #[allow(unused_variables)]
+    fn create_degrain5<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        mvbw2: Node<'core>,
+        mvfw2: Node<'core>,
+        mvbw3: Node<'core>,
+        mvfw3: Node<'core>,
+        mvbw4: Node<'core>,
+        mvfw4: Node<'core>,
+        mvbw5: Node<'core>,
+        mvfw5: Node<'core>,
+        thsad: Option<i64>,
+        thsadc: Option<i64>,
+        plane: Option<i64>,
+        limit: Option<i64>,
+        limitc: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdegrain = Degrain::<5>::new(
+            clip,
+            super_clip,
+            [mvbw, mvbw2, mvbw3, mvbw4, mvbw5],
+            [mvfw, mvfw2, mvfw3, mvfw4, mvfw5],
+            thsad,
+            thsadc,
+            plane,
+            limit,
+            limitc,
+            thscd1,
+            thscd2,
+        )?;
+
+        Ok(Some(Box::new(mvdegrain)))
+    }
+}
+
+// # Degrain6
+//
+// Performs temporal denoising with motion compensation using six previous and six
+// next frames (temporal radius 6). This provides the maximum temporal context for
+// denoising among the Degrain family of filters.
+//
+// The weighting factors depend on the block's SAD (Sum of Absolute Differences)
+// relative to the current frame. Blocks with SAD below `thsad` receive high weight
+// and contribute more to the denoised output. Blocks with SAD above `thsad` receive
+// zero weight, meaning only the original pixels are used. This prevents ghosting
+// artifacts on blocks with unreliable motion estimates.
+//
+// Overlapped blocks processing is supported and reduces blocking artifacts through
+// windowed block summation.
+//
+// This filter uses twelve motion vector clips (six forward, six backward) for
+// the most extensive temporal denoising. It is the slowest Degrain filter and
+// should only be used for extremely noisy content where maximum denoising is needed.
+//
+// # Arguments
+//
+// * `clip` - Source video clip to be denoised.
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter. Must
+//   match the clip used to generate the motion vectors.
+//
+// * `mvbw` - Backward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvfw` - Forward motion vectors clip (delta=1) produced by Analyse.
+//
+// * `mvbw2` - Backward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvfw2` - Forward motion vectors clip (delta=2) produced by Analyse.
+//
+// * `mvbw3` - Backward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `mvfw3` - Forward motion vectors clip (delta=3) produced by Analyse.
+//
+// * `mvbw4` - Backward motion vectors clip (delta=4) produced by Analyse.
+//
+// * `mvfw4` - Forward motion vectors clip (delta=4) produced by Analyse.
+//
+// * `mvbw5` - Backward motion vectors clip (delta=5) produced by Analyse.
+//
+// * `mvfw5` - Forward motion vectors clip (delta=5) produced by Analyse.
+//
+// * `mvbw6` - Backward motion vectors clip (delta=6) produced by Analyse.
+//
+// * `mvfw6` - Forward motion vectors clip (delta=6) produced by Analyse.
+//
+// * `thsad` - SAD threshold for denoising weight. Blocks with SAD above this
+//   threshold have zero weight. Value is scaled to 8x8 block size. Default: 400.
+//
+// * `thsadc` - Chroma SAD threshold. When set, this overrides `thsad` for chroma
+//   planes. Default: same as `thsad`.
+//
+// * `plane` - Color planes to process:
+//   - 0: Luma only
+//   - 1: Chroma U only
+//   - 2: Chroma V only
+//   - 3: Both chroma planes
+//   - 4: All planes (default)
+//
+// * `limit` - Maximum pixel value change for luma. Default: 255 (no limit).
+//
+// * `limitc` - Maximum pixel value change for chroma. Default: same as `limit`.
+//
+// * `thscd1` - Scene change detection threshold. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Default: 130.
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+make_filter_function! {
+    Degrain6Function, "Degrain6"
+    #[allow(unused_variables)]
+    fn create_degrain6<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        mvbw2: Node<'core>,
+        mvfw2: Node<'core>,
+        mvbw3: Node<'core>,
+        mvfw3: Node<'core>,
+        mvbw4: Node<'core>,
+        mvfw4: Node<'core>,
+        mvbw5: Node<'core>,
+        mvfw5: Node<'core>,
+        mvbw6: Node<'core>,
+        mvfw6: Node<'core>,
+        thsad: Option<i64>,
+        thsadc: Option<i64>,
+        plane: Option<i64>,
+        limit: Option<i64>,
+        limitc: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdegrain = Degrain::<6>::new(
+            clip,
+            super_clip,
+            [mvbw, mvbw2, mvbw3, mvbw4, mvbw5, mvbw6],
+            [mvfw, mvfw2, mvfw3, mvfw4, mvfw5, mvfw6],
+            thsad,
+            thsadc,
+            plane,
+            limit,
+            limitc,
+            thscd1,
+            thscd2,
+        )?;
+
+        Ok(Some(Box::new(mvdegrain)))
+    }
+}
+
 // # Recalculate
 //
 // Refines and recalculates motion data of previously estimated motion vectors
@@ -765,6 +1408,12 @@ export_vapoursynth_plugin! {
     [
         AnalyseFunction::new(),
         CompensateFunction::new(),
+        Degrain1Function::new(),
+        Degrain2Function::new(),
+        Degrain3Function::new(),
+        Degrain4Function::new(),
+        Degrain5Function::new(),
+        Degrain6Function::new(),
         RecalculateFunction::new(),
         SuperFunction::new()
     ]

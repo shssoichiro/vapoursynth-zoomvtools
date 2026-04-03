@@ -65,7 +65,7 @@ fn create_dest_buffer<T: Copy + From<u8>>(plane: &MVPlane, total_windows: usize)
         .get(total_windows - 1)
         .copied()
         .unwrap_or(0)
-        + (plane.height.get() + 2 * plane.vpad) * plane.pitch.get();
+        + (plane.height.get() + 2 * plane.vpad) * plane.stride.get();
     vec![T::from(0); total_size]
 }
 
@@ -83,7 +83,7 @@ fn verify_pel2_interpolation<T: Copy + PartialEq + std::fmt::Debug + From<u8>>(
     let mut p3 = plane.subpel_window_offsets[3];
 
     if !is_ext_padded {
-        let offset = plane.pitch.get() * plane.vpad + plane.hpad;
+        let offset = plane.stride.get() * plane.vpad + plane.hpad;
         p1 += offset;
         p2 += offset;
         p3 += offset;
@@ -128,9 +128,9 @@ fn verify_pel2_interpolation<T: Copy + PartialEq + std::fmt::Debug + From<u8>>(
         }
 
         // Move to next row
-        p1 += plane.pitch.get();
-        p2 += plane.pitch.get();
-        p3 += plane.pitch.get();
+        p1 += plane.stride.get();
+        p2 += plane.stride.get();
+        p3 += plane.stride.get();
     }
 }
 
@@ -154,7 +154,7 @@ fn verify_pel4_interpolation<T: Copy + PartialEq + std::fmt::Debug + From<u8>>(
     }
 
     if !is_ext_padded {
-        let offset = plane.pitch.get() * plane.vpad + plane.hpad;
+        let offset = plane.stride.get() * plane.vpad + plane.hpad;
         for ppi in pp[1..16].iter_mut() {
             *ppi += offset;
         }
@@ -200,7 +200,7 @@ fn verify_pel4_interpolation<T: Copy + PartialEq + std::fmt::Debug + From<u8>>(
 
         // Move to next row
         for ppi in pp[1..16].iter_mut() {
-            *ppi += plane.pitch.get();
+            *ppi += plane.stride.get();
         }
     }
 }

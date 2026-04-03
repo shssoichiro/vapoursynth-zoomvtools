@@ -22,12 +22,12 @@ pub(super) fn refine_horizontal_wiener<T: Pixel>(
 
         // Handle first two pixels with bilinear interpolation (if width >= 2)
         if width.get() >= 2 {
-            let a: u32 = get_dbg(src_row, 0).to_u32().expect("fits in u32");
-            let b: u32 = get_dbg(src_row, 1).to_u32().expect("fits in u32");
+            let a: u32 = get_dbg(src_row, 0).as_();
+            let b: u32 = get_dbg(src_row, 1).as_();
             *get_dbg_mut(dest_row, 0) = T::from_u32_or_max_value((a + b + 1) / 2);
 
             if width.get() >= 3 {
-                let c: u32 = get_dbg(src_row, 2).to_u32().expect("fits in u32");
+                let c: u32 = get_dbg(src_row, 2).as_();
                 *get_dbg_mut(dest_row, 1) = T::from_u32_or_max_value((b + c + 1) / 2);
             }
         }
@@ -41,12 +41,12 @@ pub(super) fn refine_horizontal_wiener<T: Pixel>(
         };
 
         for i in wiener_start..wiener_end {
-            let mut m0: i32 = get_dbg(src_row, i - 2).to_i32().expect("fits in i32");
-            let m1: i32 = get_dbg(src_row, i - 1).to_i32().expect("fits in i32");
-            let mut m2: i32 = get_dbg(src_row, i).to_i32().expect("fits in i32");
-            let m3: i32 = get_dbg(src_row, i + 1).to_i32().expect("fits in i32");
-            let m4: i32 = get_dbg(src_row, i + 2).to_i32().expect("fits in i32");
-            let m5: i32 = get_dbg(src_row, i + 3).to_i32().expect("fits in i32");
+            let mut m0: i32 = get_dbg(src_row, i - 2).as_();
+            let m1: i32 = get_dbg(src_row, i - 1).as_();
+            let mut m2: i32 = get_dbg(src_row, i).as_();
+            let m3: i32 = get_dbg(src_row, i + 1).as_();
+            let m4: i32 = get_dbg(src_row, i + 2).as_();
+            let m5: i32 = get_dbg(src_row, i + 3).as_();
 
             m2 = (m2 + m3) * 4;
 
@@ -61,8 +61,8 @@ pub(super) fn refine_horizontal_wiener<T: Pixel>(
 
         // Handle last few pixels with bilinear interpolation
         for i in wiener_end..(width.get() - 1).min(width.get()) {
-            let a: u32 = get_dbg(src_row, i).to_u32().expect("fits in u32");
-            let b: u32 = get_dbg(src_row, i + 1).to_u32().expect("fits in u32");
+            let a: u32 = get_dbg(src_row, i).as_();
+            let b: u32 = get_dbg(src_row, i + 1).as_();
             *get_dbg_mut(dest_row, i) = T::from_u32_or_max_value((a + b + 1) / 2);
         }
 
@@ -87,10 +87,8 @@ pub(super) fn refine_vertical_wiener<T: Pixel>(
 
     for _j in 0..2 {
         for i in 0..width.get() {
-            let a: u32 = get_dbg(src, offset + i).to_u32().expect("fits in u32");
-            let b: u32 = get_dbg(src, offset + i + pitch.get())
-                .to_u32()
-                .expect("fits in u32");
+            let a: u32 = get_dbg(src, offset + i).as_();
+            let b: u32 = get_dbg(src, offset + i + pitch.get()).as_();
             *get_dbg_mut(dest, offset + i) = T::from_u32_or_max_value((a + b + 1) / 2);
         }
         offset += pitch.get();
@@ -98,22 +96,12 @@ pub(super) fn refine_vertical_wiener<T: Pixel>(
 
     for _j in 2..(height.get() - 4) {
         for i in 0..width.get() {
-            let mut m0: i32 = get_dbg(src, offset + i - pitch.get() * 2)
-                .to_i32()
-                .expect("fits in i32");
-            let m1: i32 = get_dbg(src, offset + i - pitch.get())
-                .to_i32()
-                .expect("fits in i32");
-            let mut m2: i32 = get_dbg(src, offset + i).to_i32().expect("fits in i32");
-            let m3: i32 = get_dbg(src, offset + i + pitch.get())
-                .to_i32()
-                .expect("fits in i32");
-            let m4: i32 = get_dbg(src, offset + i + pitch.get() * 2)
-                .to_i32()
-                .expect("fits in i32");
-            let m5: i32 = get_dbg(src, offset + i + pitch.get() * 3)
-                .to_i32()
-                .expect("fits in i32");
+            let mut m0: i32 = get_dbg(src, offset + i - pitch.get() * 2).as_();
+            let m1: i32 = get_dbg(src, offset + i - pitch.get()).as_();
+            let mut m2: i32 = get_dbg(src, offset + i).as_();
+            let m3: i32 = get_dbg(src, offset + i + pitch.get()).as_();
+            let m4: i32 = get_dbg(src, offset + i + pitch.get() * 2).as_();
+            let m5: i32 = get_dbg(src, offset + i + pitch.get() * 3).as_();
 
             m2 = (m2 + m3) * 4;
 
@@ -131,10 +119,8 @@ pub(super) fn refine_vertical_wiener<T: Pixel>(
 
     for _j in (height.get() - 4)..(height.get() - 1) {
         for i in 0..width.get() {
-            let a: u32 = get_dbg(src, offset + i).to_u32().expect("fits in u32");
-            let b: u32 = get_dbg(src, offset + i + pitch.get())
-                .to_u32()
-                .expect("fits in u32");
+            let a: u32 = get_dbg(src, offset + i).as_();
+            let b: u32 = get_dbg(src, offset + i + pitch.get()).as_();
             *get_dbg_mut(dest, offset + i) = T::from_u32_or_max_value((a + b + 1) / 2);
         }
 

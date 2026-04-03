@@ -116,6 +116,11 @@ pub struct FilterParams {
     // Recalculate params
     pub thsad: Option<i64>,
     pub smooth: Option<i64>,
+    // Degrain params
+    pub thsadc: Option<i64>,
+    pub plane: Option<i64>,
+    pub limit: Option<i64>,
+    pub limitc: Option<i64>,
     // Compensate params
     pub scbehavior: Option<i64>,
     pub time: Option<f64>,
@@ -329,6 +334,36 @@ impl FilterParams {
 
         parts.join(", ")
     }
+
+    /// Generate kwargs for Degrain filters.
+    /// Includes: thsad, thsadc, plane, limit, limitc, thscd1, thscd2
+    pub fn to_degrain_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.thsad {
+            parts.push(format!("thsad={}", v));
+        }
+        if let Some(v) = self.thsadc {
+            parts.push(format!("thsadc={}", v));
+        }
+        if let Some(v) = self.plane {
+            parts.push(format!("plane={}", v));
+        }
+        if let Some(v) = self.limit {
+            parts.push(format!("limit={}", v));
+        }
+        if let Some(v) = self.limitc {
+            parts.push(format!("limitc={}", v));
+        }
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
+        }
+
+        parts.join(", ")
+    }
 }
 
 pub fn generate_comparison_script(
@@ -515,4 +550,109 @@ r_comp.set_output(1)
         analyse_kwargs = analyse_kwargs,
         compensate_kwargs = compensate_kwargs,
     )
+}
+
+pub fn generate_degrain_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    degrain_params: &FilterParams,
+    radius: usize,
+) -> String {
+    assert!(
+        (1..=6).contains(&radius),
+        "unsupported Degrain radius: {radius}"
+    );
+
+    let super_params_str = super_params.to_kwargs();
+    let super_kwargs = if !super_params_str.is_empty() {
+        format!(", {}", super_params_str)
+    } else {
+        String::new()
+    };
+
+    let mut analyse_params = analyse_params.clone();
+    analyse_params.isb = None;
+    analyse_params.delta = None;
+    let analyse_params_str = analyse_params.to_kwargs();
+    let analyse_kwargs = if !analyse_params_str.is_empty() {
+        format!(", {}", analyse_params_str)
+    } else {
+        String::new()
+    };
+
+    let degrain_params_str = degrain_params.to_degrain_kwargs();
+    let degrain_kwargs = if !degrain_params_str.is_empty() {
+        format!(", {}", degrain_params_str)
+    } else {
+        String::new()
+    };
+
+    let mut script = format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Build super clips for both plugins
+c_super = core.mv.Super(clip{super_kwargs})
+r_super = core.zoomv.Super(clip{super_kwargs})
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+    );
+
+    let mut c_vectors = Vec::new();
+    let mut r_vectors = Vec::new();
+
+    for delta in 1..=radius {
+        writeln!(
+            &mut script,
+            "c_mvbw{delta} = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})",
+        )
+        .unwrap();
+        writeln!(
+            &mut script,
+            "c_mvfw{delta} = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})",
+        )
+        .unwrap();
+        writeln!(
+            &mut script,
+            "r_mvbw{delta} = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})",
+        )
+        .unwrap();
+        writeln!(
+            &mut script,
+            "r_mvfw{delta} = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})",
+        )
+        .unwrap();
+
+        c_vectors.push(format!("c_mvbw{delta}"));
+        c_vectors.push(format!("c_mvfw{delta}"));
+        r_vectors.push(format!("r_mvbw{delta}"));
+        r_vectors.push(format!("r_mvfw{delta}"));
+    }
+
+    writeln!(
+        &mut script,
+        "c_degrain = core.mv.Degrain{radius}(clip, c_super, {}{degrain_kwargs})",
+        c_vectors.join(", "),
+    )
+    .unwrap();
+    writeln!(
+        &mut script,
+        "r_degrain = core.zoomv.Degrain{radius}(clip, r_super, {}{degrain_kwargs})",
+        r_vectors.join(", "),
+    )
+    .unwrap();
+
+    script.push_str("\nc_degrain.set_output(0)\nr_degrain.set_output(1)\n");
+    script
 }

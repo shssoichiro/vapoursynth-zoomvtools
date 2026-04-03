@@ -10,7 +10,14 @@ use vapoursynth::frame::Frame;
 use crate::{
     mv_plane::MVPlane,
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding_mut, plane_with_padding_split},
+    util::{
+        Pixel,
+        PlaneSizeTuple,
+        get_dbg,
+        get_dbg_mut,
+        plane_with_padding_mut,
+        plane_with_padding_split,
+    },
 };
 
 #[derive(Debug, Clone)]
@@ -31,7 +38,7 @@ impl MVFrame {
         y_ratio_uv: NonZeroU8,
         bits_per_sample: NonZeroU8,
         plane_offsets: &SmallVec<[usize; 3]>,
-        pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
+        pitch: PlaneSizeTuple,
     ) -> Result<Self> {
         // SAFETY: Width must be at least the value of its ratio
         let chroma_width =
@@ -85,7 +92,7 @@ impl MVFrame {
             if let Some(plane) = self.planes.get(i)
                 && (mode.bits() & (1 << i)) > 0
             {
-                let reduced_pitch = get_dbg(&reduced_frame.planes, i).pitch;
+                let reduced_pitch = get_dbg(&reduced_frame.planes, i).stride;
                 let (width, height) = (
                     get_dbg(&reduced_frame.planes, i).width,
                     get_dbg(&reduced_frame.planes, i).height,
@@ -101,7 +108,7 @@ impl MVFrame {
                         dest,
                         src,
                         reduced_pitch,
-                        get_dbg(&self.planes, i).pitch,
+                        get_dbg(&self.planes, i).stride,
                         width,
                         height,
                     );
@@ -142,11 +149,7 @@ impl MVFrame {
         }
     }
 
-    pub(crate) fn update(
-        &mut self,
-        plane_offsets: [usize; 3],
-        src_pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
-    ) {
+    pub(crate) fn update(&mut self, plane_offsets: [usize; 3], src_pitch: PlaneSizeTuple) {
         for i in 0..3 {
             if let Some(pitch) = match i {
                 0 => Some(src_pitch.0),

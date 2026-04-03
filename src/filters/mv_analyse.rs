@@ -6,7 +6,7 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
     format::{ColorFamily, Format, SampleType},
@@ -182,6 +182,49 @@ impl MVAnalysisData {
         let pixel_max = (1u64 << self.bits_per_sample.get()) - 1;
         *thscd1 = ((*thscd1 as f64) * pixel_max as f64 / 255.0 + 0.5) as u64;
         *thscd2 = *thscd2 * self.blk_x.get() as u64 * self.blk_y.get() as u64 / 256;
+
+        Ok(())
+    }
+
+    pub(crate) fn check_similarity(
+        &self,
+        other: &MVAnalysisData,
+        filter_name: &str,
+        name1: &str,
+        name2: &str,
+    ) -> Result<()> {
+        ensure!(
+            self.width == other.width,
+            "{filter_name}: {name1} and {name2} have different widths.",
+        );
+        ensure!(
+            self.height == other.height,
+            "{filter_name}: {name1} and {name2} have different heights."
+        );
+        ensure!(
+            self.blk_size_x == other.blk_size_x && self.blk_size_y == other.blk_size_y,
+            "{filter_name}: {name1} and {name2} have different block sizes."
+        );
+        ensure!(
+            self.pel == other.pel,
+            "{filter_name}: {name1} and {name2} have different pel precision."
+        );
+        ensure!(
+            self.overlap_x == other.overlap_x && self.overlap_y == other.overlap_y,
+            "{filter_name}: {name1} and {name2} have different overlap."
+        );
+        ensure!(
+            self.x_ratio_uv == other.x_ratio_uv,
+            "{filter_name}: {name1} and {name2} have different horizontal subsampling."
+        );
+        ensure!(
+            self.y_ratio_uv == other.y_ratio_uv,
+            "{filter_name}: {name1} and {name2} have different vertical subsampling."
+        );
+        ensure!(
+            self.bits_per_sample == other.bits_per_sample,
+            "{filter_name}: {name1} and {name2} have different bit depths."
+        );
 
         Ok(())
     }

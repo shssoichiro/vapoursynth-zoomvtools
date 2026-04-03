@@ -38,7 +38,7 @@ pub struct MVPlane {
     pub height: NonZeroUsize,
     pub padded_width: NonZeroUsize,
     pub padded_height: NonZeroUsize,
-    pub pitch: NonZeroUsize,
+    pub stride: NonZeroUsize,
     pub hpad: usize,
     pub vpad: usize,
     pub offset_padding: usize,
@@ -87,7 +87,7 @@ impl MVPlane {
             vpad_pel: vpad * pel_val,
             subpel_window_offsets: offsets,
             offset_padding,
-            pitch,
+            stride: pitch,
             bits_per_sample,
             pel,
             is_padded: false,
@@ -104,7 +104,7 @@ impl MVPlane {
         let offset = *get_dbg(&self.subpel_window_offsets, 0) + self.offset_padding;
         vs_bitblt(
             get_dbg_mut(dest, offset..),
-            self.pitch,
+            self.stride,
             src,
             src_pitch,
             self.width,
@@ -177,7 +177,7 @@ impl MVPlane {
         if !self.is_padded {
             pad_reference_frame(
                 *get_dbg(&self.subpel_window_offsets, 0),
-                self.pitch,
+                self.stride,
                 self.hpad,
                 self.vpad,
                 self.width,
@@ -364,7 +364,7 @@ impl MVPlane {
                 *get_dbg(&src_offsets, i),
                 *get_dbg(&dest_offsets, i),
                 *get_dbg(&refine, i),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 self.padded_height,
                 self.bits_per_sample,
@@ -378,7 +378,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 0),
                 *get_dbg(&self.subpel_window_offsets, 2),
                 *get_dbg(&self.subpel_window_offsets, 1),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 self.padded_height,
             );
@@ -387,7 +387,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 8),
                 *get_dbg(&self.subpel_window_offsets, 10),
                 *get_dbg(&self.subpel_window_offsets, 9),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 self.padded_height,
             );
@@ -396,7 +396,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 0),
                 *get_dbg(&self.subpel_window_offsets, 8),
                 *get_dbg(&self.subpel_window_offsets, 4),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 self.padded_height,
             );
@@ -405,7 +405,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 2),
                 *get_dbg(&self.subpel_window_offsets, 10),
                 *get_dbg(&self.subpel_window_offsets, 6),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 self.padded_height,
             );
@@ -414,7 +414,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 4),
                 *get_dbg(&self.subpel_window_offsets, 6),
                 *get_dbg(&self.subpel_window_offsets, 5),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 self.padded_height,
             );
@@ -424,7 +424,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 0) + 1,
                 *get_dbg(&self.subpel_window_offsets, 2),
                 *get_dbg(&self.subpel_window_offsets, 3),
-                self.pitch,
+                self.stride,
                 // SAFETY: Since we are doing qpel refinement, we know res is at least 4x4
                 unsafe { NonZeroUsize::new_unchecked(self.padded_width.get() - 1) },
                 self.padded_height,
@@ -434,27 +434,27 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 8) + 1,
                 *get_dbg(&self.subpel_window_offsets, 10),
                 *get_dbg(&self.subpel_window_offsets, 11),
-                self.pitch,
+                self.stride,
                 // SAFETY: Since we are doing qpel refinement, we know res is at least 4x4
                 unsafe { NonZeroUsize::new_unchecked(self.padded_width.get() - 1) },
                 self.padded_height,
             );
             Self::average2_with_split(
                 plane,
-                *get_dbg(&self.subpel_window_offsets, 0) + self.pitch.get(),
+                *get_dbg(&self.subpel_window_offsets, 0) + self.stride.get(),
                 *get_dbg(&self.subpel_window_offsets, 8),
                 *get_dbg(&self.subpel_window_offsets, 12),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 // SAFETY: Since we are doing qpel refinement, we know res is at least 4x4
                 unsafe { NonZeroUsize::new_unchecked(self.padded_height.get() - 1) },
             );
             Self::average2_with_split(
                 plane,
-                *get_dbg(&self.subpel_window_offsets, 2) + self.pitch.get(),
+                *get_dbg(&self.subpel_window_offsets, 2) + self.stride.get(),
                 *get_dbg(&self.subpel_window_offsets, 10),
                 *get_dbg(&self.subpel_window_offsets, 14),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 // SAFETY: Since we are doing qpel refinement, we know res is at least 4x4
                 unsafe { NonZeroUsize::new_unchecked(self.padded_height.get() - 1) },
@@ -464,7 +464,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 12),
                 *get_dbg(&self.subpel_window_offsets, 14),
                 *get_dbg(&self.subpel_window_offsets, 13),
-                self.pitch,
+                self.stride,
                 self.padded_width,
                 self.padded_height,
             );
@@ -473,7 +473,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 4) + 1,
                 *get_dbg(&self.subpel_window_offsets, 6),
                 *get_dbg(&self.subpel_window_offsets, 7),
-                self.pitch,
+                self.stride,
                 // SAFETY: Since we are doing qpel refinement, we know res is at least 4x4
                 unsafe { NonZeroUsize::new_unchecked(self.padded_width.get() - 1) },
                 self.padded_height,
@@ -483,7 +483,7 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, 12) + 1,
                 *get_dbg(&self.subpel_window_offsets, 14),
                 *get_dbg(&self.subpel_window_offsets, 15),
-                self.pitch,
+                self.stride,
                 // SAFETY: Since we are doing qpel refinement, we know res is at least 4x4
                 unsafe { NonZeroUsize::new_unchecked(self.padded_width.get() - 1) },
                 self.padded_height,
@@ -510,12 +510,13 @@ impl MVPlane {
                 *get_dbg(&self.subpel_window_offsets, idx) as i32
             }
         };
-        (base_offset + x + y * self.pitch.get() as i32) as _
+        (base_offset + x + y * self.stride.get() as i32) as _
     }
 
     #[must_use]
     pub fn get_pel_pix_offset(&self, x: i32, y: i32) -> usize {
-        (*get_dbg(&self.subpel_window_offsets, 0) as i32 + x + y * self.pitch.get() as i32) as usize
+        (*get_dbg(&self.subpel_window_offsets, 0) as i32 + x + y * self.stride.get() as i32)
+            as usize
     }
 
     #[must_use]
@@ -528,7 +529,7 @@ impl MVPlane {
         let idx = ((x & 1) | ((y & 1) << 1)) as usize;
         x >>= 1;
         y >>= 1;
-        (*get_dbg(&self.subpel_window_offsets, idx) as i32 + x + y * self.pitch.get() as i32)
+        (*get_dbg(&self.subpel_window_offsets, idx) as i32 + x + y * self.stride.get() as i32)
             as usize
     }
 
@@ -537,7 +538,7 @@ impl MVPlane {
         let idx = ((x & 3) | ((y & 3) << 2)) as usize;
         x >>= 2;
         y >>= 2;
-        (*get_dbg(&self.subpel_window_offsets, idx) as i32 + x + y * self.pitch.get() as i32)
+        (*get_dbg(&self.subpel_window_offsets, idx) as i32 + x + y * self.stride.get() as i32)
             as usize
     }
 
@@ -565,12 +566,12 @@ impl MVPlane {
     }
 
     pub(crate) fn update(&mut self, src_offset: usize, pitch: NonZeroUsize) {
-        self.pitch = pitch;
-        self.offset_padding = self.pitch.get() * self.vpad + self.hpad;
+        self.stride = pitch;
+        self.offset_padding = self.stride.get() * self.vpad + self.hpad;
 
         for i in 0..(self.pel as usize).pow(2) {
             *get_dbg_mut(&mut self.subpel_window_offsets, i) =
-                src_offset + i * self.pitch.get() * self.padded_height.get();
+                src_offset + i * self.stride.get() * self.padded_height.get();
         }
         self.reset_state();
     }

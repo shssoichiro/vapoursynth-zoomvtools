@@ -47,10 +47,8 @@ unsafe fn reduce_bilinear_vertical<T: Pixel>(
 
     // Special case for first line
     for x in 0..dest_width.get() {
-        let a: u32 = (*src.add(x)).to_u32().expect("fits in u32");
-        let b: u32 = (*src.add(x + src_pitch.get()))
-            .to_u32()
-            .expect("fits in u32");
+        let a: u32 = (*src.add(x)).as_();
+        let b: u32 = (*src.add(x + src_pitch.get())).as_();
         *dest.add(x) = T::from_u32_or_max_value((a + b + 1) / 2);
     }
     dest = dest.add(dest_pitch.get());
@@ -59,16 +57,10 @@ unsafe fn reduce_bilinear_vertical<T: Pixel>(
     for y in 1..(dest_height.get() - 1) {
         let src_row = src.add(y * 2 * src_pitch.get());
         for x in 0..dest_width.get() {
-            let a: u32 = (*src_row.offset(x as isize - src_pitch.get() as isize))
-                .to_u32()
-                .expect("fits in u32");
-            let b: u32 = (*src_row.add(x)).to_u32().expect("fits in u32");
-            let c: u32 = (*src_row.add(x + src_pitch.get()))
-                .to_u32()
-                .expect("fits in u32");
-            let d: u32 = (*src_row.add(x + src_pitch.get() * 2))
-                .to_u32()
-                .expect("fits in u32");
+            let a: u32 = (*src_row.offset(x as isize - src_pitch.get() as isize)).as_();
+            let b: u32 = (*src_row.add(x)).as_();
+            let c: u32 = (*src_row.add(x + src_pitch.get())).as_();
+            let d: u32 = (*src_row.add(x + src_pitch.get() * 2)).as_();
             *dest.add(x) = T::from_u32_or_max_value((a + (b + c) * 3 + d + 4) / 8);
         }
         dest = dest.add(dest_pitch.get());
@@ -78,10 +70,8 @@ unsafe fn reduce_bilinear_vertical<T: Pixel>(
     if dest_height.get() > 1 {
         let src_row = src.add((dest_height.get() - 1) * 2 * src_pitch.get());
         for x in 0..dest_width.get() {
-            let a: u32 = (*src_row.add(x)).to_u32().expect("fits in u32");
-            let b: u32 = (*src_row.add(x + src_pitch.get()))
-                .to_u32()
-                .expect("fits in u32");
+            let a: u32 = (*src_row.add(x)).as_();
+            let b: u32 = (*src_row.add(x + src_pitch.get())).as_();
             *dest.add(x) = T::from_u32_or_max_value((a + b + 1) / 2);
         }
     }
@@ -103,17 +93,17 @@ unsafe fn reduce_bilinear_horizontal_inplace<T: Pixel>(
 
     for _y in 0..dest_height.get() {
         // Special case start of line
-        let a: u32 = (*dest).to_u32().expect("fits in u32");
-        let b: u32 = (*dest.add(1)).to_u32().expect("fits in u32");
+        let a: u32 = (*dest).as_();
+        let b: u32 = (*dest.add(1)).as_();
         let src0 = (a + b + 1) / 2;
 
         // Middle of line
         for x in 1..(dest_width.get() - 1) {
             let dest_row = dest.add(x * 2);
-            let a: u32 = (*dest_row.sub(1)).to_u32().expect("fits in u32");
-            let b: u32 = (*dest_row).to_u32().expect("fits in u32");
-            let c: u32 = (*dest_row.add(1)).to_u32().expect("fits in u32");
-            let d: u32 = (*dest_row.add(2)).to_u32().expect("fits in u32");
+            let a: u32 = (*dest_row.sub(1)).as_();
+            let b: u32 = (*dest_row).as_();
+            let c: u32 = (*dest_row.add(1)).as_();
+            let d: u32 = (*dest_row.add(2)).as_();
             *dest.add(x) = T::from_u32_or_max_value((a + (b + c) * 3 + d + 4) / 8);
         }
 
@@ -123,8 +113,8 @@ unsafe fn reduce_bilinear_horizontal_inplace<T: Pixel>(
         if dest_width.get() > 1 {
             let x = dest_width.get() - 1;
             let dest_row = dest.add(x * 2);
-            let a: u32 = (*dest_row).to_u32().expect("fits in u32");
-            let b: u32 = (*dest_row.add(1)).to_u32().expect("fits in u32");
+            let a: u32 = (*dest_row).as_();
+            let b: u32 = (*dest_row.add(1)).as_();
             *dest.add(x) = T::from_u32_or_max_value((a + b + 1) / 2);
         }
 

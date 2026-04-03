@@ -52,7 +52,7 @@ vapoursynth-zoomvtools/
 
 **Bench Feature Gate:** Modules declared twice in `lib.rs` - `pub` under `bench` feature, `mod` otherwise. Exposes internals for Criterion benchmarks.
 
-**Debug-Checked Indexing:** Use `get_dbg()`/`get_dbg_mut()` from `src/util.rs`. Bounds-checked in debug, unchecked in release.
+**Debug-Checked Indexing:** Use `get_dbg()`/`get_dbg_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release.
 
 **Test Structure:** Unit tests in `#[cfg(test)] mod tests` in separate files (e.g., `src/pad/tests.rs`). Integration tests use `#[macro_use] mod tests` in `src/tests.rs`.
 
@@ -75,7 +75,7 @@ just install-debug
 
 # Run tests
 cargo test
-cargo test --features e2e
+just install-debug && cargo test --features e2e
 
 # Pre-commit (fmt, clippy, e2e, bench-build)
 just precommit
@@ -98,7 +98,7 @@ python scripts/benchmark.py super
 
 ## NOTES
 
-**E2E Test Requirement:** You MUST run `just install-debug` before rerunning `cargo test` if you changed non-test code. E2E tests load the system-installed plugin.
+**IMPORTANT** **E2E Test Requirement:** You MUST run `just install-debug` before rerunning `cargo test` if you changed non-test code, or else the changes will not be picked up. E2E tests load the system-installed plugin.
 
 **Toolchain:** Nightly required (nightly-2026-02-01). Formatting uses unstable features.
 
@@ -107,3 +107,5 @@ python scripts/benchmark.py super
 **Clippy:** Extensive lint config at top of `lib.rs`. See `clippy.toml` for disallowed methods.
 
 **C Plugin:** The code for the C plugin we are porting from is located in a submodule at `./vapoursynth-mvtools`. This can be used for reference.
+
+**Degrain Benchmark Gotchas:** `select_degrain::<T, RADIUS>(w, h)` requires `RADIUS * 2` refs, `RADIUS * 2` stride entries, and `RADIUS * 2` weights. Strides are byte-based (`width * size_of::<T>()`). In `src/degrain/rust.rs`, output conversion uses `T::from(sum >> 8).expect("fits in T")`, so benchmark weights must avoid overflow (safe baseline: `w_src = 256`, all ref weights `0`).

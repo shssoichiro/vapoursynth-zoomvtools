@@ -11,12 +11,25 @@ pub use block_functions::*;
 use cfg_if::cfg_if;
 pub use cpu::*;
 pub use math::*;
-use num_traits::PrimInt;
+use num_traits::{AsPrimitive, PrimInt};
 pub use plane::*;
 use vapoursynth::prelude::Component;
 
 pub trait Pixel:
-    Component + Copy + Clone + Default + Send + Sync + PrimInt + Display + 'static
+    Component
+    + Copy
+    + Clone
+    + Default
+    + Send
+    + Sync
+    + PrimInt
+    + Display
+    + AsPrimitive<u16>
+    + AsPrimitive<u32>
+    + AsPrimitive<u64>
+    + AsPrimitive<i32>
+    + AsPrimitive<i64>
+    + 'static
 {
     #[must_use]
     fn from_u16_or_max_value(value: u16) -> Self;
@@ -27,7 +40,20 @@ pub trait Pixel:
 
 impl<T> Pixel for T
 where
-    T: Component + Copy + Clone + Default + Send + Sync + PrimInt + Display + 'static,
+    T: Component
+        + Copy
+        + Clone
+        + Default
+        + Send
+        + Sync
+        + PrimInt
+        + Display
+        + AsPrimitive<u16>
+        + AsPrimitive<u32>
+        + AsPrimitive<u64>
+        + AsPrimitive<i32>
+        + AsPrimitive<i64>
+        + 'static,
 {
     fn from_u16_or_max_value(value: u16) -> Self {
         Self::from(value).unwrap_or_else(|| {
@@ -68,16 +94,16 @@ where
 /// - **Standard path**: Copies row by row when strides differ, handling padding correctly
 pub fn vs_bitblt<T: Pixel>(
     dest: &mut [T],
-    dest_stride: NonZeroUsize,
+    dest_stride_pixels: NonZeroUsize,
     src: &[T],
-    src_stride: NonZeroUsize,
+    src_stride_pixels: NonZeroUsize,
     row_size: NonZeroUsize,
     height: NonZeroUsize,
 ) {
     let height = height.get();
     let row_size = row_size.get();
-    let src_stride = src_stride.get();
-    let dest_stride = dest_stride.get();
+    let src_stride = src_stride_pixels.get();
+    let dest_stride = dest_stride_pixels.get();
 
     if src_stride == dest_stride && src_stride == row_size {
         // Fast path: single copy when strides match row size
@@ -125,3 +151,5 @@ pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
         }
     }
 }
+
+pub type PlaneSizeTuple = (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>);

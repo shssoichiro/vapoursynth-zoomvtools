@@ -13,7 +13,7 @@ use crate::{
     mv_frame::MVFrame,
     mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, get_dbg, get_dbg_mut},
+    util::{Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut},
 };
 
 #[derive(Debug, Clone)]
@@ -41,7 +41,7 @@ impl MVGroupOfFrames {
         x_ratio_uv: NonZeroU8,
         y_ratio_uv: NonZeroU8,
         bits_per_sample: NonZeroU8,
-        pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
+        pitch: PlaneSizeTuple,
         format: Format,
     ) -> Result<Self> {
         // SAFETY: Width must be at least the value of its ratio
@@ -138,10 +138,7 @@ impl MVGroupOfFrames {
         get_dbg_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }
 
-    pub(crate) fn update(
-        &mut self,
-        src_pitch: (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>),
-    ) {
+    pub(crate) fn update(&mut self, src_pitch: PlaneSizeTuple) {
         let mut plane_offsets = [0; 3];
         for i in 0..self.level_count {
             for plane in 0..3 {

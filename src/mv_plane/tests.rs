@@ -41,7 +41,7 @@ fn mvplane_new_basic() {
     assert_eq!(plane.padded_height.get(), 64); // 48 + 2*8
     assert_eq!(plane.hpad, 8);
     assert_eq!(plane.vpad, 8);
-    assert_eq!(plane.pitch.get(), 80);
+    assert_eq!(plane.stride.get(), 80);
     assert_eq!(plane.pel, Subpel::Full);
     assert_eq!(plane.bits_per_sample.get(), 8);
     assert!(!plane.is_padded);
@@ -105,7 +105,7 @@ fn mvplane_fill_plane_basic() {
 
     // Create destination buffer (larger to accommodate padding and plane structure)
     let total_size =
-        plane.pitch.get() * (plane.height.get() + 2 * plane.vpad) + plane.offset_padding;
+        plane.stride.get() * (plane.height.get() + 2 * plane.vpad) + plane.offset_padding;
     let mut dest = vec![0u8; total_size];
 
     assert!(!plane.is_filled);
@@ -117,7 +117,7 @@ fn mvplane_fill_plane_basic() {
     for row in 0..4 {
         for col in 0..4 {
             let src_index = row * 4 + col;
-            let dest_index = offset + row * plane.pitch.get() + col;
+            let dest_index = offset + row * plane.stride.get() + col;
             assert_eq!(dest[dest_index], src_data[src_index]);
         }
     }
@@ -130,7 +130,7 @@ fn mvplane_fill_plane_already_filled() {
     let src_data = vec![1u8, 2, 3, 4];
     let src_pitch = NonZeroUsize::new(2).unwrap();
     let total_size =
-        plane.pitch.get() * (plane.height.get() + 2 * plane.vpad) + plane.offset_padding;
+        plane.stride.get() * (plane.height.get() + 2 * plane.vpad) + plane.offset_padding;
     let mut dest = vec![0u8; total_size];
 
     // Fill once
@@ -158,7 +158,7 @@ fn mvplane_fill_plane_different_pitch() {
     let src_pitch = NonZeroUsize::new(4).unwrap();
 
     let total_size =
-        plane.pitch.get() * (plane.height.get() + 2 * plane.vpad) + plane.offset_padding;
+        plane.stride.get() * (plane.height.get() + 2 * plane.vpad) + plane.offset_padding;
     let mut dest = vec![0u8; total_size];
 
     plane.fill_plane(&src_data, src_pitch, &mut dest);
@@ -168,9 +168,9 @@ fn mvplane_fill_plane_different_pitch() {
     assert_eq!(dest[offset], 1);
     assert_eq!(dest[offset + 1], 2);
     assert_eq!(dest[offset + 2], 3);
-    assert_eq!(dest[offset + plane.pitch.get()], 4);
-    assert_eq!(dest[offset + plane.pitch.get() + 1], 5);
-    assert_eq!(dest[offset + plane.pitch.get() + 2], 6);
+    assert_eq!(dest[offset + plane.stride.get()], 4);
+    assert_eq!(dest[offset + plane.stride.get() + 1], 5);
+    assert_eq!(dest[offset + plane.stride.get() + 2], 6);
 }
 
 #[test]
@@ -209,7 +209,7 @@ fn mvplane_refine_ext_quarter_pel() {
     let src_2x_pitch = NonZeroUsize::new(4).unwrap();
     // Need much larger buffer to accommodate all 16 subpel windows
     let buffer_size = plane.subpel_window_offsets.iter().max().unwrap_or(&0)
-        + plane.pitch.get() * (plane.height.get() + 2 * plane.vpad) * 2;
+        + plane.stride.get() * (plane.height.get() + 2 * plane.vpad) * 2;
     let mut dest = vec![0u8; buffer_size];
 
     assert!(!plane.is_refined);
@@ -225,7 +225,7 @@ fn mvplane_refine_ext_already_refined() {
     let src_2x_pitch = NonZeroUsize::new(4).unwrap();
     // Calculate proper buffer size
     let buffer_size = plane.subpel_window_offsets.iter().max().unwrap_or(&0)
-        + plane.pitch.get() * (plane.height.get() + 2 * plane.vpad) * 2;
+        + plane.stride.get() * (plane.height.get() + 2 * plane.vpad) * 2;
     let mut dest = vec![0u8; buffer_size];
 
     // Refine once
@@ -328,15 +328,15 @@ fn mvplane_pad_basic() {
     let mut plane = create_test_mvplane(2, 2, Subpel::Full, 1, 1, 8, 0, 4);
 
     // Create source data that includes the plane area and padding
-    let total_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+    let total_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
     let mut src = vec![0u8; total_size];
 
     // Fill the central area with known values
-    let start_offset = plane.pitch.get() * plane.vpad + plane.hpad;
+    let start_offset = plane.stride.get() * plane.vpad + plane.hpad;
     src[start_offset] = 1;
     src[start_offset + 1] = 2;
-    src[start_offset + plane.pitch.get()] = 3;
-    src[start_offset + plane.pitch.get() + 1] = 4;
+    src[start_offset + plane.stride.get()] = 3;
+    src[start_offset + plane.stride.get() + 1] = 4;
 
     assert!(!plane.is_padded);
     plane.pad(&mut src);
@@ -355,7 +355,7 @@ fn mvplane_pad_basic() {
 fn mvplane_pad_already_padded() {
     let mut plane = create_test_mvplane(2, 2, Subpel::Full, 1, 1, 8, 0, 4);
 
-    let total_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+    let total_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
     let mut src = vec![0u8; total_size];
 
     // Pad once
@@ -374,7 +374,7 @@ fn mvplane_pad_already_padded() {
 fn mvplane_refine_full_pel() {
     let mut plane = create_test_mvplane(4, 4, Subpel::Full, 2, 2, 8, 0, 8);
 
-    let total_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+    let total_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
     let mut plane_data = vec![0u8; total_size];
 
     assert!(!plane.is_refined);
@@ -390,7 +390,7 @@ fn mvplane_refine_half_pel() {
 
     // Need buffer large enough for all subpel windows - use much larger buffer
     let max_offset = plane.subpel_window_offsets.iter().max().unwrap_or(&0);
-    let window_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+    let window_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
     let total_size = max_offset + window_size + 1000; // Extra safety margin
     let mut plane_data = vec![1u8; total_size];
 
@@ -405,7 +405,7 @@ fn mvplane_refine_quarter_pel() {
 
     // Need buffer large enough for all 16 subpel windows
     let max_offset = plane.subpel_window_offsets.iter().max().unwrap_or(&0);
-    let window_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+    let window_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
     let total_size = max_offset + window_size + 1000; // Extra safety margin
     let mut plane_data = vec![1u8; total_size];
 
@@ -424,7 +424,7 @@ fn mvplane_refine_different_subpel_methods() {
         let mut plane = create_test_mvplane(4, 4, Subpel::Half, 2, 2, 8, 0, 8);
 
         let max_offset = plane.subpel_window_offsets.iter().max().unwrap_or(&0);
-        let window_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+        let window_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
         let total_size = max_offset + window_size + 1000; // Extra safety margin
         let mut plane_data = vec![1u8; total_size];
 
@@ -439,7 +439,7 @@ fn mvplane_refine_already_refined() {
     let mut plane = create_test_mvplane(4, 4, Subpel::Half, 2, 2, 8, 0, 8);
 
     let max_offset = plane.subpel_window_offsets.iter().max().unwrap_or(&0);
-    let window_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+    let window_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
     let total_size = max_offset + window_size + 1000; // Extra safety margin
     let mut plane_data = vec![1u8; total_size];
 
@@ -796,7 +796,7 @@ fn mvplane_refine_no_clones_performance() {
     let mut plane = create_test_mvplane(64, 64, Subpel::Quarter, 8, 8, 8, 0, 80);
 
     let max_offset = plane.subpel_window_offsets.iter().max().unwrap_or(&0);
-    let window_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+    let window_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
     let total_size = max_offset + window_size + 1000; // Extra safety margin
     let mut plane_data = vec![42u8; total_size];
 
@@ -836,7 +836,7 @@ fn mvplane_refine_different_pel_methods_no_clones() {
             let mut plane = create_test_mvplane(16, 16, pel, 4, 4, 8, 0, 24);
 
             let max_offset = plane.subpel_window_offsets.iter().max().unwrap_or(&0);
-            let window_size = plane.pitch.get() * (plane.height.get() + 2 * plane.vpad);
+            let window_size = plane.stride.get() * (plane.height.get() + 2 * plane.vpad);
             let total_size = max_offset + window_size + 1000;
             let mut plane_data = vec![100u8; total_size];
 

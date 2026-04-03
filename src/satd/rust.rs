@@ -251,8 +251,8 @@ fn satd_4x4<
         let ref_row = unsafe { slice::from_raw_parts(ref_.add(ref_offset), 4) };
 
         let diff = |idx: usize| -> SUM2 {
-            let s: i32 = get_dbg(src_row, idx).to_i32().expect("fits in i32");
-            let r: i32 = get_dbg(ref_row, idx).to_i32().expect("fits in i32");
+            let s: i32 = get_dbg(src_row, idx).as_();
+            let r: i32 = get_dbg(ref_row, idx).as_();
             SUM2::from_diff(s - r)
         };
 
@@ -330,8 +330,8 @@ fn satd_8x4<
         let ref_row = unsafe { slice::from_raw_parts(ref_.add(ref_offset), 8) };
 
         let diff = |idx: usize| -> SUM2 {
-            let s: i32 = get_dbg(src_row, idx).to_i32().expect("fits in i32");
-            let r: i32 = get_dbg(ref_row, idx).to_i32().expect("fits in i32");
+            let s: i32 = get_dbg(src_row, idx).as_();
+            let r: i32 = get_dbg(ref_row, idx).as_();
             SUM2::from_diff(s - r)
         };
 

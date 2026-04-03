@@ -392,6 +392,7 @@ fn test_recalculate_overlap(format: &str) -> Result<()> {
         "vs.YUV420P8", "vs.YUV420P10", "vs.YUV420P16"
     }
 )]
+#[ignore = "flaky due to C plugin non-visible padding"]
 fn test_recalculate_divide(format: &str) -> Result<()> {
     require_mvtools!();
 

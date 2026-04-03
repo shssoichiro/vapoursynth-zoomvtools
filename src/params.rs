@@ -3,14 +3,20 @@ use std::num::NonZeroU8;
 use anyhow::{Result, bail};
 use bitflags::bitflags;
 
-pub const MV_DEFAULT_SCD1: usize = 400;
-pub const MV_DEFAULT_SCD2: usize = 130;
+pub const MV_DEFAULT_SCD1: u64 = 400;
+pub const MV_DEFAULT_SCD2: u64 = 130;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Subpel {
     Full = 1,
     Half = 2,
     Quarter = 4,
+}
+
+impl Subpel {
+    pub fn log(self) -> usize {
+        u8::from(self) as usize >> 1
+    }
 }
 
 impl TryFrom<i64> for Subpel {
@@ -268,6 +274,18 @@ bitflags! {
     }
 }
 
+impl From<PlaneSelection> for MVPlaneSet {
+    fn from(value: PlaneSelection) -> Self {
+        match value {
+            PlaneSelection::Luma => Self::YPLANE,
+            PlaneSelection::ChromaU => Self::UPLANE,
+            PlaneSelection::ChromaV => Self::VPLANE,
+            PlaneSelection::ChromaBoth => Self::UVPLANES,
+            PlaneSelection::All => Self::YUVPLANES,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SceneChangeBehavior {
     /// Use the reference frame during scene changes
@@ -285,6 +303,31 @@ impl TryFrom<i64> for SceneChangeBehavior {
             0 => Self::ReferenceFrame,
             1 => Self::CurrentFrame,
             _ => bail!("Invalid value for 'scbehavior', must be 0 or 1, got {val}."),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum PlaneSelection {
+    Luma = 0,
+    ChromaU = 1,
+    ChromaV = 2,
+    ChromaBoth = 3,
+    #[default]
+    All = 4,
+}
+
+impl TryFrom<i64> for PlaneSelection {
+    type Error = anyhow::Error;
+
+    fn try_from(val: i64) -> Result<Self> {
+        Ok(match val {
+            0 => Self::Luma,
+            1 => Self::ChromaU,
+            2 => Self::ChromaV,
+            3 => Self::ChromaBoth,
+            4 => Self::All,
+            _ => bail!("Invalid value for 'plane', must be 0 or 1, got {val}."),
         })
     }
 }

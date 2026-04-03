@@ -19,13 +19,13 @@ pub(super) fn average2<T: Pixel>(
             match size_of::<T>() {
                 1 => {
                     // Smaller types for faster 8-bit path
-                    let a: u16 = get_dbg(src1, offset + i).to_u16().expect("fits in u16");
-                    let b: u16 = get_dbg(src2, offset + i).to_u16().expect("fits in u16");
+                    let a: u16 = get_dbg(src1, offset + i).as_();
+                    let b: u16 = get_dbg(src2, offset + i).as_();
                     *get_dbg_mut(dest, offset + i) = T::from_u16_or_max_value((a + b + 1) / 2);
                 }
                 2 => {
-                    let a: u32 = get_dbg(src1, offset + i).to_u32().expect("fits in u32");
-                    let b: u32 = get_dbg(src2, offset + i).to_u32().expect("fits in u32");
+                    let a: u32 = get_dbg(src1, offset + i).as_();
+                    let b: u32 = get_dbg(src2, offset + i).as_();
                     *get_dbg_mut(dest, offset + i) = T::from_u32_or_max_value((a + b + 1) / 2);
                 }
                 _ => unreachable!(),

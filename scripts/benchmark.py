@@ -110,6 +110,118 @@ clip_zoom.set_output(1)
 """
 
 
+def generate_degrain1_script(source_path, super_params, analyse_params, degrain_params):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_bw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 1}).items()
+    )
+    analyse_fw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 1}).items()
+    )
+    degrain_params_str = ", ".join(f"{k}={v}" for k, v in degrain_params.items())
+    degrain_params_suffix = f", {degrain_params_str}" if degrain_params_str else ""
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source="{source_path}")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> Degrain1.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_mvbw_mv = clip_super_mv.mv.Analyse({analyse_bw_params_str})
+clip_mvfw_mv = clip_super_mv.mv.Analyse({analyse_fw_params_str})
+clip_mv = core.mv.Degrain1(
+    clip, clip_super_mv, clip_mvbw_mv, clip_mvfw_mv{degrain_params_suffix}
+)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> Degrain1.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_mvbw_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw_params_str})
+clip_mvfw_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw_params_str})
+clip_zoom = core.zoomv.Degrain1(
+    clip, clip_super_zoom, clip_mvbw_zoom, clip_mvfw_zoom{degrain_params_suffix}
+)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
+def generate_degrain3_script(source_path, super_params, analyse_params, degrain_params):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+
+    analyse_bw1_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 1}).items()
+    )
+    analyse_fw1_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 1}).items()
+    )
+    analyse_bw2_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 2}).items()
+    )
+    analyse_fw2_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 2}).items()
+    )
+    analyse_bw3_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 3}).items()
+    )
+    analyse_fw3_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 3}).items()
+    )
+
+    degrain_params_str = ", ".join(f"{k}={v}" for k, v in degrain_params.items())
+    degrain_params_suffix = f", {degrain_params_str}" if degrain_params_str else ""
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source="{source_path}")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> Degrain3.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_mvbw_mv = clip_super_mv.mv.Analyse({analyse_bw1_params_str})
+clip_mvfw_mv = clip_super_mv.mv.Analyse({analyse_fw1_params_str})
+clip_mvbw2_mv = clip_super_mv.mv.Analyse({analyse_bw2_params_str})
+clip_mvfw2_mv = clip_super_mv.mv.Analyse({analyse_fw2_params_str})
+clip_mvbw3_mv = clip_super_mv.mv.Analyse({analyse_bw3_params_str})
+clip_mvfw3_mv = clip_super_mv.mv.Analyse({analyse_fw3_params_str})
+clip_mv = core.mv.Degrain3(
+    clip,
+    clip_super_mv,
+    clip_mvbw_mv,
+    clip_mvfw_mv,
+    clip_mvbw2_mv,
+    clip_mvfw2_mv,
+    clip_mvbw3_mv,
+    clip_mvfw3_mv{degrain_params_suffix},
+)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> Degrain3.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_mvbw_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw1_params_str})
+clip_mvfw_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw1_params_str})
+clip_mvbw2_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw2_params_str})
+clip_mvfw2_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw2_params_str})
+clip_mvbw3_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw3_params_str})
+clip_mvfw3_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw3_params_str})
+clip_zoom = core.zoomv.Degrain3(
+    clip,
+    clip_super_zoom,
+    clip_mvbw_zoom,
+    clip_mvfw_zoom,
+    clip_mvbw2_zoom,
+    clip_mvfw2_zoom,
+    clip_mvbw3_zoom,
+    clip_mvfw3_zoom{degrain_params_suffix},
+)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
 FILTERS = {
     "super": {
         "generate_script": generate_super_script,
@@ -203,6 +315,76 @@ FILTERS = {
             },
         },
     },
+    "degrain1": {
+        "generate_script": generate_degrain1_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "degrain": {},
+            },
+            "thsad_low": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"thsad": 100},
+            },
+            "thsad_high": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"thsad": 2000},
+            },
+            "plane_luma": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"plane": 0},
+            },
+            "limit": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"limit": 128},
+            },
+            "overlap": {
+                "super": {},
+                "analyse": {"blksize": 16, "overlap": 4},
+                "degrain": {},
+            },
+        },
+    },
+    "degrain3": {
+        "generate_script": generate_degrain3_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "degrain": {},
+            },
+            "thsad_low": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"thsad": 100},
+            },
+            "thsad_high": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"thsad": 2000},
+            },
+            "plane_luma": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"plane": 0},
+            },
+            "limit": {
+                "super": {},
+                "analyse": {},
+                "degrain": {"limit": 128},
+            },
+            "overlap": {
+                "super": {},
+                "analyse": {"blksize": 16, "overlap": 4},
+                "degrain": {},
+            },
+        },
+    },
 }
 
 
@@ -271,12 +453,13 @@ def main():
         for test_name, params in tests.items():
             print(f"\n=== {filter_name}: {test_name} ({bits}-bit) ===\n", flush=True)
 
-            if args.filter == "compensate":
+            if args.filter in ("compensate", "degrain1", "degrain3"):
+                final_stage = "compensate" if args.filter == "compensate" else "degrain"
                 script_content = generate_script(
                     source_path,
                     params["super"],
                     params["analyse"],
-                    params["compensate"],
+                    params[final_stage],
                 )
             else:
                 script_content = generate_script(source_path, params)

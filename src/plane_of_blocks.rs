@@ -417,15 +417,15 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if (src_frame.yuv_mode & MVPlaneSet::VPLANE).bits() > 0 {
             self.y[2] = get_dbg(&src_frame.planes, 2).vpad as i32;
         }
-        self.src_pitch[0] = get_dbg(&src_frame.planes, 0).pitch;
+        self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
         if self.chroma {
-            self.src_pitch[1] = get_dbg(&src_frame.planes, 1).pitch;
-            self.src_pitch[2] = get_dbg(&src_frame.planes, 2).pitch;
+            self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
+            self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
         }
-        self.ref_pitch[0] = get_dbg(&ref_frame.planes, 0).pitch;
+        self.ref_pitch[0] = get_dbg(&ref_frame.planes, 0).stride;
         if self.chroma {
-            self.ref_pitch[1] = get_dbg(&ref_frame.planes, 1).pitch;
-            self.ref_pitch[2] = get_dbg(&ref_frame.planes, 2).pitch;
+            self.ref_pitch[1] = get_dbg(&ref_frame.planes, 1).stride;
+            self.ref_pitch[2] = get_dbg(&ref_frame.planes, 2).stride;
         }
         let mut lambda_level = lambda / (1u32 << LOG_PEL).pow(2);
         if penalty_level == PenaltyScaling::Linear {
@@ -501,10 +501,10 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 // In the C version they copy to a temp aligned array here.
                 // I don't think we need that since we are not using x264's ASM,
                 // and it's probably better for performance to not need to copy the data.
-                self.src_pitch[0] = get_dbg(&src_frame.planes, 0).pitch;
+                self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
                 if self.chroma {
-                    self.src_pitch[1] = get_dbg(&src_frame.planes, 1).pitch;
-                    self.src_pitch[2] = get_dbg(&src_frame.planes, 2).pitch;
+                    self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
+                    self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
                 }
 
                 // TODO: (from C) should these be scaled by pel?
@@ -739,15 +739,15 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if (src_frame.yuv_mode & MVPlaneSet::VPLANE).bits() > 0 {
             self.y[2] = get_dbg(&src_frame.planes, 2).vpad as i32;
         }
-        self.src_pitch[0] = get_dbg(&src_frame.planes, 0).pitch;
+        self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
         if self.chroma {
-            self.src_pitch[1] = get_dbg(&src_frame.planes, 1).pitch;
-            self.src_pitch[2] = get_dbg(&src_frame.planes, 2).pitch;
+            self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
+            self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
         }
-        self.ref_pitch[0] = get_dbg(&ref_frame.planes, 0).pitch;
+        self.ref_pitch[0] = get_dbg(&ref_frame.planes, 0).stride;
         if self.chroma {
-            self.ref_pitch[1] = get_dbg(&ref_frame.planes, 1).pitch;
-            self.ref_pitch[2] = get_dbg(&ref_frame.planes, 2).pitch;
+            self.ref_pitch[1] = get_dbg(&ref_frame.planes, 1).stride;
+            self.ref_pitch[2] = get_dbg(&ref_frame.planes, 2).stride;
         }
         self.search_type = search_type;
         self.search_param = search_param;
@@ -847,10 +847,10 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 // In the C version they copy to a temp aligned array here.
                 // I don't think we need that since we are not using x264's ASM,
                 // and it's probably better for performance to not need to copy the data.
-                self.src_pitch[0] = get_dbg(&src_frame.planes, 0).pitch;
+                self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
                 if self.chroma {
-                    self.src_pitch[1] = get_dbg(&src_frame.planes, 1).pitch;
-                    self.src_pitch[2] = get_dbg(&src_frame.planes, 2).pitch;
+                    self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
+                    self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
                 }
 
                 // TODO: (from C) should these be scaled by pel?
@@ -2050,8 +2050,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             .expect("dct should not fail with valid params");
 
         // correct reduced DC component
-        let src0: i64 = get_dbg(&self.dct_src, 0).to_i64().expect("fits in i64");
-        let ref0: i64 = get_dbg(&self.dct_ref, 0).to_i64().expect("fits in i64");
+        let src0: i64 = get_dbg(&self.dct_src, 0).as_();
+        let ref0: i64 = get_dbg(&self.dct_ref, 0).as_();
         // SAFETY: dispatch decided via safe lookup table
         unsafe {
             (self.block_fns.luma_sad)(

@@ -39,6 +39,11 @@ required-features = ["bench"]
 
 [[bench]]
 harness = false
+name = "limit"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
 name = "overlaps"
 required-features = ["bench"]
 
@@ -52,12 +57,18 @@ harness = false
 name = "satd"
 required-features = ["bench"]
 
+[[bench]]
+harness = false
+name = "degrain"
+required-features = ["bench"]
+
 [dependencies]
 anyhow = "1.0.98"
 bitflags = "2.9.1"
 cfg-if = "1.0.0"
 cpufeatures = "0.3.0"
 fftw = "0.8.0"
+itertools = "0.14.0"
 num-traits = "0.2.19"
 smallvec = "1.15.0"
 tracing = { version = "0.1.41", optional = true }
