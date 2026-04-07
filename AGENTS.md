@@ -6,7 +6,7 @@
 
 ## OVERVIEW
 
-VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust nightly, VapourSynth API, AVX2 SIMD.
+VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust, VapourSynth API, AVX2 SIMD.
 
 ## STRUCTURE
 
@@ -101,8 +101,6 @@ python scripts/benchmark.py super
 ## NOTES
 
 **IMPORTANT** **E2E Test Requirement:** You MUST run `just install-debug` before rerunning `cargo test` if you changed non-test code, or else the changes will not be picked up. E2E tests load the system-installed plugin.
-
-**Toolchain:** Nightly required (nightly-2026-02-01). Formatting uses unstable features.
 
 **Safety Comments:** All `unsafe` blocks require `// SAFETY:` explaining why safe. SIMD is the primary unsafe usage.
 

@@ -127,8 +127,7 @@ use filters::{Analyse, Super};
 use vapoursynth::{
     api::API,
     core::CoreRef,
-    export_vapoursynth_plugin,
-    make_filter_function,
+    export_vapoursynth_plugin, make_filter_function,
     node::Node,
     plugins::{Filter, FilterArgument, Metadata},
 };

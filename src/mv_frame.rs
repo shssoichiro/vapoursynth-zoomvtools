@@ -11,11 +11,7 @@ use crate::{
     mv_plane::MVPlane,
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
     util::{
-        Pixel,
-        PlaneSizeTuple,
-        get_dbg,
-        get_dbg_mut,
-        plane_with_padding_mut,
+        Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding_mut,
         plane_with_padding_split,
     },
 };

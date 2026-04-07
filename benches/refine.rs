@@ -10,12 +10,8 @@ use vapoursynth_zoomvtools::{
     mv_plane::MVPlane,
     params::Subpel,
     refine::{
-        refine_diagonal_bilinear,
-        refine_horizontal_bicubic,
-        refine_horizontal_bilinear,
-        refine_horizontal_wiener,
-        refine_vertical_bicubic,
-        refine_vertical_bilinear,
+        refine_diagonal_bilinear, refine_horizontal_bicubic, refine_horizontal_bilinear,
+        refine_horizontal_wiener, refine_vertical_bicubic, refine_vertical_bilinear,
         refine_vertical_wiener,
     },
 };

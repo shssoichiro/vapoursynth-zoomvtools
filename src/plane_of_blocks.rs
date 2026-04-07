@@ -16,12 +16,7 @@ use crate::{
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
     util::{
-        BlockFunctions,
-        Pixel,
-        get_dbg,
-        get_dbg_mut,
-        median,
-        plane_with_padding,
+        BlockFunctions, Pixel, get_dbg, get_dbg_mut, median, plane_with_padding,
         select_block_functions,
     },
 };
@@ -3122,11 +3117,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     /// computes the cost of a vector (vx, vy)
     #[must_use]
     const fn motion_distortion(&self, vx: i32, vy: i32) -> i64 {
-        let dist = MotionVector::square_difference_norm(self.predictor, MotionVector {
-            x: vx,
-            y: vy,
-            sad: 0,
-        });
+        let dist = MotionVector::square_difference_norm(
+            self.predictor,
+            MotionVector {
+                x: vx,
+                y: vy,
+                sad: 0,
+            },
+        );
         (self.lambda as i64 * dist as i64) >> 8
     }
 

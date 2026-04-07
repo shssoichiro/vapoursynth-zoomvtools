@@ -9,13 +9,7 @@ use vapoursynth::{
 
 use super::Analyse;
 use crate::params::{
-    DctMode,
-    DivideMode,
-    MVPlaneSet,
-    MotionFlags,
-    PenaltyScaling,
-    SearchType,
-    Subpel,
+    DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel,
 };
 
 fn create_test_env(

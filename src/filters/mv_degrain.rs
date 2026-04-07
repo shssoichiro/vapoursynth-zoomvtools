@@ -24,12 +24,7 @@ use crate::{
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, PlaneSelection, Subpel},
     util::{
-        Pixel,
-        PlaneSizeTuple,
-        get_dbg,
-        get_dbg_mut,
-        plane_with_padding,
-        plane_with_padding_mut,
+        Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut,
         vs_bitblt,
     },
 };

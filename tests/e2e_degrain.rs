@@ -10,10 +10,7 @@ use vapoursynth::{frame::FrameRef, prelude::Environment};
 use crate::common::{
     comparison::{ComparisonConfig, assert_frames_match, compare_frame_properties},
     script_gen::{
-        ClipContentType,
-        FilterParams,
-        TestClipConfig,
-        generate_degrain_comparison_script,
+        ClipContentType, FilterParams, TestClipConfig, generate_degrain_comparison_script,
     },
 };
 

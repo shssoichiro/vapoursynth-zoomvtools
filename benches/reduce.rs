@@ -4,11 +4,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use rand::{RngExt, SeedableRng};
 use rand_xoshiro::Xoshiro128StarStar;
 use vapoursynth_zoomvtools::reduce::{
-    reduce_average,
-    reduce_bilinear,
-    reduce_cubic,
-    reduce_quadratic,
-    reduce_triangle,
+    reduce_average, reduce_bilinear, reduce_cubic, reduce_quadratic, reduce_triangle,
 };
 
 pub fn bench_reduce_average_8bit(c: &mut Criterion) {
