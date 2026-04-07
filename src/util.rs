@@ -152,4 +152,35 @@ pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
     }
 }
 
+#[allow(
+    clippy::inline_always,
+    reason = "intended as a thin compile-time-elided wrapper"
+)]
+#[inline(always)]
+pub const fn split_at_mut_dbg<T>(arr: &mut [T], index: usize) -> (&mut [T], &mut [T]) {
+    cfg_if! {
+        if #[cfg(debug_assertions)] {
+            arr.split_at_mut(index)
+        } else {
+            unsafe{ arr.split_at_mut_unchecked(index) }
+        }
+    }
+}
+
 pub type PlaneSizeTuple = (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>);
+
+#[allow(
+    clippy::inline_always,
+    reason = "intended as a thin compile-time-elided wrapper"
+)]
+#[inline(always)]
+pub const fn opt_unwrap_dbg<T>(opt: Option<T>) -> T {
+    cfg_if! {
+        if #[cfg(debug_assertions)] {
+            #[expect(clippy::unwrap_used)]
+            opt.unwrap()
+        } else {
+            unsafe{ opt.unwrap_unchecked() }
+        }
+    }
+}

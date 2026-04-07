@@ -110,6 +110,33 @@ clip_zoom.set_output(1)
 """
 
 
+def generate_mask_script(source_path, super_params, analyse_params, mask_params):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_params_str = ", ".join(f"{k}={v}" for k, v in analyse_params.items())
+    mask_params_str = ", ".join(f"{k}={v}" for k, v in mask_params.items())
+    mask_params_suffix = f", {mask_params_str}" if mask_params_str else ""
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source=\"{source_path}\")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> Mask.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_vectors_mv = clip_super_mv.mv.Analyse({analyse_params_str})
+clip_mv = core.mv.Mask(clip, clip_vectors_mv{mask_params_suffix})
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> Mask.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_vectors_zoom = clip_super_zoom.zoomv.Analyse({analyse_params_str})
+clip_zoom = core.zoomv.Mask(clip, clip_vectors_zoom{mask_params_suffix})
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
 def generate_degrain1_script(source_path, super_params, analyse_params, degrain_params):
     super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
     analyse_bw_params_str = ", ".join(
@@ -315,6 +342,72 @@ FILTERS = {
             },
         },
     },
+    "mask": {
+        "generate_script": generate_mask_script,
+        "bit_depths": [8],
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "mask": {},
+            },
+            "kind_sad": {
+                "super": {},
+                "analyse": {},
+                "mask": {"kind": 1},
+            },
+            "kind_occlusion": {
+                "super": {},
+                "analyse": {},
+                "mask": {"kind": 2},
+            },
+            "kind_horizontal": {
+                "super": {},
+                "analyse": {},
+                "mask": {"kind": 3},
+            },
+            "kind_vertical": {
+                "super": {},
+                "analyse": {},
+                "mask": {"kind": 4},
+            },
+            "kind_colormap": {
+                "super": {},
+                "analyse": {},
+                "mask": {"kind": 5},
+            },
+            "ml_low": {
+                "super": {},
+                "analyse": {},
+                "mask": {"ml": 50.0},
+            },
+            "ml_high": {
+                "super": {},
+                "analyse": {},
+                "mask": {"ml": 200.0},
+            },
+            "gamma": {
+                "super": {},
+                "analyse": {},
+                "mask": {"gamma": 2.0},
+            },
+            "time_half": {
+                "super": {},
+                "analyse": {},
+                "mask": {"time": 50.0},
+            },
+            "backward": {
+                "super": {},
+                "analyse": {"isb": 1},
+                "mask": {},
+            },
+            "thscd": {
+                "super": {},
+                "analyse": {},
+                "mask": {"thscd1": 200, "thscd2": 80},
+            },
+        },
+    },
     "degrain1": {
         "generate_script": generate_degrain1_script,
         "tests": {
@@ -441,7 +534,16 @@ def main():
         )
         sys.exit(1)
 
-    for bits in bit_depths:
+    supported_depths = filter_def.get("bit_depths", [8, 10])
+    effective_depths = [bits for bits in bit_depths if bits in supported_depths]
+    if not effective_depths:
+        print(
+            f"Warning: filter '{args.filter}' does not support requested bit depth(s).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    for bits in effective_depths:
         source_path = os.path.abspath(SOURCE_FILES[bits])
         if not os.path.exists(source_path):
             print(
@@ -453,8 +555,13 @@ def main():
         for test_name, params in tests.items():
             print(f"\n=== {filter_name}: {test_name} ({bits}-bit) ===\n", flush=True)
 
-            if args.filter in ("compensate", "degrain1", "degrain3"):
-                final_stage = "compensate" if args.filter == "compensate" else "degrain"
+            if args.filter in ("compensate", "degrain1", "degrain3", "mask"):
+                final_stage = {
+                    "compensate": "compensate",
+                    "degrain1": "degrain",
+                    "degrain3": "degrain",
+                    "mask": "mask",
+                }[args.filter]
                 script_content = generate_script(
                     source_path,
                     params["super"],

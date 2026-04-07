@@ -123,6 +123,11 @@ pub struct FilterParams {
     pub limitc: Option<i64>,
     // Compensate params
     pub scbehavior: Option<i64>,
+    // Mask params
+    pub ml: Option<f64>,
+    pub gamma: Option<f64>,
+    pub kind: Option<i64>,
+    pub ysc: Option<i64>,
     pub time: Option<f64>,
     pub thscd1: Option<i64>,
     pub thscd2: Option<i64>,
@@ -330,6 +335,36 @@ impl FilterParams {
         }
         if let Some(v) = self.tff {
             parts.push(format!("tff={}", v));
+        }
+
+        parts.join(", ")
+    }
+
+    /// Generate kwargs for Mask filter.
+    /// Includes: ml, gamma, kind, time, ysc, thscd1, thscd2
+    pub fn to_mask_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.ml {
+            parts.push(format!("ml={:?}", v));
+        }
+        if let Some(v) = self.gamma {
+            parts.push(format!("gamma={:?}", v));
+        }
+        if let Some(v) = self.kind {
+            parts.push(format!("kind={}", v));
+        }
+        if let Some(v) = self.time {
+            parts.push(format!("time={:?}", v));
+        }
+        if let Some(v) = self.ysc {
+            parts.push(format!("ysc={}", v));
+        }
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
         }
 
         parts.join(", ")
@@ -549,6 +584,65 @@ r_comp.set_output(1)
         super_kwargs = super_kwargs,
         analyse_kwargs = analyse_kwargs,
         compensate_kwargs = compensate_kwargs,
+    )
+}
+
+/// Generate a comparison script for Mask filter testing.
+/// This generates Super + Analyse for both C and Rust, then applies Mask.
+pub fn generate_mask_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    mask_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
+        format!(", {}", analyse_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let mask_kwargs = if !mask_params.to_mask_kwargs().is_empty() {
+        format!(", {}", mask_params.to_mask_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: Super -> Analyse -> Mask
+c_super = core.mv.Super(clip{super_kwargs})
+c_vectors = core.mv.Analyse(c_super{analyse_kwargs})
+c_mask = core.mv.Mask(clip, c_vectors{mask_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> Mask
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_vectors = core.zoomv.Analyse(r_super{analyse_kwargs})
+r_mask = core.zoomv.Mask(clip, r_vectors{mask_kwargs})
+
+c_mask.set_output(0)
+r_mask.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        mask_kwargs = mask_kwargs,
     )
 }
 

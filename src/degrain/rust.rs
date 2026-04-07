@@ -2,7 +2,7 @@
 use std::mem::size_of;
 use std::num::NonZeroUsize;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg};
 
 pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
@@ -51,7 +51,7 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
                 sum += ref_i32 * get_dbg(w_refs, r);
             }
 
-            *dest = T::from(sum >> 8).expect("fits in T");
+            *dest = opt_unwrap_dbg(T::from(sum >> 8));
         }
 
         dest_offset += dest_stride_pixels.get();

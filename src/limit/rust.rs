@@ -3,7 +3,7 @@ use std::{
     num::NonZeroUsize,
 };
 
-use crate::util::Pixel;
+use crate::util::{Pixel, opt_unwrap_dbg};
 
 pub unsafe fn limit_changes<T: Pixel>(
     dest: *mut u8,
@@ -16,7 +16,7 @@ pub unsafe fn limit_changes<T: Pixel>(
 ) {
     let dest: *mut T = dest.cast();
     let src: *const T = src.cast();
-    let limit = T::from(limit).expect("limit must fit into T");
+    let limit = opt_unwrap_dbg(T::from(limit));
     // SAFETY: size of T is non-zero and byte stride must be divisible by it
     let dest_stride_pixels =
         unsafe { NonZeroUsize::new_unchecked(dest_stride_bytes.get() / size_of::<T>()) };

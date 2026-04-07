@@ -108,4 +108,6 @@ python scripts/benchmark.py super
 
 **C Plugin:** The code for the C plugin we are porting from is located in a submodule at `./vapoursynth-mvtools`. This can be used for reference.
 
+**Mask E2E Format Constraint:** C MVTools `core.mv.Mask` currently rejects >8-bit clips (`YUV420P10`/`YUV420P16`). Keep this in mind when adding mask e2e coverage: tests parameterized by higher bit depths may fail before reaching Rust-side behavior unless the script normalizes mask inputs.
+
 **Degrain Benchmark Gotchas:** `select_degrain::<T, RADIUS>(w, h)` requires `RADIUS * 2` refs, `RADIUS * 2` stride entries, and `RADIUS * 2` weights. Strides are byte-based (`width * size_of::<T>()`). In `src/degrain/rust.rs`, output conversion uses `T::from(sum >> 8).expect("fits in T")`, so benchmark weights must avoid overflow (safe baseline: `w_src = 256`, all ref weights `0`).

@@ -24,6 +24,11 @@ required-features = ["bench"]
 
 [[bench]]
 harness = false
+name = "resize"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
 name = "refine"
 required-features = ["bench"]
 

@@ -327,7 +327,34 @@ impl TryFrom<i64> for PlaneSelection {
             2 => Self::ChromaV,
             3 => Self::ChromaBoth,
             4 => Self::All,
-            _ => bail!("Invalid value for 'plane', must be 0 or 1, got {val}."),
+            _ => bail!("Invalid value for 'plane', must be 0-4, got {val}."),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MaskKind {
+    #[default]
+    VectorLength = 0,
+    SadMask = 1,
+    OcclusionMask = 2,
+    HorizontalMotion = 3,
+    VerticalMotion = 4,
+    MotionColormap = 5,
+}
+
+impl TryFrom<i64> for MaskKind {
+    type Error = anyhow::Error;
+
+    fn try_from(val: i64) -> Result<Self> {
+        Ok(match val {
+            0 => Self::VectorLength,
+            1 => Self::SadMask,
+            2 => Self::OcclusionMask,
+            3 => Self::HorizontalMotion,
+            4 => Self::VerticalMotion,
+            5 => Self::MotionColormap,
+            _ => bail!("Invalid value for 'kind', must be 0-5, got {val}."),
         })
     }
 }

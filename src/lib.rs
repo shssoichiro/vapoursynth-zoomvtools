@@ -132,7 +132,7 @@ use vapoursynth::{
     plugins::{Filter, FilterArgument, Metadata},
 };
 
-use crate::filters::{Compensate, Degrain, Recalculate};
+use crate::filters::{Compensate, Degrain, Mask, Recalculate};
 
 #[cfg(test)]
 #[macro_use]
@@ -176,6 +176,8 @@ pub mod plane_of_blocks;
 pub mod reduce;
 #[cfg(feature = "bench")]
 pub mod refine;
+#[cfg(feature = "bench")]
+pub mod resize;
 #[cfg(feature = "bench")]
 pub mod sad;
 #[cfg(feature = "bench")]
@@ -221,6 +223,8 @@ mod plane_of_blocks;
 mod reduce;
 #[cfg(not(feature = "bench"))]
 mod refine;
+#[cfg(not(feature = "bench"))]
+mod resize;
 #[cfg(not(feature = "bench"))]
 mod sad;
 #[cfg(not(feature = "bench"))]
@@ -1168,6 +1172,95 @@ make_filter_function! {
     }
 }
 
+// # Mask
+//
+// Creates a mask clip from motion vector data. The mask is defined by block
+// motion data but is interpolated to fit the full frame size. Mask values range
+// from 0 (minimum) to 255 (maximum).
+//
+// The mask can visualize various aspects of motion estimation quality and
+// characteristics, making it useful for debugging motion estimation and for
+// selective filtering based on motion.
+//
+// # Arguments
+//
+// * `clip` - Source video clip.
+//
+// * `vectors` - Motion vectors clip produced by Analyse.
+//
+// * `kind` - Type of mask to create:
+//   - 0: Motion mask based on vector length (default). Longer vectors produce
+//     higher mask values. Value 0 means no motion, 255 means maximum motion.
+//   - 1: SAD mask based on sum of absolute differences. Useful for finding
+//     problem areas with unreliable motion estimation.
+//   - 2: Occlusion mask showing areas with motion discontinuities (bad blocks
+//     due to rupture or tensile motion). Uses normalized sum of positive block
+//     motion differences.
+//   - 3: Horizontal motion component in pel units, offset by 128 (so 128 = zero
+//     horizontal motion, < 128 = leftward, > 128 = rightward).
+//   - 4: Vertical motion component in pel units, offset by 128 (so 128 = zero
+//     vertical motion, < 128 = upward, > 128 = downward).
+//   - 5: Motion colormap where U and V chroma planes show X and Y motion
+//     components respectively (in pel units plus 128).
+//   Default: 0.
+//
+// * `ml` - Motion scale parameter. Defines the threshold at which mask values
+//   saturate to 255. For kind=0, when vector length equals or exceeds `ml`,
+//   output becomes 255. Lower values result in lower mask output for the same
+//   motion. Default: 100.0.
+//
+// * `gamma` - Exponent for the output-to-input relation. Gamma=1.0 gives linear
+//   scaling, gamma=2.0 gives quadratic scaling. Use values > 1 to compress the
+//   lower range and expand the upper range. Default: 1.0.
+//
+// * `time` - Percent of motion compensation (0.0-100.0). Defines the time moment
+//   between the reference and current frame for partial compensation. Default: 100.0.
+//
+// * `ysc` - Mask value for scene change frames (0-255). Default: 0.
+//
+// * `thscd1` - Scene change detection threshold. SAD threshold for identifying
+//   changed blocks. Value is scaled to block size 8x8. Default: 400.
+//
+// * `thscd2` - Scene change detection percentage threshold (0-255). Sets how
+//   many blocks must change for the frame to be considered a scene change.
+//   0 means 0%, 255 means 100%. Default: 130 (~51%).
+//
+// * `opt` - Optimization level. Exists for compatibility with original MVTools;
+//   this parameter is not used in zoomvtools.
+make_filter_function! {
+    MaskFunction, "Mask"
+    #[allow(unused_variables)]
+    fn create_mask<'core>(
+        _api: API,
+        core: CoreRef<'core>,
+        clip: Node<'core>,
+        vectors: Node<'core>,
+        ml: Option<f64>,
+        gamma: Option<f64>,
+        kind: Option<i64>,
+        time: Option<f64>,
+        ysc: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvmask = Mask::new(
+            core,
+            clip,
+            vectors,
+            ml,
+            gamma,
+            kind,
+            time,
+            ysc,
+            thscd1,
+            thscd2
+        )?;
+
+        Ok(Some(Box::new(mvmask)))
+    }
+}
+
 // # Recalculate
 //
 // Refines and recalculates motion data of previously estimated motion vectors
@@ -1413,6 +1506,7 @@ export_vapoursynth_plugin! {
         Degrain4Function::new(),
         Degrain5Function::new(),
         Degrain6Function::new(),
+        MaskFunction::new(),
         RecalculateFunction::new(),
         SuperFunction::new()
     ]

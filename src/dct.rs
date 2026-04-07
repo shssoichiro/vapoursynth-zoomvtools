@@ -7,7 +7,7 @@ use fftw::{
 };
 use num_traits::clamp;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, round_ties_to_even};
+use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg, round_ties_to_even};
 
 pub struct DctHelper {
     size_x: NonZeroUsize,
@@ -103,8 +103,11 @@ impl DctHelper {
                 // to be compatible with integer DCTINT8
                 let f = *f * sqrt_2_div_2;
                 let integ = round_ties_to_even(f) as i32;
-                *p = T::from(clamp((integ >> self.dct_shift) + pixel_half, 0, pixel_max))
-                    .expect("clamp guarantees in range");
+                *p = opt_unwrap_dbg(T::from(clamp(
+                    (integ >> self.dct_shift) + pixel_half,
+                    0,
+                    pixel_max,
+                )));
             }
         }
 
@@ -112,8 +115,10 @@ impl DctHelper {
         let f = *get_dbg(real_data, 0) * 0.5;
         let integ = round_ties_to_even(f) as i32;
         // DC
-        *get_dbg_mut(dst, 0) =
-            T::from(clamp((integ >> self.dct_shift0) + pixel_half, 0, pixel_max))
-                .expect("clamp guarantees in range");
+        *get_dbg_mut(dst, 0) = opt_unwrap_dbg(T::from(clamp(
+            (integ >> self.dct_shift0) + pixel_half,
+            0,
+            pixel_max,
+        )));
     }
 }
