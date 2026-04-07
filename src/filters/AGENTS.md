@@ -1,5 +1,7 @@
 # FILTERS KNOWLEDGE BASE
 
+**Generated:** 2026-04-06
+
 ## OVERVIEW
 
 VapourSynth filter implementations for the MVTools pipeline entrypoints.
