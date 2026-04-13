@@ -33,7 +33,7 @@ Plus Python hyperfine scripts at `scripts/benchmark.py` for wall-clock compariso
 | SAD/SATD | `sad.rs`, `satd.rs` | u8/u16, multiple block sizes (4x4 to 32x32) |
 | Degrain | `degrain.rs` | Generic `<RADIUS>`, see degrain benchmark gotchas in root AGENTS.md |
 | Reduce/Refine | `reduce.rs`, `refine.rs` | Pyramid and sub-pixel performance |
-| Hyperfine | `scripts/benchmark.py` | Rust vs C wall-clock, 7 filters, multiple configs |
+| Hyperfine | `scripts/benchmark.py` | Rust vs C wall-clock, 8 filters, multiple configs |
 
 ## CONVENTIONS
 
@@ -46,7 +46,7 @@ Plus Python hyperfine scripts at `scripts/benchmark.py` for wall-clock compariso
 
 ## HYPERFINE SCRIPTS
 
-`scripts/benchmark.py` tests: `super`, `analyse`, `recalculate`, `compensate`, `mask`, `degrain1`, `degrain3`.
+`scripts/benchmark.py` tests: `super`, `finest`, `analyse`, `recalculate`, `compensate`, `mask`, `degrain1`, `degrain3`.
 Each filter has named configs: `default`, `blk4`, `search_umh`, `dct_satd`, etc.
 Requires test video at `test_files/flower_8bit.mkv` and `test_files/flower_10bit.mkv`.
 Uses `vspipe -o 0` (C) and `-o 1` (Rust) from same generated script.

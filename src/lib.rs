@@ -132,7 +132,7 @@ use vapoursynth::{
     plugins::{Filter, FilterArgument, Metadata},
 };
 
-use crate::filters::{Compensate, Degrain, Mask, Recalculate};
+use crate::filters::{Compensate, Degrain, Finest, Mask, Recalculate};
 
 #[cfg(test)]
 #[macro_use]
@@ -1172,6 +1172,45 @@ make_filter_function! {
     }
 }
 
+// # Finest
+//
+// Extracts the finest hierarchical level from a super clip, returning a video clip
+// at the highest resolution available in the multi-resolution pyramid.
+//
+// The Super filter creates a hierarchical representation of the source video with
+// multiple scaled levels for efficient motion estimation. Finest extracts only the
+// finest (highest resolution) level from this pyramid, upsampled by the pel factor
+// specified during Super creation. This is useful when you need access to the
+// high-resolution frame data stored in the super clip for other processing.
+//
+// The output clip has dimensions `(width + 2*hpad) * pel` by `(height + 2*vpad) * pel`,
+// where hpad and vpad are the padding values and pel is the subpixel precision factor
+// from the Super filter.
+//
+// # Arguments
+//
+// * `super_clip` - The hierarchical super clip created by the Super filter.
+//   This clip contains the multi-resolution pyramid data.
+//
+// * `clip` - Optional source video clip. Exists for compatibility with original
+//   MVTools; this parameter is not used in zoomvtools.
+make_filter_function! {
+    FinestFunction, "Finest"
+    #[allow(unused_variables)]
+    fn create_finest<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        super_clip: Node<'core>,
+        clip: Option<Node<'core>>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvfinest = Finest::new(
+            super_clip,
+        )?;
+
+        Ok(Some(Box::new(mvfinest)))
+    }
+}
+
 // # Mask
 //
 // Creates a mask clip from motion vector data. The mask is defined by block
@@ -1506,6 +1545,7 @@ export_vapoursynth_plugin! {
         Degrain4Function::new(),
         Degrain5Function::new(),
         Degrain6Function::new(),
+        FinestFunction::new(),
         MaskFunction::new(),
         RecalculateFunction::new(),
         SuperFunction::new()

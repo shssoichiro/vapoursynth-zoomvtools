@@ -37,7 +37,9 @@ Zoomy MV tools, written in Rust.
 - [x] Mask
   - [x] Equivalent output to C
   - [ ] Similar performance to C (benchmarks are dependent on Analyse performance)
-- [ ] Finest
+- [x] Finest
+  - [x] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] Flow
 - [ ] FlowBlur
 - [ ] FlowInter

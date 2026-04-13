@@ -30,6 +30,28 @@ clip_zoom.set_output(1)
 """
 
 
+def generate_finest_script(source_path, params):
+    params_str = ", ".join(f"{k}={v}" for k, v in params.items())
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source="{source_path}")
+
+# Build separate C MVTools pipeline: Super -> Finest.
+clip_super_mv = clip.mv.Super({params_str})
+clip_mv = core.mv.Finest(clip_super_mv)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Finest.
+clip_super_zoom = clip.zoomv.Super({params_str})
+clip_zoom = core.zoomv.Finest(clip_super_zoom)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
 def generate_analyse_script(source_path, params):
     params_str = ", ".join(f"{k}={v}" for k, v in params.items())
     return f"""\
@@ -264,6 +286,13 @@ FILTERS = {
             "no_chroma": {"chroma": 0},
             "small_pad": {"hpad": 4, "vpad": 4},
             "large_pad": {"hpad": 32, "vpad": 32},
+        },
+    },
+    "finest": {
+        "generate_script": generate_finest_script,
+        "tests": {
+            "pel2": {"pel": 2},
+            "pel4": {"pel": 4},
         },
     },
     "analyse": {
