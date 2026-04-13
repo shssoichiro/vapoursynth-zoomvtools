@@ -1,0 +1,41 @@
+# SAD KERNELS KNOWLEDGE BASE
+
+**Generated:** 2026-04-13
+
+## OVERVIEW
+
+Sum of Absolute Differences kernels for block matching. Core metric for motion search.
+
+## STRUCTURE
+
+```
+src/sad/
+├── rust.rs    # Scalar implementation
+├── avx2.rs    # AVX2 SIMD implementation
+├── tests.rs   # Test generator macro (get_sad_tests!)
+└── sad.rs     # Module root, dispatch
+```
+
+## WHERE TO LOOK
+
+| Area | File | Notes |
+|------|------|-------|
+| Scalar SAD | `rust.rs` | Baseline reference implementation |
+| AVX2 SAD | `avx2.rs` | SIMD-optimized, guarded by `#[cfg(target_arch = "x86_64")]` |
+| Test coverage | `tests.rs` | `get_sad_tests!` macro generates tests for both backends |
+| Dispatch | `sad.rs` | `cfg_if!` runtime CPU feature check |
+
+## CONVENTIONS
+
+- Follows standard `rust.rs` + `avx2.rs` + `tests.rs` pattern.
+- Dispatch via `cfg_if!` checking `crate::util::has_avx2()` at runtime.
+- Test generator `get_sad_tests!($module)` produces tests for both `rust` and `avx2` backends.
+- Tested across sizes: 2x2 through 128x128, plus edge cases (non-square, odd dimensions).
+- Both `u8` and `u16` pixel types covered.
+- Pitch/padding scenarios tested systematically.
+
+## ANTI-PATTERNS
+
+- Diverging results between scalar and AVX2 paths (validated by `verify_asm!` macro).
+- Missing edge case coverage for non-square blocks.
+- Using direct indexing instead of `get_dbg()` in test code.

@@ -1,39 +1,45 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-04-06
-**Commit:** 7b15c4a
+**Generated:** 2026-04-13
+**Commit:** 1238fa0
 **Branch:** main
 
 ## OVERVIEW
 
-VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust, VapourSynth API, AVX2 SIMD.
+VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust, VapourSynth API, AVX2 SIMD. Edition 2024, MSRV 1.89.
 
 ## STRUCTURE
 
 ```
 vapoursynth-zoomvtools/
 ├── src/
-│   ├── lib.rs              # Plugin entry, filter exports
-│   ├── filters/            # VapourSynth filters (Super, Analyse, Compensate, Recalculate)
-│   ├── util/               # SIMD utilities, Pixel trait, performance code
-│   ├── reduce/             # Downsampling filters (5 algorithms)
-│   ├── refine/             # Sub-pixel interpolation (3 algorithms)
-│   ├── plane_of_blocks.rs  # Core motion search (3200+ lines)
+│   ├── lib.rs              # Plugin entry, filter exports, clippy config (123 lines)
+│   ├── filters/            # VapourSynth filters (Super, Analyse, Compensate, Recalculate, Degrain1-6, Mask)
+│   ├── util/               # SIMD utilities, Pixel trait, BlockFunctions dispatch, CPU gating
+│   ├── reduce/             # Downsampling filters (5 algorithms: average, triangle, bilinear, quadratic, cubic)
+│   ├── refine/             # Sub-pixel interpolation (3 algorithms: bilinear, bicubic, wiener)
+│   ├── sad/                # Sum of Absolute Differences kernels
+│   ├── satd/               # Sum of Absolute Transformed Differences kernels
+│   ├── degrain/            # Temporal denoising implementations
+│   ├── plane_of_blocks.rs  # Core motion search engine (3200+ lines)
 │   └── ...
-├── benches/                # Criterion benchmarks
-├── tests/                  # E2E tests (feature-gated)
-└── scripts/                # Python benchmark scripts
+├── benches/                # Criterion benchmarks (12 files, harness=false)
+├── tests/                  # E2E tests vs C MVTools (feature-gated)
+├── scripts/                # Python hyperfine benchmark scripts
+└── vapoursynth-mvtools/    # Submodule: C reference implementation
 ```
 
 ## WHERE TO LOOK
 
 | Task              | Location                                        | Notes                                  |
 | ----------------- | ----------------------------------------------- | -------------------------------------- |
-| Add filter        | `src/filters/`, `src/lib.rs`                    | Follow existing macro patterns         |
+| Add filter        | `src/filters/`, `src/lib.rs`                    | Follow `make_filter_function!` macro patterns |
 | Motion algorithms | `src/plane_of_blocks.rs`                        | Search patterns, predictors, DCT modes |
-| SIMD optimization | `src/util/`, `src/sad/`, `src/satd/`            | rust.rs + avx2.rs pattern              |
+| SIMD optimization | `src/{sad,satd,degrain,reduce,refine}/`         | `rust.rs` + `avx2.rs` pattern, runtime dispatch |
 | Multi-resolution  | `src/mv_plane.rs`, `src/reduce/`, `src/refine/` | Pyramid levels, sub-pixel              |
-| Test patterns     | `src/tests.rs`                                  | `verify_asm!` macro                    |
+| Test patterns     | `src/tests.rs`                                  | `verify_asm!` macro for SIMD correctness |
+| E2E tests         | `tests/e2e_*.rs`, `tests/common/`               | Script generation, frame comparison    |
+| Benchmarks        | `benches/*.rs`, `scripts/benchmark.py`          | Criterion + hyperfine, deterministic seed |
 
 ## CODE MAP
 
@@ -45,18 +51,24 @@ vapoursynth-zoomvtools/
 | `MVGroupOfFrames` | struct | `src/mv_gof.rs`             | Temporal frame management             |
 | `Pixel`           | trait  | `src/util.rs`               | Generic u8/u16 pixel abstraction      |
 | `SearchType`      | enum   | `src/params.rs`             | Algorithm selection (Hex2, UMH, etc.) |
+| `BlockFunctions`  | struct | `src/util/block_functions.rs` | Per-block function pointer dispatch  |
+| `MVAnalysisData`  | struct | `src/filters/mv_analyse.rs` | Serialized vector clip metadata       |
 
 ## CONVENTIONS (DEVIATIONS FROM STANDARD RUST)
 
-**Module Structure:** Uses `mod_module_files` - top-level modules stay as `src/util.rs`, NOT `src/util/mod.rs`. Nested modules (e.g., `reduce/average/`) DO use subdirectories.
+**Module Structure:** Uses `mod_module_files` - top-level modules stay as `src/util.rs`, NOT `src/util/mod.rs`. Nested modules (e.g., `reduce/average/`) DO use subdirectories. Enforced by `#![warn(clippy::mod_module_files)]`.
 
-**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `cfg_if!` checking `crate::util::has_avx2()`.
+**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `cfg_if!` checking `crate::util::has_avx2()`. No build.rs - dispatch is runtime, not compile-time (unless `static_simd` feature).
 
-**Bench Feature Gate:** Modules declared twice in `lib.rs` - `pub` under `bench` feature, `mod` otherwise. Exposes internals for Criterion benchmarks.
+**Bench Feature Gate:** Modules declared twice in `lib.rs` - `pub mod` under `bench` feature, `mod` otherwise. Exposes internals for Criterion benchmarks. Applied to ~20 modules uniformly.
 
-**Debug-Checked Indexing:** Use `get_dbg()`/`get_dbg_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release.
+**Debug-Checked Indexing:** Use `get_dbg()`/`get_dbg_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release. Enforced by clippy lint.
 
-**Test Structure:** Unit tests in `#[cfg(test)] mod tests` in separate files (e.g., `src/pad/tests.rs`). Integration tests use `#[macro_use] mod tests` in `src/tests.rs`.
+**Test Structure:** Unit tests in `#[cfg(test)] mod tests` in separate files (e.g., `src/pad/tests.rs`). Integration tests use `#[macro_use] mod tests` in `src/tests.rs`. Test generator macros per module (`get_sad_tests!`, `degrain_tests!`, etc.).
+
+**Filter Registration:** All filter registration via `make_filter_function!` macro in `lib.rs`, not in filter modules. Filter modules define struct + `new()` constructor; VapourSynth parameter parsing is centralized.
+
+**Crate Type:** Dual `cdylib` + `rlib` - shared library for VapourSynth loading, rlib for benchmarks/tests.
 
 ## ANTI-PATTERNS (FORBIDDEN)
 
@@ -68,6 +80,17 @@ vapoursynth-zoomvtools/
 | Direct indexing `arr[i]`        | WARN        | `get_dbg(arr, i)`                 |
 | `parameterized` inside `paste!` | FORBIDDEN   | Use `for` loops over const arrays |
 | `no_simd` in production         | DISCOURAGED | Testing only                      |
+| `slice::get_unchecked`          | DENIED      | `get_dbg`                         |
+| `slice::get_unchecked_mut`      | DENIED      | `get_dbg_mut`                     |
+
+## UNIQUE STYLES
+
+- **`verify_asm!` macro:** Single macro validates Rust vs SIMD equivalence across all performance modules
+- **Test generator macros:** Each kernel module defines a macro generating tests for both rust and avx2 backends
+- **`paste!` for test names:** Dynamic test function names incorporating module identifier
+- **Deterministic benchmark seeds:** Fixed seed `*b"deadbeeflolcakes"` across all benchmarks
+- **E2E script generation:** Python VapourSynth scripts generated from Rust structs for C vs Rust comparison
+- **Extensive clippy config:** 123 lines of lint directives at top of `lib.rs`
 
 ## COMMANDS
 
@@ -79,11 +102,12 @@ just install-debug
 cargo test
 just install-debug && cargo test --features e2e
 
-# Pre-commit (fmt, clippy, e2e, bench-build)
+# Pre-commit (fmt, clippy, clippy --tests, e2e, bench-build)
 just precommit
 
 # Coverage
 just coverage
+just coverage-e2e
 
 # Benchmarks
 just bench
@@ -102,12 +126,14 @@ python scripts/benchmark.py super
 
 **IMPORTANT** **E2E Test Requirement:** You MUST run `just install-debug` before rerunning `cargo test` if you changed non-test code, or else the changes will not be picked up. E2E tests load the system-installed plugin.
 
-**Safety Comments:** All `unsafe` blocks require `// SAFETY:` explaining why safe. SIMD is the primary unsafe usage.
+**Safety Comments:** All `unsafe` blocks require `// SAFETY:` explaining why safe. SIMD is the primary unsafe usage. Enforced by `clippy::undocumented_unsafe_blocks`.
 
-**Clippy:** Extensive lint config at top of `lib.rs`. See `clippy.toml` for disallowed methods.
+**Clippy:** Extensive lint config at top of `lib.rs`. See `clippy.toml` for disallowed methods. Notable: `linkedlist` denied, `indexing_slicing` warned, `unwrap_used` warned.
 
 **C Plugin:** The code for the C plugin we are porting from is located in a submodule at `./vapoursynth-mvtools`. This can be used for reference.
 
 **Mask E2E Format Constraint:** C MVTools `core.mv.Mask` currently rejects >8-bit clips (`YUV420P10`/`YUV420P16`). Keep this in mind when adding mask e2e coverage: tests parameterized by higher bit depths may fail before reaching Rust-side behavior unless the script normalizes mask inputs.
 
 **Degrain Benchmark Gotchas:** `select_degrain::<T, RADIUS>(w, h)` requires `RADIUS * 2` refs, `RADIUS * 2` stride entries, and `RADIUS * 2` weights. Strides are byte-based (`width * size_of::<T>()`). In `src/degrain/rust.rs`, output conversion uses `T::from(sum >> 8).expect("fits in T")`, so benchmark weights must avoid overflow (safe baseline: `w_src = 256`, all ref weights `0`).
+
+**Precommit requires sudo:** `just precommit` runs `just e2e` which calls `just install-debug`, using `sudo cp` to install the plugin to `/usr/lib/vapoursynth/`.

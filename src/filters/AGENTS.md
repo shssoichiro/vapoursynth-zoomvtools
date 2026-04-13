@@ -1,54 +1,45 @@
 # FILTERS KNOWLEDGE BASE
 
-**Generated:** 2026-04-06
+**Generated:** 2026-04-13
 
 ## OVERVIEW
 
-VapourSynth filter implementations for the MVTools pipeline entrypoints.
-Owns Super/Analyse/Compensate/Recalculate runtime behavior and frame-property contracts.
+VapourSynth filter implementations for MVTools pipeline entrypoints. Owns Super/Analyse/Compensate/Recalculate/Degrain/Mask runtime behavior and frame-property contracts.
 
 ## STRUCTURE
 
 ```
 src/filters/
-├── mv_super.rs        # Super: multi-resolution pyramid producer
-├── mv_analyse.rs      # Analyse: motion vector estimation + vector clip output
-├── mv_compensate.rs   # Compensate: motion compensation from vectors
-└── mv_recalculate.rs  # Recalculate: vector refinement/research on existing vectors
+├── mv_super.rs / mv_super/       # Super: multi-resolution pyramid producer
+├── mv_analyse.rs / mv_analyse/   # Analyse: motion vector estimation + vector clip output
+├── mv_compensate.rs              # Compensate: motion compensation from vectors
+├── mv_recalculate.rs             # Recalculate: vector refinement on existing vectors
+├── mv_degrain.rs                 # Degrain: temporal denoising (generic RADIUS)
+├── mv_mask.rs                    # Mask: motion vector visualization
+└── filters.rs                    # Re-exports all filters
 ```
 
 ## WHERE TO LOOK
 
 | Filter | File | Primary role |
 |--------|------|--------------|
-| Super | `src/filters/mv_super.rs` | Multi-resolution pyramid creation |
-| Analyse | `src/filters/mv_analyse.rs` | Motion vector estimation |
-| Compensate | `src/filters/mv_compensate.rs` | Motion compensation |
-| Recalculate | `src/filters/mv_recalculate.rs` | Vector refinement |
+| Super | `mv_super.rs` | Multi-resolution pyramid creation |
+| Analyse | `mv_analyse.rs` | Motion vector estimation |
+| Compensate | `mv_compensate.rs` | Motion compensation |
+| Recalculate | `mv_recalculate.rs` | Vector refinement |
+| Degrain1-6 | `mv_degrain.rs` | Temporal denoising (generic `<RADIUS>`) |
+| Mask | `mv_mask.rs` | Motion vector visualization |
 
 ## CONVENTIONS (FILTERS-ONLY)
 
-- Filter structs are parameterized by `'core` and store `Node<'core>` handles.
-- Every filter implements `Filter<'core>` with the same lifecycle surface:
-  - `video_info`
-  - `get_frame_initial`
-  - `get_frame`
-- VapourSynth registration uses `make_filter_function!` in `src/lib.rs`; keep constructor signatures aligned with registered arguments.
-- Constructor arg parsing pattern:
-  - optional VS params as `Option<i64>` / `Option<f64>` / `Option<Node<'core>>`
-  - defaults via `map_or(...)`, boolean flags via `is_none_or(...)` / `is_some_and(...)`
-  - enum conversion through `TryFrom<i64>`
-- Super-clip metadata contract is frame properties on frame 0:
-  - `Super_height`, `Super_hpad`, `Super_vpad`, `Super_pel`, `Super_modeyuv`, `Super_levels`
-  - consumers (`Analyse`/`Compensate`/`Recalculate`) must parse and validate before processing
-- Vector-clip metadata contract is frame properties:
-  - `MVTools_MVAnalysisData` (`PROP_MVANALYSISDATA`) stores serialized `MVAnalysisData`
-  - `MVTools_vectors` (`PROP_VECTORS`) stores packed block vectors
-  - producers: `Analyse` and `Recalculate`; consumers: `Compensate` and `Recalculate`
-- `MVAnalysisData` serialization/deserialization is the compatibility boundary:
-  - write bytes with `MVAnalysisData::bytes()`
-  - read with `MVAnalysisData::from_vector_clip(...)`
-  - scale scene-change thresholds with `MVAnalysisData::scale_thscd(...)` in vector consumers
+- Filter structs parameterized by `'core`, store `Node<'core>` handles.
+- Every filter implements `Filter<'core>`: `video_info`, `get_frame_initial`, `get_frame`.
+- VapourSynth registration via `make_filter_function!` in `src/lib.rs`; keep constructor signatures aligned.
+- Constructor arg parsing: optional VS params as `Option<i64>`/`Option<f64>`/`Option<Node<'core>>`, defaults via `map_or(...)`, boolean flags via `is_none_or(...)`/`is_some_and(...)`, enum conversion via `TryFrom<i64>`.
+- Super-clip metadata: frame 0 properties (`Super_height`, `Super_hpad`, `Super_vpad`, `Super_pel`, `Super_modeyuv`, `Super_levels`). Consumers must validate before processing.
+- Vector-clip metadata: `MVTools_MVAnalysisData` (serialized `MVAnalysisData`) + `MVTools_vectors` (packed block vectors). Producers: Analyse/Recalculate. Consumers: Compensate/Recalculate.
+- `MVAnalysisData` serialization: `bytes()` for write, `from_vector_clip()` for read, `scale_thscd()` for threshold scaling.
+- Degrain uses generic `<RADIUS>` struct; Degrain1-6 are separate `make_filter_function!` registrations with different arg counts (`RADIUS * 2` mvbw/mvfw nodes).
 
 ## ANTI-PATTERNS (FILTERS-ONLY)
 

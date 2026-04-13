@@ -1,0 +1,40 @@
+# SATD KERNELS KNOWLEDGE BASE
+
+**Generated:** 2026-04-13
+
+## OVERVIEW
+
+Sum of Absolute Transformed Differences kernels. Hadamard-transformed block matching metric.
+
+## STRUCTURE
+
+```
+src/satd/
+├── rust.rs    # Scalar implementation
+├── avx2.rs    # AVX2 SIMD implementation
+├── tests.rs   # Test generator macro (get_satd_tests!)
+└── satd.rs    # Module root, dispatch
+```
+
+## WHERE TO LOOK
+
+| Area | File | Notes |
+|------|------|-------|
+| Scalar SATD | `rust.rs` | Baseline reference with Hadamard transform |
+| AVX2 SATD | `avx2.rs` | SIMD-optimized Hadamard + SAD |
+| Test coverage | `tests.rs` | `get_satd_tests!` macro generates tests for both backends |
+| Dispatch | `satd.rs` | `cfg_if!` runtime CPU feature check |
+
+## CONVENTIONS
+
+- Standard `rust.rs` + `avx2.rs` + `tests.rs` pattern.
+- Hadamard transform must produce identical results in scalar and AVX2 paths.
+- Test generator `get_satd_tests!($module)` covers both backends.
+- Both `u8` and `u16` pixel types tested.
+- Used in DCT-based search modes (mode 3, 4) alongside SAD.
+
+## ANTI-PATTERNS
+
+- Diverging Hadamard results between scalar and AVX2 (validated by `verify_asm!`).
+- Incorrect transform ordering (rows before columns, or vice versa).
+- Missing overflow handling for 16-bit accumulators.

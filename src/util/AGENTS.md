@@ -1,51 +1,49 @@
 # UTIL KNOWLEDGE BASE
 
-**Generated:** 2026-04-06
+**Generated:** 2026-04-13
 
 ## OVERVIEW
 
-Performance utility layer: typed function-pointer dispatch, pixel abstraction, CPU feature gating, math helpers.
-Holds hot-path primitives used by SAD/SATD/luma code and search kernels.
+Performance utility layer: typed function-pointer dispatch, pixel abstraction, CPU feature gating, math helpers. Hot-path primitives for SAD/SATD/luma/search.
 
 ## STRUCTURE
 
 ```
 src/util/
 ├── block_functions.rs   # Function pointer aliases + BlockFunctions table
-├── cpu.rs               # Runtime CPU feature checks
+├── cpu.rs               # Runtime CPU feature checks (has_avx2)
 ├── math.rs              # Math facade re-exports
-├── math/                # Low-level math helpers and intrinsics glue
-├── plane.rs             # Plane-oriented helpers shared by filters/search
-└── tests.rs             # util-level tests
-
-src/sad/                 # SAD kernels (consumes util dispatch/types)
-src/satd/                # SATD kernels (consumes util dispatch/types)
-src/luma/                # Luma sum kernels (consumes util dispatch/types)
+├── math/                # Low-level math helpers, intrinsics glue
+├── plane.rs             # Plane-oriented helpers for filters/search
+├── tests.rs             # util-level tests
+└── util.rs              # Module root: Pixel trait, get_dbg, cfg_if dispatch
 ```
 
 ## WHERE TO LOOK
 
 | Task | Location | Notes |
 |------|----------|-------|
-| SAD function selection | `src/util/block_functions.rs`, `src/sad/` | `SadFn` typedef + kernel providers |
-| SATD function selection | `src/util/block_functions.rs`, `src/satd/` | `SatdFn` typedef + kernel providers |
-| Luma sum function selection | `src/util/block_functions.rs`, `src/luma/` | `LumaSumFn` typedef + sum kernels |
-| Pixel trait + conversions | `src/util.rs` | Generic pixel API for `u8`/`u16` paths |
-| CPU feature detection | `src/util/cpu.rs` | AVX2 capability gate for runtime selection |
+| SAD function selection | `block_functions.rs`, `../sad/` | `SadFn` typedef + kernel providers |
+| SATD function selection | `block_functions.rs`, `../satd/` | `SatdFn` typedef + kernel providers |
+| Luma sum selection | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels |
+| Pixel trait + conversions | `util.rs` | Generic pixel API for `u8`/`u16` |
+| CPU feature detection | `cpu.rs` | AVX2 capability gate |
+| Debug-checked indexing | `util.rs` | `get_dbg()` / `get_dbg_mut()` |
 
 ## CONVENTIONS (UTIL-SPECIFIC)
 
-- Function pointer aliases are canonical API between call sites and kernel modules: `SadFn`, `SatdFn`, `LumaSumFn`.
-- Use `BlockFunctions` when per-block/per-format function pointers are chosen once and reused in loops.
-- Runtime implementation selection uses `cfg_if!` + `has_avx2()` gate; keep decision at boundary, not inside inner loops.
-- `Pixel` trait is the generic seam for bit depth; new utility helpers must stay compatible with both `u8` and `u16` implementations.
+- Function pointer aliases are canonical API: `SadFn`, `SatdFn`, `LumaSumFn`.
+- `BlockFunctions` for per-block/per-format function pointers chosen once, reused in loops.
+- Runtime dispatch: `cfg_if!` + `has_avx2()` gate at boundary, not inside inner loops.
+- `Pixel` trait is the generic seam for bit depth; helpers must support both `u8` and `u16`.
 - Keep function signatures dispatch-friendly (plain pointers/strides/dims), avoid closure-based hot-path APIs.
+- `get_dbg()` / `get_dbg_mut()` replace direct indexing: bounds-checked in debug, unchecked in release.
 
 ## ANTI-PATTERNS (UTIL)
 
 | Pattern | Status | Replacement |
 |---------|--------|-------------|
-| Rechecking CPU features inside pixel/block loops | FORBIDDEN | Select function pointers once, then call directly |
+| Rechecking CPU features inside pixel/block loops | FORBIDDEN | Select function pointers once, call directly |
 | Branching on bit depth in hot loops | WARN | Route via `Pixel` + preselected function pointer |
-| Allocating temporary buffers in per-block utility calls | WARN | Reuse caller-owned scratch storage |
+| Allocating temporaries in per-block utility calls | WARN | Reuse caller-owned scratch storage |
 | Ad-hoc dispatch tables local to callers | DISCOURAGED | Centralize in `BlockFunctions` |
