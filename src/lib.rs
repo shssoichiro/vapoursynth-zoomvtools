@@ -132,7 +132,10 @@ use vapoursynth::{
     plugins::{Filter, FilterArgument, Metadata},
 };
 
-use crate::filters::{Compensate, Degrain, Finest, Mask, Recalculate};
+use crate::filters::{
+    BlockFPS, Compensate, Degrain, DepanAnalyse, DepanCompensate, DepanEstimate, DepanStabilise,
+    Finest, Flow, FlowBlur, FlowFPS, FlowInter, Mask, Recalculate, SCDetection,
+};
 
 #[cfg(test)]
 #[macro_use]
@@ -308,6 +311,43 @@ make_filter_function! {
         )?;
 
         Ok(Some(Box::new(mvanalyse)))
+    }
+}
+
+make_filter_function! {
+    BlockFPSFunction, "BlockFPS"
+    fn create_block_fps<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        num: Option<i64>,
+        den: Option<i64>,
+        mode: Option<i64>,
+        ml: Option<f64>,
+        blend: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvblockfps = BlockFPS::new(
+            clip,
+            super_clip,
+            mvbw,
+            mvfw,
+            num,
+            den,
+            mode,
+            ml,
+            blend,
+            thscd1,
+            thscd2,
+            opt,
+        )?;
+
+        Ok(Some(Box::new(mvblockfps)))
     }
 }
 
@@ -599,6 +639,155 @@ make_filter_function! {
 }
 
 make_filter_function! {
+    DepanAnalyseFunction, "DepanAnalyse"
+    fn create_depan_analyse<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        vectors: Node<'core>,
+        mask: Option<Node<'core>>,
+        zoom: Option<i64>,
+        rot: Option<i64>,
+        pixaspect: Option<f64>,
+        error: Option<f64>,
+        info: Option<i64>,
+        wrong: Option<f64>,
+        zerow: Option<f64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        fields: Option<i64>,
+        tff: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdepananalyse = DepanAnalyse::new(
+            clip, vectors, mask, zoom, rot, pixaspect, error, info, wrong, zerow, thscd1, thscd2,
+            fields, tff,
+        )?;
+
+        Ok(Some(Box::new(mvdepananalyse)))
+    }
+}
+
+make_filter_function! {
+    DepanEstimateFunction, "DepanEstimate"
+    fn create_depan_estimate<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        trust: Option<f64>,
+        winx: Option<i64>,
+        winy: Option<i64>,
+        wleft: Option<i64>,
+        wtop: Option<i64>,
+        dxmax: Option<i64>,
+        dymax: Option<i64>,
+        zoommax: Option<f64>,
+        stab: Option<f64>,
+        pixaspect: Option<f64>,
+        info: Option<i64>,
+        show: Option<i64>,
+        fields: Option<i64>,
+        tff: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdepanestimate = DepanEstimate::new(
+            clip, trust, winx, winy, wleft, wtop, dxmax, dymax, zoommax, stab, pixaspect, info,
+            show, fields, tff,
+        )?;
+
+        Ok(Some(Box::new(mvdepanestimate)))
+    }
+}
+
+make_filter_function! {
+    DepanCompensateFunction, "DepanCompensate"
+    fn create_depan_compensate<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        data: Node<'core>,
+        offset: Option<f64>,
+        subpixel: Option<i64>,
+        pixaspect: Option<f64>,
+        matchfields: Option<i64>,
+        mirror: Option<i64>,
+        blur: Option<i64>,
+        info: Option<i64>,
+        fields: Option<i64>,
+        tff: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdepancompensate = DepanCompensate::new(
+            clip,
+            data,
+            offset,
+            subpixel,
+            pixaspect,
+            matchfields,
+            mirror,
+            blur,
+            info,
+            fields,
+            tff,
+        )?;
+
+        Ok(Some(Box::new(mvdepancompensate)))
+    }
+}
+
+make_filter_function! {
+    DepanStabiliseFunction, "DepanStabilise"
+    fn create_depan_stabilise<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        data: Node<'core>,
+        cutoff: Option<f64>,
+        damping: Option<f64>,
+        initzoom: Option<f64>,
+        addzoom: Option<i64>,
+        prev: Option<i64>,
+        next: Option<i64>,
+        mirror: Option<i64>,
+        blur: Option<i64>,
+        dxmax: Option<f64>,
+        dymax: Option<f64>,
+        zoommax: Option<f64>,
+        rotmax: Option<f64>,
+        subpixel: Option<i64>,
+        pixaspect: Option<f64>,
+        fitlast: Option<i64>,
+        tzoom: Option<f64>,
+        info: Option<i64>,
+        method: Option<i64>,
+        fields: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvdepanstabilise = DepanStabilise::new(
+            clip,
+            data,
+            cutoff,
+            damping,
+            initzoom,
+            addzoom,
+            prev,
+            next,
+            mirror,
+            blur,
+            dxmax,
+            dymax,
+            zoommax,
+            rotmax,
+            subpixel,
+            pixaspect,
+            fitlast,
+            tzoom,
+            info,
+            method,
+            fields,
+        )?;
+
+        Ok(Some(Box::new(mvdepanstabilise)))
+    }
+}
+
+make_filter_function! {
     FinestFunction, "Finest"
     #[allow(unused_variables)]
     fn create_finest<'core>(
@@ -612,6 +801,120 @@ make_filter_function! {
         )?;
 
         Ok(Some(Box::new(mvfinest)))
+    }
+}
+
+make_filter_function! {
+    FlowFunction, "Flow"
+    fn create_flow<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        vectors: Node<'core>,
+        time: Option<f64>,
+        mode: Option<i64>,
+        fields: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+        tff: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvflow = Flow::new(
+            clip,
+            super_clip,
+            vectors,
+            time,
+            mode,
+            fields,
+            thscd1,
+            thscd2,
+            opt,
+            tff,
+        )?;
+
+        Ok(Some(Box::new(mvflow)))
+    }
+}
+
+make_filter_function! {
+    FlowBlurFunction, "FlowBlur"
+    fn create_flow_blur<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        blur: Option<f64>,
+        prec: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvflowblur = FlowBlur::new(clip, super_clip, mvbw, mvfw, blur, prec, thscd1, thscd2, opt)?;
+
+        Ok(Some(Box::new(mvflowblur)))
+    }
+}
+
+make_filter_function! {
+    FlowInterFunction, "FlowInter"
+    fn create_flow_inter<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        time: Option<f64>,
+        ml: Option<f64>,
+        blend: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvflowinter =
+            FlowInter::new(clip, super_clip, mvbw, mvfw, time, ml, blend, thscd1, thscd2, opt)?;
+
+        Ok(Some(Box::new(mvflowinter)))
+    }
+}
+
+make_filter_function! {
+    FlowFPSFunction, "FlowFPS"
+    fn create_flow_fps<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        super_clip: Node<'core>,
+        mvbw: Node<'core>,
+        mvfw: Node<'core>,
+        num: Option<i64>,
+        den: Option<i64>,
+        mask: Option<i64>,
+        ml: Option<f64>,
+        blend: Option<i64>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+        opt: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvflowfps = FlowFPS::new(
+            clip,
+            super_clip,
+            mvbw,
+            mvfw,
+            num,
+            den,
+            mask,
+            ml,
+            blend,
+            thscd1,
+            thscd2,
+            opt,
+        )?;
+
+        Ok(Some(Box::new(mvflowfps)))
     }
 }
 
@@ -704,6 +1007,22 @@ make_filter_function! {
 }
 
 make_filter_function! {
+    SCDetectionFunction, "SCDetection"
+    fn create_sc_detection<'core>(
+        _api: API,
+        _core: CoreRef<'core>,
+        clip: Node<'core>,
+        vectors: Node<'core>,
+        thscd1: Option<i64>,
+        thscd2: Option<i64>,
+    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
+        let mvscdetection = SCDetection::new(clip, vectors, thscd1, thscd2)?;
+
+        Ok(Some(Box::new(mvscdetection)))
+    }
+}
+
+make_filter_function! {
     SuperFunction, "Super"
     #[allow(unused_variables)]
     fn create_super<'core>(
@@ -735,6 +1054,7 @@ export_vapoursynth_plugin! {
     },
     [
         AnalyseFunction::new(),
+        BlockFPSFunction::new(),
         CompensateFunction::new(),
         Degrain1Function::new(),
         Degrain2Function::new(),
@@ -742,9 +1062,18 @@ export_vapoursynth_plugin! {
         Degrain4Function::new(),
         Degrain5Function::new(),
         Degrain6Function::new(),
+        DepanAnalyseFunction::new(),
+        DepanEstimateFunction::new(),
+        DepanCompensateFunction::new(),
+        DepanStabiliseFunction::new(),
         FinestFunction::new(),
+        FlowFunction::new(),
+        FlowBlurFunction::new(),
+        FlowInterFunction::new(),
+        FlowFPSFunction::new(),
         MaskFunction::new(),
         RecalculateFunction::new(),
-        SuperFunction::new()
+        SCDetectionFunction::new(),
+        SuperFunction::new(),
     ]
 }
