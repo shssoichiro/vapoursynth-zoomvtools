@@ -1,11 +1,19 @@
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+mod avx2;
 mod rust;
 
+#[cfg(test)]
+mod tests;
+
+use cfg_if::cfg_if;
 use std::{
     cmp::{max, min},
     num::NonZeroUsize,
 };
 
-use crate::{params::Subpel, util::Pixel};
+use crate::params::Subpel;
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+use crate::util::get_dbg_mut;
 
 pub(crate) const SIMPLE_RESIZE_WEIGHT_SHIFT: i32 = 14;
 pub(crate) const SIMPLE_RESIZE_WEIGHT_MAX: i32 = 1 << SIMPLE_RESIZE_WEIGHT_SHIFT;
@@ -27,13 +35,16 @@ pub struct SimpleResize {
     vertical_offsets: Box<[usize]>,
     vertical_weights: Box<[i32]>,
     horizontal_offsets: Box<[usize]>,
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    horizontal_offsets_avx2: Box<[i32]>,
     horizontal_weights: Box<[i32]>,
 
-    resize_fn: SimpleResizeFn,
+    resize_u8_fn: SimpleResizeFn,
+    resize_i16_fn: SimpleResizeFn,
 }
 
 impl SimpleResize {
-    pub fn new<T: Pixel>(
+    pub fn new(
         dest_width: NonZeroUsize,
         dest_height: NonZeroUsize,
         src_width: NonZeroUsize,
@@ -43,13 +54,54 @@ impl SimpleResize {
         pel: Subpel,
     ) -> Self {
         let (vertical_offsets, vertical_weights) = Self::init_tables(dest_height, src_height);
-        let (horizontal_offsets, horizontal_weights) = Self::init_tables(dest_width, src_width);
+        #[allow(unused_mut, reason = "not mutated for no_simd")]
+        let (horizontal_offsets, mut horizontal_weights) = Self::init_tables(dest_width, src_width);
 
-        let resize_fn = match size_of::<T>() {
-            1 => rust::simple_resize::<u8>,
-            2 => rust::simple_resize::<u16>,
-            _ => unreachable!(),
+        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        let horizontal_offsets_avx2 = horizontal_offsets
+            .iter()
+            .map(|&offset| i32::try_from(offset).expect("resize offset fits in i32"))
+            .collect();
+
+        let resize_fn = {
+            cfg_if! {
+                if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
+                    if crate::util::has_avx2() {
+                        avx2::simple_resize_u8
+                    } else {
+                        rust::simple_resize::<u8>
+                    }
+                } else {
+                    rust::simple_resize::<u8>
+                }
+            }
         };
+        let resize_i16_fn = {
+            cfg_if! {
+                if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
+                    if crate::util::has_avx2() {
+                        avx2::simple_resize_i16
+                    } else {
+                        rust::simple_resize::<i16>
+                    }
+                } else {
+                    rust::simple_resize::<i16>
+                }
+            }
+        };
+
+        cfg_if! {
+            if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
+                if crate::util::has_avx2() {
+                    // scale weights for avx2 implementations
+                    for i in 0..dest_width.get() {
+                        let i = get_dbg_mut(&mut horizontal_weights, i);
+                        let w = *i;
+                        *i = (w << 16) | (SIMPLE_RESIZE_WEIGHT_MAX - w);
+                    }
+                }
+            }
+        }
 
         Self {
             dest_width,
@@ -62,8 +114,11 @@ impl SimpleResize {
             vertical_offsets,
             vertical_weights,
             horizontal_offsets,
+            #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+            horizontal_offsets_avx2,
             horizontal_weights,
-            resize_fn,
+            resize_u8_fn: resize_fn,
+            resize_i16_fn,
         }
     }
 
@@ -96,24 +151,48 @@ impl SimpleResize {
         (offsets.into_boxed_slice(), weights.into_boxed_slice())
     }
 
-    pub fn resize<T: Pixel>(
+    pub fn resize_u8(
         &self,
-        dest: &mut [T],
+        dest: &mut [u8],
         dest_stride_pixels: NonZeroUsize,
-        src: &[T],
+        src: &[u8],
+        src_stride_pixels: NonZeroUsize,
+        horizontal_vectors: bool,
+    ) {
+        let dest_stride_bytes = dest_stride_pixels;
+        let src_stride_bytes = src_stride_pixels;
+
+        // SAFETY: SIMD variant is selected at initialization
+        unsafe {
+            (self.resize_u8_fn)(
+                self,
+                dest.as_mut_ptr().cast(),
+                dest_stride_bytes,
+                src.as_ptr().cast(),
+                src_stride_bytes,
+                horizontal_vectors,
+            );
+        }
+    }
+
+    pub fn resize_i16(
+        &self,
+        dest: &mut [i16],
+        dest_stride_pixels: NonZeroUsize,
+        src: &[i16],
         src_stride_pixels: NonZeroUsize,
         horizontal_vectors: bool,
     ) {
         // SAFETY: cannot be non-zero
         let dest_stride_bytes =
-            unsafe { NonZeroUsize::new_unchecked(dest_stride_pixels.get() * size_of::<T>()) };
+            unsafe { NonZeroUsize::new_unchecked(dest_stride_pixels.get() * size_of::<i16>()) };
         // SAFETY: cannot be non-zero
         let src_stride_bytes =
-            unsafe { NonZeroUsize::new_unchecked(src_stride_pixels.get() * size_of::<T>()) };
+            unsafe { NonZeroUsize::new_unchecked(src_stride_pixels.get() * size_of::<i16>()) };
 
-        // SAFETY: SIMD variant is selected at initialization
+        // SAFETY: pointers and strides are valid for provided slices.
         unsafe {
-            (self.resize_fn)(
+            (self.resize_i16_fn)(
                 self,
                 dest.as_mut_ptr().cast(),
                 dest_stride_bytes,

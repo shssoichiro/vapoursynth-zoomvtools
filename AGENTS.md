@@ -60,6 +60,8 @@ vapoursynth-zoomvtools/
 
 **SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `cfg_if!` checking `crate::util::has_avx2()`. No build.rs - dispatch is runtime, not compile-time (unless `static_simd` feature).
 
+**Vector-field resize path:** `SimpleResize::resize()` is for `Pixel` component types (`u8`/`u16`). Signed motion vectors (`i16`) use `SimpleResize::resize_i16()` to preserve C-compatible vector clamping without relying on VapourSynth `Component` trait bounds.
+
 **Bench Feature Gate:** Modules declared twice in `lib.rs` - `pub mod` under `bench` feature, `mod` otherwise. Exposes internals for Criterion benchmarks. Applied to ~20 modules uniformly.
 
 **Debug-Checked Indexing:** Use `get_dbg()`/`get_dbg_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release. Enforced by clippy lint.

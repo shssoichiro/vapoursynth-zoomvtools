@@ -1,3 +1,5 @@
+#![allow(warnings, reason = "not yet implemented")]
+
 use anyhow::Result;
 use vapoursynth::{
     core::CoreRef,

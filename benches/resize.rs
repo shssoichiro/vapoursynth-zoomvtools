@@ -15,7 +15,7 @@ pub fn bench_simple_resize_8bit(c: &mut Criterion) {
         let limit_width = dest_width;
         let limit_height = dest_height;
 
-        let resizer = SimpleResize::new::<u8>(
+        let resizer = SimpleResize::new(
             dest_width,
             dest_height,
             src_width,
@@ -33,7 +33,7 @@ pub fn bench_simple_resize_8bit(c: &mut Criterion) {
         }
 
         b.iter(|| {
-            resizer.resize(
+            resizer.resize_u8(
                 black_box(&mut dest),
                 black_box(dest_width),
                 black_box(&src),
@@ -44,7 +44,7 @@ pub fn bench_simple_resize_8bit(c: &mut Criterion) {
     });
 }
 
-pub fn bench_simple_resize_16bit(c: &mut Criterion) {
+pub fn bench_simple_resize_i16(c: &mut Criterion) {
     c.bench_function("simple_resize 16-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let src_width = NonZeroUsize::new(128).unwrap();
@@ -54,7 +54,7 @@ pub fn bench_simple_resize_16bit(c: &mut Criterion) {
         let limit_width = dest_width;
         let limit_height = dest_height;
 
-        let resizer = SimpleResize::new::<u16>(
+        let resizer = SimpleResize::new(
             dest_width,
             dest_height,
             src_width,
@@ -64,15 +64,15 @@ pub fn bench_simple_resize_16bit(c: &mut Criterion) {
             Subpel::Full,
         );
 
-        let mut src = vec![0u16; src_width.get() * src_height.get()];
-        let mut dest = vec![0u16; dest_width.get() * dest_height.get()];
+        let mut src = vec![0i16; src_width.get() * src_height.get()];
+        let mut dest = vec![0i16; dest_width.get() * dest_height.get()];
 
         for p in src.iter_mut() {
             *p = rng.random();
         }
 
         b.iter(|| {
-            resizer.resize(
+            resizer.resize_i16(
                 black_box(&mut dest),
                 black_box(dest_width),
                 black_box(&src),
@@ -86,6 +86,6 @@ pub fn bench_simple_resize_16bit(c: &mut Criterion) {
 criterion_group!(
     bench_simple_resize,
     bench_simple_resize_8bit,
-    bench_simple_resize_16bit
+    bench_simple_resize_i16
 );
 criterion_main!(bench_simple_resize);

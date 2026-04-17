@@ -4,7 +4,6 @@
 #![warn(clippy::format_push_string)]
 #![warn(clippy::imprecise_flops)]
 #![warn(clippy::inefficient_to_string)]
-#![warn(clippy::inline_always)]
 #![warn(clippy::iter_with_drain)]
 #![warn(clippy::large_include_file)]
 #![warn(clippy::large_types_passed_by_value)]
@@ -807,8 +806,8 @@ make_filter_function! {
 make_filter_function! {
     FlowFunction, "Flow"
     fn create_flow<'core>(
-        _api: API,
-        _core: CoreRef<'core>,
+        api: API,
+        core: CoreRef<'core>,
         clip: Node<'core>,
         super_clip: Node<'core>,
         vectors: Node<'core>,
@@ -821,6 +820,8 @@ make_filter_function! {
         tff: Option<i64>,
     ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
         let mvflow = Flow::new(
+            api,
+            core,
             clip,
             super_clip,
             vectors,
@@ -829,7 +830,6 @@ make_filter_function! {
             fields,
             thscd1,
             thscd2,
-            opt,
             tff,
         )?;
 

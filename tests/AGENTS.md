@@ -17,6 +17,7 @@ tests/
 ├── e2e_degrain.rs      # Degrain filter comparison
 ├── e2e_mask.rs         # Mask filter comparison
 ├── e2e_finest.rs       # Finest filter comparison
+├── e2e_flow.rs         # Flow filter comparison
 └── common/
     ├── mod.rs          # Module root, require_mvtools! macro
     ├── comparison.rs   # assert_frames_match, compare_frames, compare_frame_properties

@@ -21,7 +21,7 @@ use crate::{
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MaskKind, Subpel},
     resize::SimpleResize,
     util::{
-        Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg, plane_with_padding, plane_with_padding_mut,
+        get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut,
         planes_with_padding_mut_2, split_at_mut_dbg, vs_bitblt,
     },
 };
@@ -141,7 +141,7 @@ impl<'core> Mask<'core> {
         }
 
         // mask fn currently only supports 8-bit input
-        let upsizer = SimpleResize::new::<u8>(
+        let upsizer = SimpleResize::new(
             width_b,
             height_b,
             vectors_data.blk_x,
@@ -150,7 +150,7 @@ impl<'core> Mask<'core> {
             vectors_data.height,
             vectors_data.pel,
         );
-        let upsizer_uv = SimpleResize::new::<u8>(
+        let upsizer_uv = SimpleResize::new(
             width_b_uv,
             height_b_uv,
             vectors_data.blk_x,
@@ -190,7 +190,7 @@ impl<'core> Mask<'core> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: Pixel>(
+    fn get_frame_internal(
         &self,
         core: vapoursynth::core::CoreRef<'core>,
         context: vapoursynth::plugins::FrameContext,
@@ -225,17 +225,12 @@ impl<'core> Mask<'core> {
             )
         };
 
-        // SAFETY: byte strides are non-zero and divisible by pixel size.
-        let dest_strides_pixels = unsafe {
-            (
-                NonZeroUsize::new_unchecked(dest_strides_bytes.0.get() / size_of::<T>()),
-                NonZeroUsize::new_unchecked(dest_strides_bytes.1.get() / size_of::<T>()),
-                NonZeroUsize::new_unchecked(dest_strides_bytes.2.get() / size_of::<T>()),
-            )
-        };
-        // SAFETY: byte strides are non-zero and divisible by pixel size.
-        let src_stride_pixels =
-            unsafe { NonZeroUsize::new_unchecked(src_stride_bytes.get() / size_of::<T>()) };
+        let dest_strides_pixels = (
+            dest_strides_bytes.0,
+            dest_strides_bytes.1,
+            dest_strides_bytes.2,
+        );
+        let src_stride_pixels = src_stride_bytes;
 
         let mvs = self
             .vectors
@@ -274,7 +269,7 @@ impl<'core> Mask<'core> {
             let upsizer_uv = &self.upsizer_uv;
             let time256 = self.time256;
 
-            let (small_mask_u8, small_mask_v_u8) = match kind {
+            let (small_mask, small_mask_v) = match kind {
                 MaskKind::VectorLength => {
                     let mut small_mask = Vec::with_capacity(blk_count.get());
                     for j in 0..blk_count.get() {
@@ -363,24 +358,15 @@ impl<'core> Mask<'core> {
                 }
             };
 
-            // RATIONALE: small_mask is computed as u8 (mask values are 0-255), but
-            // resize() requires &[T]. Convert once here rather than at each call site.
-            let small_mask: Vec<T> = small_mask_u8
-                .into_iter()
-                .map(|v| opt_unwrap_dbg(T::from(v)))
-                .collect();
-            let small_mask_v: Option<Vec<T>> = small_mask_v_u8
-                .map(|v| v.into_iter().map(|v| opt_unwrap_dbg(T::from(v))).collect());
-
             if kind == MaskKind::MotionColormap {
                 // do not change luma for kind=5
                 let len = src_stride_pixels.get() * height.get();
-                let dest = get_dbg_mut(plane_with_padding_mut::<T>(&mut dest, 0)?, ..len);
-                let src = get_dbg(plane_with_padding::<T>(&src, 0)?, ..len);
+                let dest = get_dbg_mut(plane_with_padding_mut::<u8>(&mut dest, 0)?, ..len);
+                let src = get_dbg(plane_with_padding::<u8>(&src, 0)?, ..len);
                 dest.copy_from_slice(src);
             } else {
-                let dest = plane_with_padding_mut::<T>(&mut dest, 0)?;
-                upsizer.resize(dest, dest_strides_pixels.0, &small_mask, blk_x, false);
+                let dest = plane_with_padding_mut::<u8>(&mut dest, 0)?;
+                upsizer.resize_u8(dest, dest_strides_pixels.0, &small_mask, blk_x, false);
                 if width > width_b {
                     for h in 0..height.get() {
                         for w in width_b.get()..width.get() {
@@ -413,11 +399,11 @@ impl<'core> Mask<'core> {
             // chroma
             // SAFETY: planes 1 and 2 are distinct indices; VapourSynth allocates each
             // plane separately, so the returned slices are non-overlapping.
-            let (dest1, dest2) = unsafe { planes_with_padding_mut_2::<T>(&mut dest, 1, 2)? };
-            upsizer_uv.resize(dest1, dest_strides_pixels.1, &small_mask, blk_x, false);
+            let (dest1, dest2) = unsafe { planes_with_padding_mut_2::<u8>(&mut dest, 1, 2)? };
+            upsizer_uv.resize_u8(dest1, dest_strides_pixels.1, &small_mask, blk_x, false);
 
             if kind == MaskKind::MotionColormap {
-                upsizer_uv.resize(
+                upsizer_uv.resize_u8(
                     dest2,
                     dest_strides_pixels.2,
                     small_mask_v
@@ -487,28 +473,28 @@ impl<'core> Mask<'core> {
             }
         } else {
             if kind == MaskKind::MotionColormap {
-                let dest = plane_with_padding_mut::<T>(&mut dest, 0)?;
-                let src = plane_with_padding::<T>(&src, 0)?;
+                let dest = plane_with_padding_mut::<u8>(&mut dest, 0)?;
+                let src = plane_with_padding::<u8>(&src, 0)?;
                 let len = height.get() * src_stride_pixels.get();
                 let dest = get_dbg_mut(dest, ..len);
                 let src = get_dbg(src, ..len);
                 dest.copy_from_slice(src);
             } else {
-                let dest = plane_with_padding_mut::<T>(&mut dest, 0)?;
+                let dest = plane_with_padding_mut::<u8>(&mut dest, 0)?;
                 let len = height.get() * dest_strides_pixels.0.get();
                 let dest = get_dbg_mut(dest, ..len);
-                dest.fill(opt_unwrap_dbg(T::from(scene_change_value)));
+                dest.fill(scene_change_value as u8);
             }
 
             let len = height_uv.get() * dest_strides_pixels.1.get();
-            let dest1 = plane_with_padding_mut::<T>(&mut dest, 1)?;
+            let dest1 = plane_with_padding_mut::<u8>(&mut dest, 1)?;
             let dest1 = get_dbg_mut(dest1, ..len);
-            dest1.fill(opt_unwrap_dbg(T::from(scene_change_value)));
+            dest1.fill(scene_change_value as u8);
 
             let len = height_uv.get() * dest_strides_pixels.2.get();
-            let dest2 = plane_with_padding_mut::<T>(&mut dest, 2)?;
+            let dest2 = plane_with_padding_mut::<u8>(&mut dest, 2)?;
             let dest2 = get_dbg_mut(dest2, ..len);
-            dest2.fill(opt_unwrap_dbg(T::from(scene_change_value)));
+            dest2.fill(scene_change_value as u8);
         }
 
         Ok(dest.into())
@@ -717,7 +703,7 @@ impl<'core> Filter<'core> for Mask<'core> {
         n: usize,
     ) -> std::result::Result<vapoursynth::prelude::FrameRef<'core>, anyhow::Error> {
         crate::trace_support::with_trace(|| match self.info.format.bytes_per_sample() {
-            1 => self.get_frame_internal::<u8>(core, context, n),
+            1 => self.get_frame_internal(core, context, n),
             _ => bail!("Mask: does not support clips greater than 8 bits"),
         })
     }

@@ -119,10 +119,6 @@ pub fn vs_bitblt<T: Pixel>(
     }
 }
 
-#[allow(
-    clippy::inline_always,
-    reason = "intended as a thin compile-time-elided wrapper"
-)]
 #[inline(always)]
 pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<[T]>>::Output {
     cfg_if! {
@@ -134,10 +130,6 @@ pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<
     }
 }
 
-#[allow(
-    clippy::inline_always,
-    reason = "intended as a thin compile-time-elided wrapper"
-)]
 #[inline(always)]
 pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
     arr: &mut [T],
@@ -152,10 +144,6 @@ pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
     }
 }
 
-#[allow(
-    clippy::inline_always,
-    reason = "intended as a thin compile-time-elided wrapper"
-)]
 #[inline(always)]
 pub const fn split_at_mut_dbg<T>(arr: &mut [T], index: usize) -> (&mut [T], &mut [T]) {
     cfg_if! {
@@ -169,10 +157,6 @@ pub const fn split_at_mut_dbg<T>(arr: &mut [T], index: usize) -> (&mut [T], &mut
 
 pub type PlaneSizeTuple = (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>);
 
-#[allow(
-    clippy::inline_always,
-    reason = "intended as a thin compile-time-elided wrapper"
-)]
 #[inline(always)]
 pub const fn opt_unwrap_dbg<T>(opt: Option<T>) -> T {
     cfg_if! {

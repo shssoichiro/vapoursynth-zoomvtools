@@ -34,7 +34,7 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
 
     let mut src_offset = 0;
     let mut dest_offset = 0;
-    let mut ref_offsets = vec![0; refs.len()].into_boxed_slice();
+    let mut ref_offsets = vec![0; refs.len()];
 
     for _y in 0..HEIGHT {
         for x in 0..WIDTH {

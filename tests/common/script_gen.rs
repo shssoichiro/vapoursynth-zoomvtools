@@ -123,6 +123,7 @@ pub struct FilterParams {
     pub limitc: Option<i64>,
     // Compensate params
     pub scbehavior: Option<i64>,
+    pub mode: Option<i64>,
     // Mask params
     pub ml: Option<f64>,
     pub gamma: Option<f64>,
@@ -326,6 +327,33 @@ impl FilterParams {
         }
         if let Some(v) = self.time {
             parts.push(format!("time={:?}", v));
+        }
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
+        }
+        if let Some(v) = self.tff {
+            parts.push(format!("tff={}", v));
+        }
+
+        parts.join(", ")
+    }
+
+    /// Generate kwargs for Flow filter.
+    /// Includes: time, mode, fields, thscd1, thscd2, tff
+    pub fn to_flow_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.time {
+            parts.push(format!("time={:?}", v));
+        }
+        if let Some(v) = self.mode {
+            parts.push(format!("mode={}", v));
+        }
+        if let Some(v) = self.fields {
+            parts.push(format!("fields={}", v));
         }
         if let Some(v) = self.thscd1 {
             parts.push(format!("thscd1={}", v));
@@ -584,6 +612,65 @@ r_comp.set_output(1)
         super_kwargs = super_kwargs,
         analyse_kwargs = analyse_kwargs,
         compensate_kwargs = compensate_kwargs,
+    )
+}
+
+/// Generate a comparison script for Flow filter testing.
+/// This generates Super + Analyse for both C and Rust, then applies Flow.
+pub fn generate_flow_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    flow_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
+        format!(", {}", analyse_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let flow_kwargs = if !flow_params.to_flow_kwargs().is_empty() {
+        format!(", {}", flow_params.to_flow_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: Super -> Analyse -> Flow
+c_super = core.mv.Super(clip{super_kwargs})
+c_vectors = core.mv.Analyse(c_super{analyse_kwargs})
+c_flow = core.mv.Flow(clip, c_super, c_vectors{flow_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> Flow
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_vectors = core.zoomv.Analyse(r_super{analyse_kwargs})
+r_flow = core.zoomv.Flow(clip, r_super, r_vectors{flow_kwargs})
+
+c_flow.set_output(0)
+r_flow.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        flow_kwargs = flow_kwargs,
     )
 }
 
