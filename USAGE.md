@@ -505,6 +505,176 @@ The output clip has dimensions `(width + 2*hpad) * pel` by `(height + 2*vpad) * 
 
 ---
 
+### Flow
+
+Performs motion compensation by pixels (not blocks) using motion vectors. Motion vectors for every pixel are calculated by bilinear interpolation of motion vectors from the current and neighboring blocks based on pixel position.
+
+This produces a motion-compensated frame where pixels are moved (flowed) along their vectors from the reference frame to their positions in the current frame. Unlike block-based compensation (Compensate), this method produces no blocking artifacts and is well-suited for denoising. However, it can sometimes create deformed pictures when motion estimation is inaccurate. True motion estimation is strongly recommended for this filter.
+
+#### Arguments
+
+- `clip` - Source video clip to be compensated.
+
+- `super_clip` - The hierarchical super clip created by the Super filter. Must match the clip used to generate the motion vectors.
+
+- `vectors` - Motion vectors clip produced by Analyse.
+
+- `time` - Percent of motion compensation (0.0-100.0). Defines the time moment between the reference and current frame. 100.0 means full compensation, 50.0 means halfway interpolation. Default: 100.0.
+
+- `mode` - Compensation mode:
+  - 0: Fetch pixels to every destination position (default, producing mode). Pixels are gathered from the reference frame based on motion vectors.
+  - 1: Shift pixels from every source position (debug/learning mode). Pixels are pushed from the reference frame along motion vectors, leaving some empty spaces with null intensity. Can be used for occlusion mask creation.
+
+- `fields` - Whether the input is field-based video (0/1). When true and pel=2 or 4, adds appropriate vertical shifts (by half-pixel) of fields. Useful for deinterlacing applications. Default: 0 (false).
+
+- `thscd1` - Scene change detection threshold. SAD threshold for identifying changed blocks. Value is scaled to block size 8x8. Default: 400.
+
+- `thscd2` - Scene change detection percentage threshold (0-255). Sets how many blocks must change for the frame to be considered a scene change. 0 means 0%, 255 means 100%. Default: 130 (~51%).
+
+- `opt` - Optimization level. Exists for compatibility with original MVTools; this parameter is not used in zoomvtools.
+
+- `tff` - Top field first flag for field-based video (0/1). Only used when `fields` is true. Indicates field order for proper motion vector correction.
+
+---
+
+### FlowBlur
+
+Experimental motion blur function that simulates finite shutter time (film effect). Uses backward and forward motion vectors to create and overlay multiple copies of partially compensated pixels at intermediate time moments within a blurring interval around the current frame.
+
+This filter uses pixel-based motion compensation (like Flow) to create motion blur. True motion estimation is strongly recommended for best results.
+
+#### Arguments
+
+- `clip` - Source video clip.
+
+- `super_clip` - The hierarchical super clip created by the Super filter.
+
+- `mvbw` - Backward motion vectors clip produced by Analyse (motion from next frame to current).
+
+- `mvfw` - Forward motion vectors clip produced by Analyse (motion from previous frame to current).
+
+- `blur` - Blur time interval between frames as a percentage of the frame interval. Represents the open shutter time. Default: 50.0.
+
+- `prec` - Blur precision in pixel units. Maximum step between compensated blurred pixels. Lower values create more precise blur but require more computation. Default: 1 (most precise).
+
+- `thscd1` - Scene change detection threshold. SAD threshold for identifying changed blocks. Value is scaled to block size 8x8. Default: 400.
+
+- `thscd2` - Scene change detection percentage threshold (0-255). Sets how many blocks must change for the frame to be considered a scene change. Default: 130 (~51%).
+
+- `opt` - Optimization level. Exists for compatibility with original MVTools; this parameter is not used in zoomvtools.
+
+---
+
+### FlowInter
+
+Motion interpolation function that creates intermediate frames between the current and next frame. Uses backward and forward motion vectors to create a picture at some intermediate time moment between frames.
+
+This filter uses pixel-based motion compensation (like Flow) from both frames. Internal forward and backward occlusion masks and time-weighted factors are used to produce output with minimal artifacts. True motion estimation is strongly recommended.
+
+#### Arguments
+
+- `clip` - Source video clip.
+
+- `super_clip` - The hierarchical super clip created by the Super filter.
+
+- `mvbw` - Backward motion vectors clip produced by Analyse.
+
+- `mvfw` - Forward motion vectors clip produced by Analyse.
+
+- `time` - Interpolation time position between frames as a percentage (0.0-100.0). 50.0 means halfway between frames, 0.0 means current frame, 100.0 means next frame. Default: 50.0.
+
+- `ml` - Mask scale parameter. Lower values correspond to a stronger occlusion mask (similar to Mask function's ml parameter). Use this to tune and debug occlusion detection. Default: 100.0.
+
+- `blend` - Scene change behavior as boolean (0/1). When true (1), blends frames at scene changes (like ConvertFPS). When false (0), repeats the last frame (like ChangeFPS). Default: 1 (true).
+
+- `thscd1` - Scene change detection threshold. SAD threshold for identifying changed blocks. Value is scaled to block size 8x8. Default: 400.
+
+- `thscd2` - Scene change detection percentage threshold (0-255). Sets how many blocks must change for the frame to be considered a scene change. Default: 130 (~51%).
+
+- `opt` - Optimization level. Exists for compatibility with original MVTools; this parameter is not used in zoomvtools.
+
+---
+
+### FlowFPS
+
+Changes the framerate (FPS) of the clip by interpolating frames using motion vectors. Uses backward and forward motion vectors to create interpolated pictures at intermediate time moments between frames.
+
+This filter uses pixel-based motion compensation (like Flow, FlowInter). Internal forward and backward occlusion masks and time-weighted factors minimize artifacts. True motion estimation is strongly recommended.
+
+#### Arguments
+
+- `clip` - Source video clip.
+
+- `super_clip` - The hierarchical super clip created by the Super filter.
+
+- `mvbw` - Backward motion vectors clip produced by Analyse.
+
+- `mvfw` - Forward motion vectors clip produced by Analyse.
+
+- `num` - Output clip FPS numerator. Default: 25.
+
+- `den` - FPS denominator. Resultant fps = num/den. When num or den is 0, doubled FPS of input clip is assumed. For example, for doubled NTSC (2*29.97), use num=60000 and den=1001. For doubled NTSC FILM (2*23.976), use num=48000 and den=1001. Default: 1.
+
+- `mask` - Processing mask mode:
+  - 0: Simple backward and forward occlusion masks (fastest, used in versions up to 1.4.x).
+  - 1: Similar masks with additional switching to static zero vectors at occlusion areas (similar to v1.5.x).
+  - 2: Uses extra vectors from adjacent frames to decrease object halo at occlusion areas (slowest, default since v1.8).
+    Default: 2.
+
+- `ml` - Mask scale parameter. Higher values correspond to a weaker occlusion mask (as in Mask function). Use to tune and debug occlusion detection. Default: 100.0.
+
+- `blend` - Scene change behavior as boolean (0/1). When true (1), blends frames at scene changes (like ConvertFPS). When false (0), repeats the last frame (like ChangeFPS). Default: 1 (true).
+
+- `thscd1` - Scene change detection threshold. SAD threshold for identifying changed blocks. Value is scaled to block size 8x8. Default: 400.
+
+- `thscd2` - Scene change detection percentage threshold (0-255). Sets how many blocks must change for the frame to be considered a scene change. Default: 130 (~51%).
+
+- `opt` - Optimization level. Exists for compatibility with original MVTools; this parameter is not used in zoomvtools.
+
+---
+
+### BlockFPS
+
+Changes the framerate (FPS) of the clip using block-based partial motion compensation. Uses backward and forward motion vectors to create interpolated pictures at intermediate time moments between frames.
+
+Unlike FlowFPS which uses pixel-based compensation, BlockFPS uses block-based compensation which is usually faster but may produce blocking artifacts if overlap is not used. Internal forward and backward masks and time-weighted factors are used. True motion estimation is strongly recommended. Some pixels at the right and bottom not entirely covered by blocks will be produced by frame blending.
+
+#### Arguments
+
+- `clip` - Source video clip.
+
+- `super_clip` - The hierarchical super clip created by the Super filter.
+
+- `mvbw` - Backward motion vectors clip produced by Analyse.
+
+- `mvfw` - Forward motion vectors clip produced by Analyse.
+
+- `num` - Output clip FPS numerator. Default: 25.
+
+- `den` - FPS denominator. Resultant fps = num/den. When num or den is 0, doubled FPS of input clip is assumed. Default: 1.
+
+- `mode` - Processing mode:
+  - 0: Average of fetched forward and backward partial motion compensation (fastest).
+  - 1: Static median.
+  - 2: Dynamic median.
+  - 3: Time-weighted combination of fetched forward blocks masked by shifted backward and fetched backward masked by shifted forward (default).
+  - 4: Mode 3 mixed with simple static time average by occlusion mask of shifted blocks.
+  - 5: Occlusion mask (for debug).
+  - 6-8: Modes like 3-5 but SAD mask is used as occlusion mask.
+    Default: 0.
+
+- `ml` - Mask scale factor. Default: 100.0.
+
+- `blend` - Scene change behavior as boolean (0/1). When true (1), blends frames at scene changes (like ConvertFPS). When false (0), repeats the last frame (like ChangeFPS). Default: 1 (true).
+
+- `thscd1` - Scene change detection threshold. SAD threshold for identifying changed blocks. Value is scaled to block size 8x8. Default: 400.
+
+- `thscd2` - Scene change detection percentage threshold (0-255). Sets how many blocks must change for the frame to be considered a scene change. Default: 130 (~51%).
+
+- `opt` - Optimization level. Exists for compatibility with original MVTools; this parameter is not used in zoomvtools.
+
+---
+
 ### Mask
 
 Creates a mask clip from motion vector data. The mask is defined by block motion data but is interpolated to fit the full frame size. Mask values range from 0 (minimum) to 255 (maximum).
@@ -608,3 +778,185 @@ This two-stage method can provide more stable and robust motion estimation. The 
     Default: 0.
 
 - `opt` - Optimization level. Exists for compatibility with original MVTools; this parameter is not used in zoomvtools.
+
+---
+
+### SCDetection
+
+Creates a scene detection mask clip from motion vectors data. The output mask is created on both luma and chroma planes. Output is 0 when no scene change is detected.
+
+This filter is useful for identifying scene changes in video processing pipelines.
+
+#### Arguments
+
+- `clip` - Source video clip.
+
+- `vectors` - Motion vectors clip produced by Analyse.
+
+- `thscd1` - Scene change detection threshold. SAD threshold that decides whether a block has changed between frames. When a block's SAD exceeds this value, it indicates potential scene change or unreliable motion estimation. Value is scaled to block size 8x8. Default: 400.
+
+- `thscd2` - Scene change detection percentage threshold (0-255). Sets how many blocks must change for the frame to be considered a scene change. 0 means 0%, 255 means 100%. Default: 130 (~51%).
+
+---
+
+### DepanAnalyse
+
+Analyzes motion vectors to estimate global motion (pan, zoom, rotation) and outputs data in a format compatible with the Depan plugin family. Inter-frame global motion is estimated by an iterative procedure using only good blocks.
+
+Rejected blocks include those near frame borders, blocks rejected by mask, blocks with high SAD (by thscd1), and blocks with motion different from neighbors or global motion. The estimated global motion is set to null for frames with large motion error or at scene changes.
+
+#### Arguments
+
+- `clip` - Source video clip.
+
+- `vectors` - Motion vectors clip produced by Analyse.
+
+- `mask` - Optional mask clip used to set the weight of block vectors. Pixels in the mask determine block weights (use deep black to reject blocks). If not provided, 4 blocks at every border are rejected.
+
+- `zoom` - Whether to estimate zoom (scaling) as part of global motion (0/1). Default: 1 (true).
+
+- `rot` - Whether to estimate rotation as part of global motion (0/1). Default: 1 (true).
+
+- `pixaspect` - Pixel aspect ratio. Use 1.094 for standard PAL, 0.911 for standard NTSC. Default: 1.0.
+
+- `error` - Maximum mean motion difference allowed. If the motion error exceeds this value, global motion estimation is disabled for that frame. Default: 15.0.
+
+- `info` - Whether to display global motion info for debugging (0/1). Default: 0 (false).
+
+- `wrong` - Limit to disable blocks that are very different from neighbors. Blocks with motion significantly different from their neighbors are rejected. Default: 10.0.
+
+- `zerow` - Weight of zero motion vectors. Used to decrease the influence of zero vectors in global motion estimation. Default: 0.05.
+
+- `thscd1` - Scene change detection threshold. SAD threshold for identifying changed blocks. Value is scaled to block size 8x8. Default: 400.
+
+- `thscd2` - Scene change detection percentage threshold (0-255). Sets how many blocks must change for the frame to be considered a scene change. Default: 130 (~51%).
+
+- `fields` - Whether the input is field-based video (0/1). For global motion estimation of interlaced source, you must separate fields. Default: 0 (false).
+
+- `tff` - Top field first flag for field-based video (0/1). Only used when `fields` is true. Indicates field order.
+
+---
+
+### DepanEstimate
+
+Estimates global motion (pan, zoom, rotation) directly from video frames without requiring pre-calculated motion vectors. Uses phase correlation method in a given window.
+
+This filter analyzes frame-to-frame motion to estimate camera movement including translation (pan), scaling (zoom), and rotation. The output is compatible with DepanCompensate and DepanStabilise for stabilization workflows.
+
+#### Arguments
+
+- `clip` - Source video clip.
+
+- `trust` - Trust factor for motion estimation. Higher values make the filter more confident in its estimates. Default: 4.0.
+
+- `winx` - Width of the estimation window in pixels. Default: half of frame width.
+
+- `winy` - Height of the estimation window in pixels. Default: half of frame height.
+
+- `wleft` - Left position of the estimation window in pixels. Default: centered.
+
+- `wtop` - Top position of the estimation window in pixels. Default: centered.
+
+- `dxmax` - Maximum horizontal motion in pixels. Motion estimates beyond this limit are clamped. Default: 60.
+
+- `dymax` - Maximum vertical motion in pixels. Default: 40.
+
+- `zoommax` - Maximum zoom factor (as percentage deviation from 1.0). For example, 0.1 allows zoom from 0.9 to 1.1. Default: 0.1.
+
+- `stab` - Stabilization factor for motion smoothing. Higher values produce smoother motion estimates. Default: 0.5.
+
+- `pixaspect` - Pixel aspect ratio. Use 1.094 for standard PAL, 0.911 for standard NTSC. Default: 1.0.
+
+- `info` - Whether to display motion estimation info for debugging (0/1). Default: 0 (false).
+
+- `show` - Whether to show the estimation window (0/1). Useful for debugging window placement. Default: 0 (false).
+
+- `fields` - Whether the input is field-based video (0/1). For interlaced source, you must separate fields. Default: 0 (false).
+
+- `tff` - Top field first flag for field-based video (0/1). Only used when `fields` is true. Indicates field order.
+
+---
+
+### DepanCompensate
+
+Compensates for global motion (pan, zoom, rotation) estimated by DepanAnalyse or DepanEstimate. Applies geometric transform to compensate camera motion, useful for stabilization preprocessing or motion removal.
+
+The filter uses the motion data clip to apply the appropriate transformation to each frame.
+
+#### Arguments
+
+- `clip` - Source video clip to be compensated.
+
+- `data` - Motion data clip produced by DepanAnalyse or DepanEstimate.
+
+- `offset` - Time offset for compensation as a percentage of frame interval. Allows compensating for motion at slightly different time positions. Default: 0.0.
+
+- `subpixel` - Subpixel accuracy for compensation (0/1). When enabled, uses subpixel precision for smoother results. Default: 1 (true).
+
+- `pixaspect` - Pixel aspect ratio. Should match the value used during motion estimation. Default: 1.0.
+
+- `matchfields` - Match fields mode for interlaced video (0/1). When enabled, compensates for field differences. Default: 0 (false).
+
+- `mirror` - Mirror mode for filling borders after transform (0-255). Determines how to fill areas that become visible after geometric transformation. Higher values specify larger mirror margins. Default: 0.
+
+- `blur` - Blur amount for edge smoothing (0-255). Applies blur to reduce artifacts at transform boundaries. Default: 0.
+
+- `info` - Whether to display compensation info for debugging (0/1). Default: 0 (false).
+
+- `fields` - Whether the input is field-based video (0/1). Default: 0 (false).
+
+- `tff` - Top field first flag for field-based video (0/1). Only used when `fields` is true. Indicates field order.
+
+---
+
+### DepanStabilise
+
+Stabilizes video by smoothing global motion over time. Uses motion data from DepanAnalyse or DepanEstimate to remove unwanted camera shake while preserving intentional camera movements.
+
+The filter applies temporal smoothing to motion parameters, limiting maximum corrections to prevent over-stabilization artifacts. It can add zoom to fill borders that become visible after stabilization.
+
+#### Arguments
+
+- `clip` - Source video clip to be stabilized.
+
+- `data` - Motion data clip produced by DepanAnalyse or DepanEstimate.
+
+- `cutoff` - Cutoff frequency for motion smoothing in Hz. Lower values result in smoother motion (more aggressive stabilization). Default: 1.0.
+
+- `damping` - Damping factor for motion smoothing. Higher values reduce oscillation but may increase lag. Default: 0.9.
+
+- `initzoom` - Initial zoom factor to hide borders (e.g., 1.05 for 5% zoom). Default: 1.0 (no zoom).
+
+- `addzoom` - Whether to add dynamic zoom to completely fill the frame (0/1). When enabled, automatically adjusts zoom to hide all border areas. Default: 0 (false).
+
+- `prev` - Number of previous frames to consider for motion smoothing. Default: 3.
+
+- `next` - Number of next frames to consider for motion smoothing. Default: 3.
+
+- `mirror` - Mirror mode for filling borders (0-255). Determines how to fill areas that become visible after stabilization. Default: 0.
+
+- `blur` - Blur amount for edge smoothing (0-255). Default: 0.
+
+- `dxmax` - Maximum horizontal correction in pixels. Limits how much the filter can shift the frame horizontally. Default: 60.0.
+
+- `dymax` - Maximum vertical correction in pixels. Default: 40.0.
+
+- `zoommax` - Maximum additional zoom factor allowed. Combined with `initzoom`, this limits total zoom. Default: 0.1.
+
+- `rotmax` - Maximum rotation correction in degrees. Default: 3.0.
+
+- `subpixel` - Subpixel accuracy for stabilization (0/1). Default: 1 (true).
+
+- `pixaspect` - Pixel aspect ratio. Should match the value used during motion estimation. Default: 1.0.
+
+- `fitlast` - Whether to fit the last frame exactly (0/1). When enabled, ensures the last frame has no correction applied. Default: 0 (false).
+
+- `tzoom` - Time constant for zoom adaptation in seconds. Controls how quickly dynamic zoom adjusts. Default: 0.5.
+
+- `info` - Whether to display stabilization info for debugging (0/1). Default: 0 (false).
+
+- `method` - Stabilization method:
+  - 0: Frequency domain filtering (default).
+  - 1: Time domain filtering.
+
+- `fields` - Whether the input is field-based video (0/1). For interlaced source, you must separate fields before processing and weave after. Default: 0 (false).
