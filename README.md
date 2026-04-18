@@ -39,15 +39,15 @@ Zoomy MV tools, written in Rust.
   - [ ] Similar performance to C (benchmarks are dependent on Analyse performance)
 - [x] Finest
   - [x] Equivalent output to C
-  - [ ] Similar performance to C
+  - [ ] Similar performance to C (going to delay performance analysis for the rest of these until everything is working first)
 - [x] Flow
   - [x] Equivalent output to C
   - [ ] Similar performance to C
 - [x] FlowBlur
   - [x] Equivalent output to C
   - [ ] Similar performance to C
-- [ ] FlowInter
-  - [ ] Equivalent output to C
+- [x] FlowInter
+  - [x] Equivalent output to C
   - [ ] Similar performance to C
 - [ ] FlowFPS
   - [ ] Equivalent output to C

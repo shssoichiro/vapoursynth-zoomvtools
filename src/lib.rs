@@ -862,8 +862,8 @@ make_filter_function! {
 make_filter_function! {
     FlowInterFunction, "FlowInter"
     fn create_flow_inter<'core>(
-        _api: API,
-        _core: CoreRef<'core>,
+        api: API,
+        core: CoreRef<'core>,
         clip: Node<'core>,
         super_clip: Node<'core>,
         mvbw: Node<'core>,
@@ -876,7 +876,7 @@ make_filter_function! {
         opt: Option<i64>,
     ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
         let mvflowinter =
-            FlowInter::new(clip, super_clip, mvbw, mvfw, time, ml, blend, thscd1, thscd2)?;
+            FlowInter::new(api, core, clip, &super_clip, mvbw, mvfw, time, ml, blend, thscd1, thscd2)?;
 
         Ok(Some(Box::new(mvflowinter)))
     }

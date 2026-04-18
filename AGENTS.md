@@ -143,3 +143,5 @@ python scripts/benchmark.py super
 **`opt` parameter:** The C plugin has an `opt` parameter to its functions. The Rust plugin does not use this, instead automatically choosing the best available implementation based on auto-detected CPU flags, and allowing disabling SIMD via a Cargo feature. It exists in the Rust `src/lib.rs` only for compatibility reasons.
 
 **FlowBlur parity behavior:** `FlowBlur` frame scheduling must request backward vectors from `mvbw` at `n - delta` and forward vectors from `mvfw` at `n + delta`, and only when both offsets stay in range. Runtime fallback must return source frame when either direction is unusable (scene change) or ref offsets are out of range, matching C `MVFlowBlur.c`.
+
+**FlowInter >8-bit scene-change test caveat:** In synthetic scene-change scripts with `blend=0` and very low scene thresholds, C `core.mv.FlowInter` may differ from source for 10/16-bit clips (while still matching Rust parity). Keep strict `src == flowinter` fallback assertions limited to 8-bit unless test setup is revised.
