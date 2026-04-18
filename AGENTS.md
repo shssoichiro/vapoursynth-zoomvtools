@@ -139,3 +139,7 @@ python scripts/benchmark.py super
 **Degrain Benchmark Gotchas:** `select_degrain::<T, RADIUS>(w, h)` requires `RADIUS * 2` refs, `RADIUS * 2` stride entries, and `RADIUS * 2` weights. Strides are byte-based (`width * size_of::<T>()`). In `src/degrain/rust.rs`, output conversion uses `T::from(sum >> 8).expect("fits in T")`, so benchmark weights must avoid overflow (safe baseline: `w_src = 256`, all ref weights `0`).
 
 **Precommit requires sudo:** `just precommit` runs `just e2e` which calls `just install-debug`, using `sudo cp` to install the plugin to `/usr/lib/vapoursynth/`.
+
+**`opt` parameter:** The C plugin has an `opt` parameter to its functions. The Rust plugin does not use this, instead automatically choosing the best available implementation based on auto-detected CPU flags, and allowing disabling SIMD via a Cargo feature. It exists in the Rust `src/lib.rs` only for compatibility reasons.
+
+**FlowBlur parity behavior:** `FlowBlur` frame scheduling must request backward vectors from `mvbw` at `n - delta` and forward vectors from `mvfw` at `n + delta`, and only when both offsets stay in range. Runtime fallback must return source frame when either direction is unusable (scene change) or ref offsets are out of range, matching C `MVFlowBlur.c`.

@@ -132,6 +132,10 @@ pub struct FilterParams {
     pub time: Option<f64>,
     pub thscd1: Option<i64>,
     pub thscd2: Option<i64>,
+    // FlowBlur params
+    pub blur: Option<f64>,
+    pub prec: Option<i64>,
+    pub opt: Option<i64>,
 }
 
 impl FilterParams {
@@ -363,6 +367,30 @@ impl FilterParams {
         }
         if let Some(v) = self.tff {
             parts.push(format!("tff={}", v));
+        }
+
+        parts.join(", ")
+    }
+
+    /// Generate kwargs for FlowBlur filter.
+    /// Includes: blur, prec, thscd1, thscd2, opt
+    pub fn to_flow_blur_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.blur {
+            parts.push(format!("blur={:?}", v));
+        }
+        if let Some(v) = self.prec {
+            parts.push(format!("prec={}", v));
+        }
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
+        }
+        if let Some(v) = self.opt {
+            parts.push(format!("opt={}", v));
         }
 
         parts.join(", ")
@@ -671,6 +699,72 @@ r_flow.set_output(1)
         super_kwargs = super_kwargs,
         analyse_kwargs = analyse_kwargs,
         flow_kwargs = flow_kwargs,
+    )
+}
+
+/// Generate a comparison script for FlowBlur filter testing.
+/// This generates Super + backward/forward Analyse clips for both C and Rust, then applies FlowBlur.
+pub fn generate_flow_blur_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    flow_blur_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let mut analyse_params = analyse_params.clone();
+    let delta = analyse_params.delta.unwrap_or(1);
+    analyse_params.isb = None;
+    analyse_params.delta = None;
+    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
+        format!(", {}", analyse_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let flow_blur_kwargs = if !flow_blur_params.to_flow_blur_kwargs().is_empty() {
+        format!(", {}", flow_blur_params.to_flow_blur_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: Super -> Analyse -> FlowBlur
+c_super = core.mv.Super(clip{super_kwargs})
+c_mvbw = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})
+c_mvfw = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})
+c_flow_blur = core.mv.FlowBlur(clip, c_super, c_mvbw, c_mvfw{flow_blur_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> FlowBlur
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_mvbw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})
+r_mvfw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})
+r_flow_blur = core.zoomv.FlowBlur(clip, r_super, r_mvbw, r_mvfw{flow_blur_kwargs})
+
+c_flow_blur.set_output(0)
+r_flow_blur.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        flow_blur_kwargs = flow_blur_kwargs,
+        delta = delta,
     )
 }
 

@@ -23,7 +23,6 @@ impl FlowInter {
         blend: Option<i64>,
         thscd1: Option<i64>,
         thscd2: Option<i64>,
-        opt: Option<i64>,
     ) -> Result<Self> {
         todo!()
     }
