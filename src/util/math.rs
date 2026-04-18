@@ -29,3 +29,19 @@ pub fn round_ties_to_even(x: f32) -> f32 {
 pub fn median<T: Ord + Copy>(a: T, b: T, c: T) -> T {
     max(min(a, b), min(max(a, b), c))
 }
+
+#[must_use]
+const fn gcd_u64(mut x: u64, mut y: u64) -> u64 {
+    while y != 0 {
+        let t = x % y;
+        x = y;
+        y = t;
+    }
+    x
+}
+
+#[must_use]
+pub(crate) const fn reduce_fraction(num: u64, den: u64) -> (u64, u64) {
+    let gcd = gcd_u64(num, den);
+    (num / gcd, den / gcd)
+}

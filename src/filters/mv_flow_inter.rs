@@ -328,7 +328,7 @@ fn blend_plane<T: Pixel>(
     }
 }
 
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInter kernels. Keep Rust scalar for now.
+// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInter kernels.
 #[expect(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
@@ -419,7 +419,7 @@ fn flow_inter<T: Pixel>(
     }
 }
 
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInterExtra kernels. Keep Rust scalar for now.
+// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInterExtra kernels.
 #[expect(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"

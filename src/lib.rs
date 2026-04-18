@@ -101,6 +101,7 @@
 #![warn(clippy::mem_forget)]
 #![warn(clippy::mismatching_type_param_order)]
 #![warn(clippy::mixed_read_write_in_expression)]
+#![warn(clippy::must_use_candidate)]
 #![warn(clippy::mut_mut)]
 #![deny(clippy::non_send_fields_in_send_ty)]
 #![warn(clippy::path_buf_push_overwrite)]
@@ -885,8 +886,8 @@ make_filter_function! {
 make_filter_function! {
     FlowFPSFunction, "FlowFPS"
     fn create_flow_fps<'core>(
-        _api: API,
-        _core: CoreRef<'core>,
+        api: API,
+        core: CoreRef<'core>,
         clip: Node<'core>,
         super_clip: Node<'core>,
         mvbw: Node<'core>,
@@ -901,8 +902,10 @@ make_filter_function! {
         opt: Option<i64>,
     ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
         let mvflowfps = FlowFPS::new(
+            api,
+            core,
             clip,
-            super_clip,
+            &super_clip,
             mvbw,
             mvfw,
             num,
