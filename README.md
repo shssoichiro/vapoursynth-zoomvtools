@@ -40,16 +40,36 @@ Zoomy MV tools, written in Rust.
 - [x] Finest
   - [x] Equivalent output to C
   - [ ] Similar performance to C
-- [ ] Flow
+- [x] Flow
+  - [x] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] FlowBlur
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] FlowInter
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] FlowFPS
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] BlockFPS
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] SCDetection
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] DepanAnalyse
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] DepanEstimate
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] DepanCompensate
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 - [ ] DepanStabilise
+  - [ ] Equivalent output to C
+  - [ ] Similar performance to C
 
 ## Tracing
 
