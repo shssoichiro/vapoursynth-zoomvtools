@@ -7,8 +7,6 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use cfg_if::cfg_if;
-
 use crate::util::Pixel;
 
 /// Downscales an image by 2x using bilinear interpolation.
@@ -34,16 +32,13 @@ pub fn reduce_bilinear<T: Pixel>(
     dest_width: NonZeroUsize,
     dest_height: NonZeroUsize,
 ) {
-    cfg_if! {
-        if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
-            if crate::util::has_avx2() {
-                // SAFETY: We check for AVX2 first
-                unsafe {
-                    avx2::reduce_bilinear(dest, src, dest_pitch, src_pitch, dest_width, dest_height);
-                }
-                return;
-            }
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    if crate::util::has_avx2() {
+        // SAFETY: We check for AVX2 first
+        unsafe {
+            avx2::reduce_bilinear(dest, src, dest_pitch, src_pitch, dest_width, dest_height);
         }
+        return;
     }
 
     rust::reduce_bilinear(dest, src, dest_pitch, src_pitch, dest_width, dest_height);

@@ -16,34 +16,34 @@ src/util/
 ├── math/                # Low-level math helpers, intrinsics glue
 ├── plane.rs             # Plane-oriented helpers for filters/search
 ├── tests.rs             # util-level tests
-└── util.rs              # Module root: Pixel trait, get_dbg, cfg_if dispatch
+└── util.rs              # Module root: Pixel trait, get_dbg, cfg_select dispatch
 ```
 
 ## WHERE TO LOOK
 
-| Task | Location | Notes |
-|------|----------|-------|
-| SAD function selection | `block_functions.rs`, `../sad/` | `SadFn` typedef + kernel providers |
-| SATD function selection | `block_functions.rs`, `../satd/` | `SatdFn` typedef + kernel providers |
-| Luma sum selection | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels |
-| Pixel trait + conversions | `util.rs` | Generic pixel API for `u8`/`u16` |
-| CPU feature detection | `cpu.rs` | AVX2 capability gate |
-| Debug-checked indexing | `util.rs` | `get_dbg()` / `get_dbg_mut()` |
+| Task                      | Location                         | Notes                               |
+| ------------------------- | -------------------------------- | ----------------------------------- |
+| SAD function selection    | `block_functions.rs`, `../sad/`  | `SadFn` typedef + kernel providers  |
+| SATD function selection   | `block_functions.rs`, `../satd/` | `SatdFn` typedef + kernel providers |
+| Luma sum selection        | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels   |
+| Pixel trait + conversions | `util.rs`                        | Generic pixel API for `u8`/`u16`    |
+| CPU feature detection     | `cpu.rs`                         | AVX2 capability gate                |
+| Debug-checked indexing    | `util.rs`                        | `get_dbg()` / `get_dbg_mut()`       |
 
 ## CONVENTIONS (UTIL-SPECIFIC)
 
 - Function pointer aliases are canonical API: `SadFn`, `SatdFn`, `LumaSumFn`.
 - `BlockFunctions` for per-block/per-format function pointers chosen once, reused in loops.
-- Runtime dispatch: `cfg_if!` + `has_avx2()` gate at boundary, not inside inner loops.
+- Runtime dispatch: `#[cfg]` + `has_avx2()` gate at boundary, not inside inner loops.
 - `Pixel` trait is the generic seam for bit depth; helpers must support both `u8` and `u16`.
 - Keep function signatures dispatch-friendly (plain pointers/strides/dims), avoid closure-based hot-path APIs.
 - `get_dbg()` / `get_dbg_mut()` replace direct indexing: bounds-checked in debug, unchecked in release.
 
 ## ANTI-PATTERNS (UTIL)
 
-| Pattern | Status | Replacement |
-|---------|--------|-------------|
-| Rechecking CPU features inside pixel/block loops | FORBIDDEN | Select function pointers once, call directly |
-| Branching on bit depth in hot loops | WARN | Route via `Pixel` + preselected function pointer |
-| Allocating temporaries in per-block utility calls | WARN | Reuse caller-owned scratch storage |
-| Ad-hoc dispatch tables local to callers | DISCOURAGED | Centralize in `BlockFunctions` |
+| Pattern                                           | Status      | Replacement                                      |
+| ------------------------------------------------- | ----------- | ------------------------------------------------ |
+| Rechecking CPU features inside pixel/block loops  | FORBIDDEN   | Select function pointers once, call directly     |
+| Branching on bit depth in hot loops               | WARN        | Route via `Pixel` + preselected function pointer |
+| Allocating temporaries in per-block utility calls | WARN        | Reuse caller-owned scratch storage               |
+| Ad-hoc dispatch tables local to callers           | DISCOURAGED | Centralize in `BlockFunctions`                   |

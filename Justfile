@@ -49,6 +49,8 @@ bench-build:
 precommit:
     cargo fmt
     cargo clippy
+    cargo clippy --features no_simd
+    cargo clippy --features static_simd
     cargo clippy --tests
     just e2e
     just bench-build

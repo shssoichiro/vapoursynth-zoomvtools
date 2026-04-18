@@ -31,34 +31,34 @@ vapoursynth-zoomvtools/
 
 ## WHERE TO LOOK
 
-| Task              | Location                                        | Notes                                  |
-| ----------------- | ----------------------------------------------- | -------------------------------------- |
-| Add filter        | `src/filters/`, `src/lib.rs`                    | Follow `make_filter_function!` macro patterns |
-| Motion algorithms | `src/plane_of_blocks.rs`                        | Search patterns, predictors, DCT modes |
+| Task              | Location                                        | Notes                                           |
+| ----------------- | ----------------------------------------------- | ----------------------------------------------- |
+| Add filter        | `src/filters/`, `src/lib.rs`                    | Follow `make_filter_function!` macro patterns   |
+| Motion algorithms | `src/plane_of_blocks.rs`                        | Search patterns, predictors, DCT modes          |
 | SIMD optimization | `src/{sad,satd,degrain,reduce,refine}/`         | `rust.rs` + `avx2.rs` pattern, runtime dispatch |
-| Multi-resolution  | `src/mv_plane.rs`, `src/reduce/`, `src/refine/` | Pyramid levels, sub-pixel              |
-| Test patterns     | `src/tests.rs`                                  | `verify_asm!` macro for SIMD correctness |
-| E2E tests         | `tests/e2e_*.rs`, `tests/common/`               | Script generation, frame comparison    |
-| Benchmarks        | `benches/*.rs`, `scripts/benchmark.py`          | Criterion + hyperfine, deterministic seed |
+| Multi-resolution  | `src/mv_plane.rs`, `src/reduce/`, `src/refine/` | Pyramid levels, sub-pixel                       |
+| Test patterns     | `src/tests.rs`                                  | `verify_asm!` macro for SIMD correctness        |
+| E2E tests         | `tests/e2e_*.rs`, `tests/common/`               | Script generation, frame comparison             |
+| Benchmarks        | `benches/*.rs`, `scripts/benchmark.py`          | Criterion + hyperfine, deterministic seed       |
 
 ## CODE MAP
 
-| Symbol            | Type   | File                        | Role                                  |
-| ----------------- | ------ | --------------------------- | ------------------------------------- |
-| `PlaneOfBlocks`   | struct | `src/plane_of_blocks.rs`    | Core motion search engine             |
-| `Super`           | filter | `src/filters/mv_super.rs`   | Multi-resolution pyramid creation     |
-| `Analyse`         | filter | `src/filters/mv_analyse.rs` | Motion vector estimation              |
-| `MVGroupOfFrames` | struct | `src/mv_gof.rs`             | Temporal frame management             |
-| `Pixel`           | trait  | `src/util.rs`               | Generic u8/u16 pixel abstraction      |
-| `SearchType`      | enum   | `src/params.rs`             | Algorithm selection (Hex2, UMH, etc.) |
-| `BlockFunctions`  | struct | `src/util/block_functions.rs` | Per-block function pointer dispatch  |
-| `MVAnalysisData`  | struct | `src/filters/mv_analyse.rs` | Serialized vector clip metadata       |
+| Symbol            | Type   | File                          | Role                                  |
+| ----------------- | ------ | ----------------------------- | ------------------------------------- |
+| `PlaneOfBlocks`   | struct | `src/plane_of_blocks.rs`      | Core motion search engine             |
+| `Super`           | filter | `src/filters/mv_super.rs`     | Multi-resolution pyramid creation     |
+| `Analyse`         | filter | `src/filters/mv_analyse.rs`   | Motion vector estimation              |
+| `MVGroupOfFrames` | struct | `src/mv_gof.rs`               | Temporal frame management             |
+| `Pixel`           | trait  | `src/util.rs`                 | Generic u8/u16 pixel abstraction      |
+| `SearchType`      | enum   | `src/params.rs`               | Algorithm selection (Hex2, UMH, etc.) |
+| `BlockFunctions`  | struct | `src/util/block_functions.rs` | Per-block function pointer dispatch   |
+| `MVAnalysisData`  | struct | `src/filters/mv_analyse.rs`   | Serialized vector clip metadata       |
 
 ## CONVENTIONS (DEVIATIONS FROM STANDARD RUST)
 
 **Module Structure:** Uses `mod_module_files` - top-level modules stay as `src/util.rs`, NOT `src/util/mod.rs`. Nested modules (e.g., `reduce/average/`) DO use subdirectories. Enforced by `#![warn(clippy::mod_module_files)]`.
 
-**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `cfg_if!` checking `crate::util::has_avx2()`. No build.rs - dispatch is runtime, not compile-time (unless `static_simd` feature).
+**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `#[cfg]` and checking `crate::util::has_avx2()`. No build.rs - dispatch is runtime, not compile-time (unless `static_simd` feature).
 
 **Vector-field resize path:** `SimpleResize::resize()` is for `Pixel` component types (`u8`/`u16`). Signed motion vectors (`i16`) use `SimpleResize::resize_i16()` to preserve C-compatible vector clamping without relying on VapourSynth `Component` trait bounds.
 

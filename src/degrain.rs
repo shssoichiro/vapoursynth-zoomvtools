@@ -7,8 +7,6 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use cfg_if::cfg_if;
-
 use crate::util::Pixel;
 
 pub type DegrainFn = unsafe fn(
@@ -27,12 +25,9 @@ pub fn select_degrain<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
     height: NonZeroUsize,
 ) -> DegrainFn {
-    cfg_if! {
-        if #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))] {
-            if crate::util::has_avx2() {
-                return select_degrain_avx2::<T, RADIUS>(width, height);
-            }
-        }
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    if crate::util::has_avx2() {
+        return select_degrain_avx2::<T, RADIUS>(width, height);
     }
 
     select_degrain_rust::<T, RADIUS>(width, height)

@@ -19,7 +19,9 @@ mod mv_super;
 pub use mv_analyse::{Analyse, MVAnalysisData};
 pub use mv_block_fps::BlockFPS;
 pub use mv_compensate::Compensate;
-pub use mv_degrain::{Degrain, MAX_REFS_SIZE};
+pub use mv_degrain::Degrain;
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+pub use mv_degrain::MAX_REFS_SIZE;
 pub use mv_depan_analyse::DepanAnalyse;
 pub use mv_depan_compensate::DepanCompensate;
 pub use mv_depan_estimate::DepanEstimate;

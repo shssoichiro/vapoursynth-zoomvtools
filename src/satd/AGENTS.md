@@ -18,12 +18,12 @@ src/satd/
 
 ## WHERE TO LOOK
 
-| Area | File | Notes |
-|------|------|-------|
-| Scalar SATD | `rust.rs` | Baseline reference with Hadamard transform |
-| AVX2 SATD | `avx2.rs` | SIMD-optimized Hadamard + SAD |
+| Area          | File       | Notes                                                     |
+| ------------- | ---------- | --------------------------------------------------------- |
+| Scalar SATD   | `rust.rs`  | Baseline reference with Hadamard transform                |
+| AVX2 SATD     | `avx2.rs`  | SIMD-optimized Hadamard + SAD                             |
 | Test coverage | `tests.rs` | `get_satd_tests!` macro generates tests for both backends |
-| Dispatch | `satd.rs` | `cfg_if!` runtime CPU feature check |
+| Dispatch      | `satd.rs`  | `#[cfg]` + runtime CPU feature check                      |
 
 ## CONVENTIONS
 

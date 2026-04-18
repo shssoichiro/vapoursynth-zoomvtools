@@ -1,4 +1,5 @@
 mod block_functions;
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 mod cpu;
 mod math;
 mod plane;
@@ -8,7 +9,8 @@ mod tests;
 use std::{fmt::Display, num::NonZeroUsize, slice::SliceIndex};
 
 pub use block_functions::*;
-use cfg_if::cfg_if;
+
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 pub use cpu::*;
 pub use math::*;
 use num_traits::{AsPrimitive, PrimInt};
@@ -121,11 +123,19 @@ pub fn vs_bitblt<T: Pixel>(
 
 #[inline(always)]
 pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<[T]>>::Output {
-    cfg_if! {
-        if #[cfg(debug_assertions)] {
+    cfg_select! {
+        debug_assertions => {
             arr.get(index).expect("array index out of bounds")
-        } else {
-            unsafe{ arr.get_unchecked(index) }
+        }
+        _ => {
+             #[expect(
+                clippy::disallowed_methods,
+                reason = "this is a safe wrapper for this method"
+            )]
+            // SAFETY: checked in debug mode
+            unsafe {
+                arr.get_unchecked(index)
+            }
         }
     }
 }
@@ -135,22 +145,38 @@ pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
     arr: &mut [T],
     index: I,
 ) -> &mut <I as SliceIndex<[T]>>::Output {
-    cfg_if! {
-        if #[cfg(debug_assertions)] {
+    cfg_select! {
+        debug_assertions => {
             arr.get_mut(index).expect("array index out of bounds")
-        } else {
-            unsafe{ arr.get_unchecked_mut(index) }
+        }
+        _ => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "this is a safe wrapper for this method"
+            )]
+            // SAFETY: checked in debug mode
+            unsafe {
+                arr.get_unchecked_mut(index)
+            }
         }
     }
 }
 
 #[inline(always)]
 pub const fn split_at_mut_dbg<T>(arr: &mut [T], index: usize) -> (&mut [T], &mut [T]) {
-    cfg_if! {
-        if #[cfg(debug_assertions)] {
+    cfg_select! {
+        debug_assertions => {
             arr.split_at_mut(index)
-        } else {
-            unsafe{ arr.split_at_mut_unchecked(index) }
+        }
+        _ => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "this is a safe wrapper for this method"
+            )]
+            // SAFETY: checked in debug mode
+            unsafe {
+                arr.split_at_mut_unchecked(index)
+            }
         }
     }
 }
@@ -159,12 +185,20 @@ pub type PlaneSizeTuple = (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsi
 
 #[inline(always)]
 pub const fn opt_unwrap_dbg<T>(opt: Option<T>) -> T {
-    cfg_if! {
-        if #[cfg(debug_assertions)] {
+    cfg_select! {
+        debug_assertions => {
             #[expect(clippy::unwrap_used)]
             opt.unwrap()
-        } else {
-            unsafe{ opt.unwrap_unchecked() }
+        }
+        _ => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "this is a safe wrapper for this method"
+            )]
+            // SAFETY: checked in debug mode
+            unsafe {
+                opt.unwrap_unchecked()
+            }
         }
     }
 }
