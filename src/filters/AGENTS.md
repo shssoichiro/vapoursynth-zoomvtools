@@ -38,6 +38,7 @@ src/filters/
 - Constructor arg parsing: optional VS params as `Option<i64>`/`Option<f64>`/`Option<Node<'core>>`, defaults via `map_or(...)`, boolean flags via `is_none_or(...)`/`is_some_and(...)`, enum conversion via `TryFrom<i64>`.
 - Super-clip metadata: frame 0 properties (`Super_height`, `Super_hpad`, `Super_vpad`, `Super_pel`, `Super_modeyuv`, `Super_levels`). Consumers must validate before processing.
 - Vector-clip metadata: `MVTools_MVAnalysisData` (serialized `MVAnalysisData`) + `MVTools_vectors` (packed block vectors). Producers: Analyse/Recalculate. Consumers: Compensate/Recalculate.
+- Constructor-only metadata validation paths can rely on `MVTools_MVAnalysisData` alone; `MVTools_vectors` is only needed once runtime frame processing reads block vectors.
 - `MVAnalysisData` serialization: `bytes()` for write, `from_vector_clip()` for read, `scale_thscd()` for threshold scaling.
 - Degrain uses generic `<RADIUS>` struct; Degrain1-6 are separate `make_filter_function!` registrations with different arg counts (`RADIUS * 2` mvbw/mvfw nodes).
 

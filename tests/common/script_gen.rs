@@ -136,6 +136,13 @@ pub struct FilterParams {
     pub blend: Option<i64>,
     pub thscd1: Option<i64>,
     pub thscd2: Option<i64>,
+    // DepanAnalyse params
+    pub zoom: Option<i64>,
+    pub rot: Option<i64>,
+    pub pixaspect: Option<f64>,
+    pub error: Option<f64>,
+    pub wrong: Option<f64>,
+    pub zerow: Option<f64>,
     // FlowBlur params
     pub blur: Option<f64>,
     pub prec: Option<i64>,
@@ -533,6 +540,45 @@ impl FilterParams {
         }
         if let Some(v) = self.thscd2 {
             parts.push(format!("thscd2={}", v));
+        }
+
+        parts.join(", ")
+    }
+
+    /// Generate kwargs for DepanAnalyse filter.
+    /// Includes: zoom, rot, pixaspect, error, wrong, zerow, thscd1, thscd2, fields, tff
+    pub fn to_depan_analyse_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.zoom {
+            parts.push(format!("zoom={}", v));
+        }
+        if let Some(v) = self.rot {
+            parts.push(format!("rot={}", v));
+        }
+        if let Some(v) = self.pixaspect {
+            parts.push(format!("pixaspect={:?}", v));
+        }
+        if let Some(v) = self.error {
+            parts.push(format!("error={:?}", v));
+        }
+        if let Some(v) = self.wrong {
+            parts.push(format!("wrong={:?}", v));
+        }
+        if let Some(v) = self.zerow {
+            parts.push(format!("zerow={:?}", v));
+        }
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
+        }
+        if let Some(v) = self.fields {
+            parts.push(format!("fields={}", v));
+        }
+        if let Some(v) = self.tff {
+            parts.push(format!("tff={}", v));
         }
 
         parts.join(", ")
@@ -1194,6 +1240,63 @@ r_sc_detection.set_output(1)
         super_kwargs = super_kwargs,
         analyse_kwargs = analyse_kwargs,
         sc_detection_kwargs = sc_detection_kwargs,
+    )
+}
+
+pub fn generate_depan_analyse_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    depan_analyse_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
+        format!(", {}", analyse_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let depan_kwargs = if !depan_analyse_params.to_depan_analyse_kwargs().is_empty() {
+        format!(", {}", depan_analyse_params.to_depan_analyse_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: Super -> Analyse -> DepanAnalyse
+c_super = core.mv.Super(clip{super_kwargs})
+c_vectors = core.mv.Analyse(c_super{analyse_kwargs})
+c_depan = core.mv.DepanAnalyse(clip, c_vectors{depan_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> DepanAnalyse
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_vectors = core.zoomv.Analyse(r_super{analyse_kwargs})
+r_depan = core.zoomv.DepanAnalyse(clip, r_vectors{depan_kwargs})
+
+c_depan.set_output(0)
+r_depan.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        depan_kwargs = depan_kwargs,
     )
 }
 
