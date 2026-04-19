@@ -14,6 +14,7 @@ pub enum Subpel {
 }
 
 impl Subpel {
+    #[must_use]
     pub fn log(self) -> usize {
         u8::from(self) as usize >> 1
     }

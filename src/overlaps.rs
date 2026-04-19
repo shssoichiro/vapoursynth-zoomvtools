@@ -44,6 +44,7 @@ impl OverlapWindows {
     const WINDOW_SCALE: f32 = 2048.0;
     const WINDOW_VARIANTS: usize = 9;
 
+    #[must_use]
     pub fn new(nx: NonZeroUsize, ny: NonZeroUsize, ox: usize, oy: usize) -> Self {
         let nx_value = nx.get();
         let ny_value = ny.get();
@@ -107,6 +108,7 @@ impl OverlapWindows {
         }
     }
 
+    #[must_use]
     fn build_axis_windows(length: usize, overlap: usize) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
         let overlap = overlap.min(length);
 
@@ -139,19 +141,23 @@ impl OverlapWindows {
         (window, window_first, window_last)
     }
 
+    #[must_use]
     fn cosine_squared(value: f32) -> f32 {
         let cosine = (PI * value).cos();
         cosine * cosine
     }
 
+    #[must_use]
     const fn quantize_window(value: f32) -> u16 {
         value.mul_add(Self::WINDOW_SCALE, 0.5) as u16
     }
 
+    #[must_use]
     const fn size(&self) -> usize {
         self.nx.get() * self.ny.get()
     }
 
+    #[must_use]
     pub fn get_window(&self, i: usize) -> &[u16] {
         let size = self.size();
         get_dbg(&self.overlap_9_windows, (size * i)..)

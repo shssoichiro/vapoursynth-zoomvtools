@@ -43,6 +43,7 @@ pub struct SimpleResize {
 }
 
 impl SimpleResize {
+    #[must_use]
     pub fn new(
         dest_width: NonZeroUsize,
         dest_height: NonZeroUsize,

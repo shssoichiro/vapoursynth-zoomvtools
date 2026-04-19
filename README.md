@@ -49,8 +49,8 @@ Zoomy MV tools, written in Rust.
 - [x] FlowInter
   - [x] Equivalent output to C
   - [ ] Similar performance to C
-- [ ] FlowFPS
-  - [ ] Equivalent output to C
+- [x] FlowFPS
+  - [x] Equivalent output to C
   - [ ] Similar performance to C
 - [ ] BlockFPS
   - [ ] Equivalent output to C
