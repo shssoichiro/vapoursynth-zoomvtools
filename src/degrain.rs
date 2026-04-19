@@ -7,7 +7,7 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
 pub type DegrainFn = unsafe fn(
     dest: *mut u8,
@@ -21,7 +21,7 @@ pub type DegrainFn = unsafe fn(
 );
 
 #[must_use]
-pub fn select_degrain<T: PixelInt, const RADIUS: usize>(
+pub fn select_degrain<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
     height: NonZeroUsize,
 ) -> DegrainFn {
@@ -34,7 +34,7 @@ pub fn select_degrain<T: PixelInt, const RADIUS: usize>(
 }
 
 #[must_use]
-fn select_degrain_rust<T: PixelInt, const RADIUS: usize>(
+fn select_degrain_rust<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
     height: NonZeroUsize,
 ) -> DegrainFn {
@@ -72,7 +72,7 @@ fn select_degrain_rust<T: PixelInt, const RADIUS: usize>(
 
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 #[must_use]
-pub(super) fn select_degrain_avx2<T: PixelInt, const RADIUS: usize>(
+pub(super) fn select_degrain_avx2<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
     height: NonZeroUsize,
 ) -> DegrainFn {

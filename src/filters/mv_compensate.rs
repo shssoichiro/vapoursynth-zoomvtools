@@ -20,7 +20,7 @@ use crate::{
     mv_plane::MVPlane,
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, SceneChangeBehavior, Subpel},
-    util::{PixelInt, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut, vs_bitblt},
+    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut, vs_bitblt},
 };
 
 pub struct Compensate<'core> {
@@ -273,7 +273,7 @@ impl<'core> Compensate<'core> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: PixelInt>(
+    fn get_frame_internal<T: Pixel>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,
@@ -810,7 +810,7 @@ impl<'core> Compensate<'core> {
         Ok(dest.into())
     }
 
-    fn plane_loop_no_overlap<T: PixelInt, const PLANE: usize>(
+    fn plane_loop_no_overlap<T: Pixel, const PLANE: usize>(
         &self,
         blk_size_x: NonZeroUsize,
         blk_size_y: NonZeroUsize,
@@ -905,7 +905,7 @@ impl<'core> Compensate<'core> {
         }
     }
 
-    fn plane_loop_overlap<T: PixelInt, const PLANE: usize>(
+    fn plane_loop_overlap<T: Pixel, const PLANE: usize>(
         &self,
         height: NonZeroUsize,
         blk_size_x: NonZeroUsize,

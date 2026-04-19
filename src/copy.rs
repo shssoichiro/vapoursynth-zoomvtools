@@ -1,6 +1,6 @@
 use std::{num::NonZeroUsize, ptr::copy_nonoverlapping};
 
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
 pub type CopyFn = unsafe fn(
     dest: *mut u8,
@@ -10,7 +10,7 @@ pub type CopyFn = unsafe fn(
 );
 
 #[must_use]
-pub fn select_copy<T: PixelInt>(width: NonZeroUsize, height: NonZeroUsize) -> CopyFn {
+pub fn select_copy<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> CopyFn {
     match (width.get(), height.get()) {
         (2, 2) => copy_impl::<T, 2, 2>,
         (2, 4) => copy_impl::<T, 2, 4>,
@@ -43,7 +43,7 @@ pub fn select_copy<T: PixelInt>(width: NonZeroUsize, height: NonZeroUsize) -> Co
     }
 }
 
-unsafe fn copy_impl<T: PixelInt, const WIDTH: usize, const HEIGHT: usize>(
+unsafe fn copy_impl<T: Pixel, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
     src: *const u8,

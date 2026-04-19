@@ -2,10 +2,10 @@
 
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
 #[target_feature(enable = "avx2")]
-pub(super) fn reduce_triangle<T: PixelInt>(
+pub(super) fn reduce_triangle<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,

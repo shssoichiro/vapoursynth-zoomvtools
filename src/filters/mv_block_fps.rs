@@ -29,7 +29,7 @@ use crate::{
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, Subpel},
     resize::SimpleResize,
     util::{
-        FrameWindow, PixelInt, blend_plane, check_and_pad_mask_small, frame_window, get_dbg,
+        FrameWindow, Pixel, blend_plane, check_and_pad_mask_small, frame_window, get_dbg,
         get_dbg_mut, make_sad_mask_time, make_vector_occlusion_mask_time, median,
         output_num_frames, plane_with_padding, plane_with_padding_mut, reduce_fraction,
         resolve_target_fps,
@@ -181,7 +181,7 @@ fn mult_masks(
 
 // TODO: C `MaskFun_AVX2.cpp` has AVX2 ResultBlock kernels.
 #[expect(clippy::too_many_arguments, reason = "port C ResultBlock signature")]
-fn result_block<T: PixelInt>(
+fn result_block<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     mcb: &[T],
@@ -571,7 +571,7 @@ impl<'core> BlockFPS<'core> {
         Ok(frame.into())
     }
 
-    fn blended_fallback<T: PixelInt>(
+    fn blended_fallback<T: Pixel>(
         &self,
         core: CoreRef<'core>,
         src: &FrameRef<'core>,
@@ -612,7 +612,7 @@ impl<'core> BlockFPS<'core> {
         clippy::too_many_arguments,
         reason = "block loop needs all data slices"
     )]
-    fn plane_loop_no_overlap<T: PixelInt, const PLANE: usize>(
+    fn plane_loop_no_overlap<T: Pixel, const PLANE: usize>(
         &self,
         dst_plane: &mut [T],
         dst_stride: usize,
@@ -752,7 +752,7 @@ impl<'core> BlockFPS<'core> {
         clippy::too_many_arguments,
         reason = "overlap path needs full C parity state"
     )]
-    fn plane_loop_overlap<T: PixelInt, const PLANE: usize>(
+    fn plane_loop_overlap<T: Pixel, const PLANE: usize>(
         &self,
         dst_plane: &mut [T],
         dst_stride_bytes: NonZeroUsize,
@@ -923,7 +923,7 @@ impl<'core> BlockFPS<'core> {
         }
     }
 
-    fn get_frame_internal<T: PixelInt>(
+    fn get_frame_internal<T: Pixel>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,

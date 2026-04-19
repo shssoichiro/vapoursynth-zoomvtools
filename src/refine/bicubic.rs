@@ -7,7 +7,7 @@ mod tests;
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
 /// Performs horizontal bicubic interpolation for sub-pixel motion estimation refinement.
 ///
@@ -25,7 +25,7 @@ use crate::util::PixelInt;
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `bits_per_sample`: Bit depth of the pixel format for clamping
-pub fn refine_horizontal_bicubic<T: PixelInt>(
+pub fn refine_horizontal_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -67,7 +67,7 @@ pub fn refine_horizontal_bicubic<T: PixelInt>(
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `bits_per_sample`: Bit depth of the pixel format for clamping
-pub fn refine_vertical_bicubic<T: PixelInt>(
+pub fn refine_vertical_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

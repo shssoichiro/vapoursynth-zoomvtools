@@ -11,7 +11,7 @@ use crate::{
     mv_plane::MVPlane,
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
     util::{
-        PixelInt, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding_mut,
+        Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding_mut,
         plane_with_padding_split,
     },
 };
@@ -77,7 +77,7 @@ impl MVFrame {
         Ok(Self { planes, yuv_mode })
     }
 
-    pub(crate) fn reduce_to<T: PixelInt>(
+    pub(crate) fn reduce_to<T: Pixel>(
         &self,
         reduced_frame: &mut MVFrame,
         mode: MVPlaneSet,
@@ -113,7 +113,7 @@ impl MVFrame {
         }
     }
 
-    pub(crate) fn pad<T: PixelInt>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
+    pub(crate) fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
         for i in 0..3 {
             if let Some(plane) = self.planes.get_mut(i)
                 && (mode.bits() & (1 << i)) > 0
@@ -126,7 +126,7 @@ impl MVFrame {
         }
     }
 
-    pub(crate) fn refine<T: PixelInt>(
+    pub(crate) fn refine<T: Pixel>(
         &mut self,
         mode: MVPlaneSet,
         subpel: SubpelMethod,

@@ -3,9 +3,9 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use crate::util::{PixelInt, get_dbg, get_dbg_mut};
+use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
-pub(super) fn refine_horizontal_bicubic<T: PixelInt>(
+pub(super) fn refine_horizontal_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -45,7 +45,7 @@ pub(super) fn refine_horizontal_bicubic<T: PixelInt>(
     }
 }
 
-pub(super) fn refine_vertical_bicubic<T: PixelInt>(
+pub(super) fn refine_vertical_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

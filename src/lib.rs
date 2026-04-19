@@ -133,8 +133,8 @@ use vapoursynth::{
 };
 
 use crate::filters::{
-    BlockFPS, Compensate, Degrain, DepanAnalyse, DepanCompensate, DepanEstimate, DepanStabilise,
-    Finest, Flow, FlowBlur, FlowFPS, FlowInter, Mask, Recalculate, SCDetection,
+    BlockFPS, Compensate, Degrain, Finest, Flow, FlowBlur, FlowFPS, FlowInter, Mask, Recalculate,
+    SCDetection,
 };
 
 #[cfg(test)]
@@ -638,155 +638,6 @@ make_filter_function! {
 }
 
 make_filter_function! {
-    DepanAnalyseFunction, "DepanAnalyse"
-    fn create_depan_analyse<'core>(
-        _api: API,
-        _core: CoreRef<'core>,
-        clip: Node<'core>,
-        vectors: Node<'core>,
-        mask: Option<Node<'core>>,
-        zoom: Option<i64>,
-        rot: Option<i64>,
-        pixaspect: Option<f64>,
-        error: Option<f64>,
-        info: Option<i64>,
-        wrong: Option<f64>,
-        zerow: Option<f64>,
-        thscd1: Option<i64>,
-        thscd2: Option<i64>,
-        fields: Option<i64>,
-        tff: Option<i64>,
-    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
-        let mvdepananalyse = DepanAnalyse::new(
-            clip, vectors, mask, zoom, rot, pixaspect, error, info, wrong, zerow, thscd1, thscd2,
-            fields, tff,
-        )?;
-
-        Ok(Some(Box::new(mvdepananalyse)))
-    }
-}
-
-make_filter_function! {
-    DepanEstimateFunction, "DepanEstimate"
-    fn create_depan_estimate<'core>(
-        _api: API,
-        _core: CoreRef<'core>,
-        clip: Node<'core>,
-        trust: Option<f64>,
-        winx: Option<i64>,
-        winy: Option<i64>,
-        wleft: Option<i64>,
-        wtop: Option<i64>,
-        dxmax: Option<i64>,
-        dymax: Option<i64>,
-        zoommax: Option<f64>,
-        stab: Option<f64>,
-        pixaspect: Option<f64>,
-        info: Option<i64>,
-        show: Option<i64>,
-        fields: Option<i64>,
-        tff: Option<i64>,
-    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
-        let mvdepanestimate = DepanEstimate::new(
-            clip, trust, winx, winy, wleft, wtop, dxmax, dymax, zoommax, stab, pixaspect, info,
-            show, fields, tff,
-        )?;
-
-        Ok(Some(Box::new(mvdepanestimate)))
-    }
-}
-
-make_filter_function! {
-    DepanCompensateFunction, "DepanCompensate"
-    fn create_depan_compensate<'core>(
-        _api: API,
-        _core: CoreRef<'core>,
-        clip: Node<'core>,
-        data: Node<'core>,
-        offset: Option<f64>,
-        subpixel: Option<i64>,
-        pixaspect: Option<f64>,
-        matchfields: Option<i64>,
-        mirror: Option<i64>,
-        blur: Option<i64>,
-        info: Option<i64>,
-        fields: Option<i64>,
-        tff: Option<i64>,
-    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
-        let mvdepancompensate = DepanCompensate::new(
-            clip,
-            data,
-            offset,
-            subpixel,
-            pixaspect,
-            matchfields,
-            mirror,
-            blur,
-            info,
-            fields,
-            tff,
-        )?;
-
-        Ok(Some(Box::new(mvdepancompensate)))
-    }
-}
-
-make_filter_function! {
-    DepanStabiliseFunction, "DepanStabilise"
-    fn create_depan_stabilise<'core>(
-        _api: API,
-        _core: CoreRef<'core>,
-        clip: Node<'core>,
-        data: Node<'core>,
-        cutoff: Option<f64>,
-        damping: Option<f64>,
-        initzoom: Option<f64>,
-        addzoom: Option<i64>,
-        prev: Option<i64>,
-        next: Option<i64>,
-        mirror: Option<i64>,
-        blur: Option<i64>,
-        dxmax: Option<f64>,
-        dymax: Option<f64>,
-        zoommax: Option<f64>,
-        rotmax: Option<f64>,
-        subpixel: Option<i64>,
-        pixaspect: Option<f64>,
-        fitlast: Option<i64>,
-        tzoom: Option<f64>,
-        info: Option<i64>,
-        method: Option<i64>,
-        fields: Option<i64>,
-    ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
-        let mvdepanstabilise = DepanStabilise::new(
-            clip,
-            data,
-            cutoff,
-            damping,
-            initzoom,
-            addzoom,
-            prev,
-            next,
-            mirror,
-            blur,
-            dxmax,
-            dymax,
-            zoommax,
-            rotmax,
-            subpixel,
-            pixaspect,
-            fitlast,
-            tzoom,
-            info,
-            method,
-            fields,
-        )?;
-
-        Ok(Some(Box::new(mvdepanstabilise)))
-    }
-}
-
-make_filter_function! {
     FinestFunction, "Finest"
     #[allow(unused_variables)]
     fn create_finest<'core>(
@@ -1065,10 +916,6 @@ export_vapoursynth_plugin! {
         Degrain4Function::new(),
         Degrain5Function::new(),
         Degrain6Function::new(),
-        DepanAnalyseFunction::new(),
-        DepanEstimateFunction::new(),
-        DepanCompensateFunction::new(),
-        DepanStabiliseFunction::new(),
         FinestFunction::new(),
         FlowFunction::new(),
         FlowBlurFunction::new(),

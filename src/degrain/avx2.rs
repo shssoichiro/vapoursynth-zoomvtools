@@ -6,7 +6,7 @@ use std::mem::size_of;
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
-use crate::util::PixelInt;
+use crate::util::Pixel;
 use crate::{
     filters::MAX_REFS_SIZE,
     util::{get_dbg, get_dbg_mut},
@@ -195,7 +195,7 @@ pub(crate) unsafe fn degrain_u16<const RADIUS: usize, const WIDTH: usize, const 
 
 #[cfg(test)]
 #[target_feature(enable = "avx2")]
-pub(super) fn degrain_test<T: PixelInt>(
+pub(super) fn degrain_test<T: Pixel>(
     dest: &mut Vec<T>,
     width: NonZeroUsize,
     height: NonZeroUsize,

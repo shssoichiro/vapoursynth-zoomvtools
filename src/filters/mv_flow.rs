@@ -21,7 +21,7 @@ use crate::{
     filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
-    util::{PixelInt, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
+    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
 };
 
 enum FlowMode {
@@ -158,7 +158,7 @@ fn vector_small_mask_y_to_uv(v_small_y: &[i16], ratio_uv: usize) -> Vec<i16> {
         .collect()
 }
 
-fn flow_fetch<T: PixelInt>(
+fn flow_fetch<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     reference: &[T],
@@ -191,7 +191,7 @@ fn flow_fetch<T: PixelInt>(
     }
 }
 
-fn flow_shift<T: PixelInt>(
+fn flow_shift<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     reference: &[T],
@@ -469,7 +469,7 @@ impl<'core> Flow<'core> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: PixelInt>(
+    fn get_frame_internal<T: Pixel>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,

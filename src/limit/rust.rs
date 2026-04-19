@@ -3,9 +3,9 @@ use std::{
     num::NonZeroUsize,
 };
 
-use crate::util::{PixelInt, opt_unwrap_dbg};
+use crate::util::{Pixel, opt_unwrap_dbg};
 
-pub unsafe fn limit_changes<T: PixelInt>(
+pub unsafe fn limit_changes<T: Pixel>(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
     src: *const u8,

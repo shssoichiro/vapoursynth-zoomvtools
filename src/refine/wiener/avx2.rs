@@ -6,10 +6,10 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use crate::{simd::_MM_SHUFFLE, util::PixelInt};
+use crate::{simd::_MM_SHUFFLE, util::Pixel};
 
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn refine_horizontal_wiener<T: PixelInt>(
+pub(super) unsafe fn refine_horizontal_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -39,7 +39,7 @@ pub(super) unsafe fn refine_horizontal_wiener<T: PixelInt>(
 }
 
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn refine_vertical_wiener<T: PixelInt>(
+pub(super) unsafe fn refine_vertical_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

@@ -1,8 +1,8 @@
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use crate::util::{PixelInt, get_dbg, get_dbg_mut};
+use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
-pub(super) fn refine_horizontal_bilinear<T: PixelInt>(
+pub(super) fn refine_horizontal_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -27,7 +27,7 @@ pub(super) fn refine_horizontal_bilinear<T: PixelInt>(
     }
 }
 
-pub(super) fn refine_vertical_bilinear<T: PixelInt>(
+pub(super) fn refine_vertical_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -51,7 +51,7 @@ pub(super) fn refine_vertical_bilinear<T: PixelInt>(
     dest_row.copy_from_slice(src_row);
 }
 
-pub(super) fn refine_diagonal_bilinear<T: PixelInt>(
+pub(super) fn refine_diagonal_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

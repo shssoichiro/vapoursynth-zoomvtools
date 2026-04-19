@@ -58,18 +58,8 @@ Zoomy MV tools, written in Rust.
 - [x] SCDetection
   - [x] Equivalent output to C
   - [x] Similar performance to C (no performance intensive code)
-- [x] DepanAnalyse
-  - [x] Equivalent output to C (as far as I know--C filter always segfaults)
-  - [x] Similar performance to C (N/A)
-- [x] DepanEstimate
-  - [x] Equivalent output to C (mostly--fixes some C bugs)
-  - [ ] Similar performance to C
-- [ ] DepanCompensate
-  - [ ] Equivalent output to C
-  - [ ] Similar performance to C
-- [ ] DepanStabilise
-  - [ ] Equivalent output to C
-  - [ ] Similar performance to C
+
+The Depan\* filters in the C plugin all appear to have major bugs. Some segfault on all inputs. Therefore, these will not be ported.
 
 ## Tracing
 

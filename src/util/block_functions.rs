@@ -6,7 +6,7 @@
 
 use std::num::NonZeroUsize;
 
-use super::PixelInt;
+use super::Pixel;
 use crate::{
     luma::{LumaSumFn, select_luma_sum},
     sad::{SadFn, select_sad},
@@ -39,7 +39,7 @@ pub struct BlockFunctions {
 /// # Panics
 /// Panics if any of the block sizes are not supported by the respective functions.
 #[must_use]
-pub fn select_block_functions<T: PixelInt>(
+pub fn select_block_functions<T: Pixel>(
     blk_size_x: NonZeroUsize,
     blk_size_y: NonZeroUsize,
     chroma_blk_x: NonZeroUsize,

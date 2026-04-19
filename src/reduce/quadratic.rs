@@ -7,7 +7,7 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
 /// Downscales an image by 2x using quadratic interpolation.
 ///
@@ -28,7 +28,7 @@ use crate::util::PixelInt;
 /// - `src_pitch`: Number of pixels per row in the source buffer
 /// - `dest_width`: Width of the destination image (half of source width)
 /// - `dest_height`: Height of the destination image (half of source height)
-pub fn reduce_quadratic<T: PixelInt>(
+pub fn reduce_quadratic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,

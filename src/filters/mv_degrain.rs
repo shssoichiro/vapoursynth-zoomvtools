@@ -24,7 +24,7 @@ use crate::{
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, PlaneSelection, Subpel},
     util::{
-        PixelInt, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut,
+        Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut,
         vs_bitblt,
     },
 };
@@ -341,7 +341,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: PixelInt>(
+    fn get_frame_internal<T: Pixel>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,
@@ -871,7 +871,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         }
     }
 
-    fn plane_loop_no_overlap<T: PixelInt, const PLANE: usize>(
+    fn plane_loop_no_overlap<T: Pixel, const PLANE: usize>(
         &self,
         blk_size_x: NonZeroUsize,
         blk_size_y: NonZeroUsize,
@@ -1005,7 +1005,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         }
     }
 
-    fn plane_loop_overlap<T: PixelInt, const PLANE: usize>(
+    fn plane_loop_overlap<T: Pixel, const PLANE: usize>(
         &self,
         blk_size_x: NonZeroUsize,
         blk_size_y: NonZeroUsize,
@@ -1196,7 +1196,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         }
     }
 
-    fn use_block<'a, T: PixelInt, const PLANE: usize>(
+    fn use_block<'a, T: Pixel, const PLANE: usize>(
         &self,
         refs: &mut SmallVec<[&'a [T]; MAX_REFS_SIZE]>,
         strides: &mut SmallVec<[NonZeroUsize; MAX_REFS_SIZE]>,

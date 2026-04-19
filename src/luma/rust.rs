@@ -3,11 +3,11 @@ use std::mem::size_of;
 use std::{num::NonZeroUsize, slice};
 
 #[cfg(test)]
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
 #[cfg(test)]
 #[must_use]
-pub(super) fn luma_sum<T: PixelInt>(
+pub(super) fn luma_sum<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],

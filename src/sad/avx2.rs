@@ -6,12 +6,12 @@ use std::mem::size_of;
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
 #[cfg(test)]
 #[must_use]
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn get_sad<T: PixelInt>(
+pub(super) unsafe fn get_sad<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],

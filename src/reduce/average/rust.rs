@@ -1,8 +1,8 @@
 use std::num::NonZeroUsize;
 
-use crate::util::PixelInt;
+use crate::util::Pixel;
 
-pub(super) fn reduce_average<T: PixelInt>(
+pub(super) fn reduce_average<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,

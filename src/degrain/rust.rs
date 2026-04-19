@@ -2,9 +2,9 @@
 use std::mem::size_of;
 use std::num::NonZeroUsize;
 
-use crate::util::{PixelInt, get_dbg, get_dbg_mut, opt_unwrap_dbg};
+use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg};
 
-pub unsafe fn degrain<T: PixelInt, const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
+pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
     src: *const u8,
@@ -63,7 +63,7 @@ pub unsafe fn degrain<T: PixelInt, const RADIUS: usize, const WIDTH: usize, cons
 }
 
 #[cfg(test)]
-pub(super) fn degrain_test<T: PixelInt>(
+pub(super) fn degrain_test<T: Pixel>(
     dest: &mut Vec<T>,
     width: NonZeroUsize,
     height: NonZeroUsize,

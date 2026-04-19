@@ -26,7 +26,7 @@ use crate::{
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
     util::{
-        PixelInt, blend_plane, check_and_pad_mask_small, frame_window, get_dbg, get_dbg_mut,
+        Pixel, blend_plane, check_and_pad_mask_small, frame_window, get_dbg, get_dbg_mut,
         make_vector_occlusion_mask_time, output_num_frames, plane_with_padding,
         plane_with_padding_mut, reduce_fraction, resolve_target_fps,
     },
@@ -151,7 +151,7 @@ fn vector_small_mask_y_to_uv(v_small_y: &[i16], ratio_uv: usize) -> Vec<i16> {
         .collect()
 }
 
-fn sample_plane<T: PixelInt>(
+fn sample_plane<T: Pixel>(
     plane: &[T],
     stride: usize,
     origin_offset: isize,
@@ -176,7 +176,7 @@ fn sample_plane<T: PixelInt>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
-fn flow_inter_simple<T: PixelInt>(
+fn flow_inter_simple<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     backward: &[T],
@@ -269,7 +269,7 @@ fn flow_inter_simple<T: PixelInt>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
-fn flow_inter<T: PixelInt>(
+fn flow_inter<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     backward: &[T],
@@ -360,7 +360,7 @@ fn flow_inter<T: PixelInt>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
-fn flow_inter_extra<T: PixelInt>(
+fn flow_inter_extra<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     backward: &[T],
@@ -735,7 +735,7 @@ impl<'core> FlowFPS<'core> {
         })
     }
 
-    fn get_frame_internal<T: PixelInt>(
+    fn get_frame_internal<T: Pixel>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,
@@ -1310,7 +1310,7 @@ impl<'core> FlowFPS<'core> {
         Ok(dst.into())
     }
 
-    fn blended_fallback<T: PixelInt>(
+    fn blended_fallback<T: Pixel>(
         &self,
         core: CoreRef<'core>,
         src: &FrameRef<'core>,

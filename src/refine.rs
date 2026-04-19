@@ -16,7 +16,7 @@ pub use wiener::{refine_horizontal_wiener, refine_vertical_wiener};
 use crate::{
     mv_plane::MVPlane,
     pad::pad_reference_frame,
-    util::{PixelInt, get_dbg, get_dbg_mut},
+    util::{Pixel, get_dbg, get_dbg_mut},
 };
 
 /// Function pointer type for sub-pixel refinement functions.
@@ -44,7 +44,7 @@ impl MVPlane {
     /// - `src_2x_pitch`: Number of pixels per row in the upsampled source
     /// - `is_ext_padded`: Whether external padding has already been applied
     /// - `dest`: Destination buffer to store sub-pixel samples
-    pub fn refine_ext_pel2<T: PixelInt>(
+    pub fn refine_ext_pel2<T: Pixel>(
         &mut self,
         mut src_2x: &[T],
         src_2x_pitch: NonZeroUsize,
@@ -109,7 +109,7 @@ impl MVPlane {
     /// - `src_2x_pitch`: Number of pixels per row in the upsampled source
     /// - `is_ext_padded`: Whether external padding has already been applied
     /// - `dest`: Destination buffer to store sub-pixel samples
-    pub fn refine_ext_pel4<T: PixelInt>(
+    pub fn refine_ext_pel4<T: Pixel>(
         &mut self,
         mut src_2x: &[T],
         src_2x_pitch: NonZeroUsize,
