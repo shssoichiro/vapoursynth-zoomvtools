@@ -61,8 +61,8 @@ Zoomy MV tools, written in Rust.
 - [x] DepanAnalyse
   - [x] Equivalent output to C (as far as I know--C filter always segfaults)
   - [x] Similar performance to C (N/A)
-- [ ] DepanEstimate
-  - [ ] Equivalent output to C
+- [x] DepanEstimate
+  - [x] Equivalent output to C (mostly--fixes some C bugs)
   - [ ] Similar performance to C
 - [ ] DepanCompensate
   - [ ] Equivalent output to C

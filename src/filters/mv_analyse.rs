@@ -20,7 +20,7 @@ use crate::{
     group_of_planes::GroupOfPlanes,
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
-    util::Pixel,
+    util::PixelInt,
 };
 
 pub const PROP_MVANALYSISDATA: &str = "MVTools_MVAnalysisData";
@@ -695,7 +695,7 @@ impl<'core> Analyse<'core> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: Pixel>(
+    fn get_frame_internal<T: PixelInt>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,

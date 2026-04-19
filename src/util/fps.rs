@@ -4,7 +4,7 @@ mod tests;
 use anyhow::{Result, anyhow, ensure};
 use vapoursynth::video_info::Framerate;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, reduce_fraction};
+use crate::util::{PixelInt, get_dbg, get_dbg_mut, reduce_fraction};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FrameWindow {
@@ -53,7 +53,7 @@ pub fn frame_window(n: usize, fa: u64, fb: u64, off: usize) -> FrameWindow {
     clippy::too_many_arguments,
     reason = "shared FPS blend helper mirrors C usage"
 )]
-pub fn blend_plane<T: Pixel>(
+pub fn blend_plane<T: PixelInt>(
     dst: &mut [T],
     src: &[T],
     reference: &[T],

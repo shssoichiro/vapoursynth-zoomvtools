@@ -7,7 +7,7 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 pub type LimitChangesFn = unsafe fn(
     dest: *mut u8,
@@ -20,7 +20,7 @@ pub type LimitChangesFn = unsafe fn(
 );
 
 #[must_use]
-pub fn select_limit_changes<T: Pixel>() -> LimitChangesFn {
+pub fn select_limit_changes<T: PixelInt>() -> LimitChangesFn {
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
         return match std::mem::size_of::<T>() {

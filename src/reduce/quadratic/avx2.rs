@@ -2,10 +2,10 @@
 
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 #[target_feature(enable = "avx2")]
-pub(super) fn reduce_quadratic<T: Pixel>(
+pub(super) fn reduce_quadratic<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,

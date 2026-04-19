@@ -7,7 +7,7 @@ mod tests;
 
 use std::{mem::size_of, num::NonZeroUsize};
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 /// Function pointer for luma_sum with block size baked in.
 pub type LumaSumFn = unsafe fn(src: *const u8, src_pitch: NonZeroUsize) -> u64;
@@ -17,7 +17,7 @@ pub type LumaSumFn = unsafe fn(src: *const u8, src_pitch: NonZeroUsize) -> u64;
 /// # Panics
 /// Panics if the block size is not supported.
 #[must_use]
-pub fn select_luma_sum<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> LumaSumFn {
+pub fn select_luma_sum<T: PixelInt>(width: NonZeroUsize, height: NonZeroUsize) -> LumaSumFn {
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
         return match (size_of::<T>(), width.get(), height.get()) {

@@ -21,7 +21,37 @@ use num_traits::{AsPrimitive, PrimInt};
 pub use plane::*;
 use vapoursynth::prelude::Component;
 
-pub trait Pixel:
+/// Represents a pixel that can be `u8`, `u16`, or `f32``
+pub trait PixelIntOrFloat:
+    Component
+    + Copy
+    + Clone
+    + Default
+    + Send
+    + Sync
+    + Display
+    + AsPrimitive<f32>
+    + AsPrimitive<f64>
+    + 'static
+{
+}
+
+impl<T> PixelIntOrFloat for T where
+    T: Component
+        + Copy
+        + Clone
+        + Default
+        + Send
+        + Sync
+        + Display
+        + AsPrimitive<f32>
+        + AsPrimitive<f64>
+        + 'static
+{
+}
+
+/// Represents a pixel that can be `u8` or `u16`
+pub trait PixelInt:
     Component
     + Copy
     + Clone
@@ -44,7 +74,7 @@ pub trait Pixel:
     fn from_u32_or_max_value(value: u32) -> Self;
 }
 
-impl<T> Pixel for T
+impl<T> PixelInt for T
 where
     T: Component
         + Copy
@@ -98,7 +128,7 @@ where
 /// # Performance
 /// - **Fast path**: When `src_stride == dest_stride == row_size`, uses single bulk copy
 /// - **Standard path**: Copies row by row when strides differ, handling padding correctly
-pub fn vs_bitblt<T: Pixel>(
+pub fn vs_bitblt<T: PixelInt>(
     dest: &mut [T],
     dest_stride_pixels: NonZeroUsize,
     src: &[T],

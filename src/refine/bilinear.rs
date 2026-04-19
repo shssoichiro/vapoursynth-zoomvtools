@@ -7,7 +7,7 @@ mod tests;
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 /// Performs horizontal bilinear interpolation for sub-pixel motion estimation refinement.
 ///
@@ -25,7 +25,7 @@ use crate::util::Pixel;
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `_bits_per_sample`: Unused parameter for API consistency
-pub fn refine_horizontal_bilinear<T: Pixel>(
+pub fn refine_horizontal_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -61,7 +61,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `_bits_per_sample`: Unused parameter for API consistency
-pub fn refine_vertical_bilinear<T: Pixel>(
+pub fn refine_vertical_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -97,7 +97,7 @@ pub fn refine_vertical_bilinear<T: Pixel>(
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `_bits_per_sample`: Unused parameter for API consistency
-pub fn refine_diagonal_bilinear<T: Pixel>(
+pub fn refine_diagonal_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

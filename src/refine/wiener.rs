@@ -7,7 +7,7 @@ mod tests;
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 /// Performs horizontal Wiener filtering for sub-pixel motion estimation refinement.
 ///
@@ -27,7 +27,7 @@ use crate::util::Pixel;
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `bits_per_sample`: Bit depth of the pixel format for clamping
-pub fn refine_horizontal_wiener<T: Pixel>(
+pub fn refine_horizontal_wiener<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -70,7 +70,7 @@ pub fn refine_horizontal_wiener<T: Pixel>(
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `bits_per_sample`: Bit depth of the pixel format for clamping
-pub fn refine_vertical_wiener<T: Pixel>(
+pub fn refine_vertical_wiener<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

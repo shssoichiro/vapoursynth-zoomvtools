@@ -17,7 +17,7 @@ use crate::{
     mv_gof::MVGroupOfFrames,
     mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
+    util::{PixelInt, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
 };
 
 /// Get source clip and prepare special "super" clip with multilevel
@@ -239,7 +239,7 @@ impl<'core> Super<'core> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: Pixel>(
+    fn get_frame_internal<T: PixelInt>(
         &self,
         core: vapoursynth::core::CoreRef<'core>,
         context: vapoursynth::plugins::FrameContext,

@@ -18,10 +18,10 @@ use crate::{
     mv_gof::MVGroupOfFrames,
     mv_plane::MVPlane,
     params::{MVPlaneSet, Subpel},
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut, vs_bitblt},
+    util::{PixelInt, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut, vs_bitblt},
 };
 
-fn merge_planes_to_big<T: Pixel, const PEL: usize>(
+fn merge_planes_to_big<T: PixelInt, const PEL: usize>(
     dst: &mut [T],
     dst_pitch: NonZeroUsize,
     src: &[T],
@@ -45,7 +45,7 @@ fn merge_planes_to_big<T: Pixel, const PEL: usize>(
     }
 }
 
-fn merge_4_planes_to_big<T: Pixel>(
+fn merge_4_planes_to_big<T: PixelInt>(
     dst: &mut [T],
     dst_pitch: NonZeroUsize,
     src: &[T],
@@ -54,7 +54,7 @@ fn merge_4_planes_to_big<T: Pixel>(
     merge_planes_to_big::<T, 2>(dst, dst_pitch, src, plane);
 }
 
-fn merge_16_planes_to_big<T: Pixel>(
+fn merge_16_planes_to_big<T: PixelInt>(
     dst: &mut [T],
     dst_pitch: NonZeroUsize,
     src: &[T],
@@ -191,7 +191,7 @@ impl<'core> Finest<'core> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: Pixel>(
+    fn get_frame_internal<T: PixelInt>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,

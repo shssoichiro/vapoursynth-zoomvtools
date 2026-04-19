@@ -2,13 +2,13 @@ use core::slice;
 
 use anyhow::Result;
 use vapoursynth::frame::Frame;
-
-use crate::util::Pixel;
+use vapoursynth::prelude::Component;
 
 /// Gets a slice to the plane's data including its padding.
 /// The `plane` function in Vapoursynth fails if a plane has padding,
 /// but we need access to the padding, so we use this function to do so.
-pub fn plane_with_padding<'a, T: Pixel>(frame: &'a Frame, plane: usize) -> Result<&'a [T]> {
+/// Works for any valid pixel component (`u8`, `u16`, `f32`, ...).
+pub fn plane_with_padding<'a, T: Component>(frame: &'a Frame, plane: usize) -> Result<&'a [T]> {
     let data_ptr = frame.data_ptr(plane);
     let stride = frame.stride(plane);
     let height = frame.height(plane);
@@ -21,7 +21,7 @@ pub fn plane_with_padding<'a, T: Pixel>(frame: &'a Frame, plane: usize) -> Resul
 /// Gets a slice to the plane's data including its padding.
 /// The `plane` function in Vapoursynth fails if a plane has padding,
 /// but we need access to the padding, so we use this function to do so.
-pub fn plane_with_padding_mut<'a, T: Pixel>(
+pub fn plane_with_padding_mut<'a, T: Component>(
     frame: &'a mut Frame,
     plane: usize,
 ) -> Result<&'a mut [T]> {
@@ -44,7 +44,7 @@ pub fn plane_with_padding_mut<'a, T: Pixel>(
 /// # Safety
 /// `plane_a` and `plane_b` must be different plane indices. Passing the same
 /// index would create aliasing mutable references (undefined behavior).
-pub unsafe fn planes_with_padding_mut_2<'a, T: Pixel>(
+pub unsafe fn planes_with_padding_mut_2<'a, T: Component>(
     frame: &'a mut Frame,
     plane_a: usize,
     plane_b: usize,
@@ -82,7 +82,7 @@ pub unsafe fn planes_with_padding_mut_2<'a, T: Pixel>(
 /// The caller must ensure that the returned slices do not overlap in their actual usage.
 /// While both slices reference the same underlying memory, they should be used to access
 /// different logical regions (e.g., source data vs destination data within the plane).
-pub unsafe fn plane_with_padding_split<'a, T: Pixel>(
+pub unsafe fn plane_with_padding_split<'a, T: Component>(
     frame: &'a mut Frame,
     plane: usize,
 ) -> Result<(&'a [T], &'a mut [T])> {

@@ -13,11 +13,11 @@ use crate::{
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MotionFlags, PenaltyScaling, SearchType, Subpel},
     plane_of_blocks::{MvsOutput, PlaneOfBlocks},
-    util::{Pixel, get_dbg, get_dbg_mut, median},
+    util::{PixelInt, get_dbg, get_dbg_mut, median},
 };
 
 #[allow(dead_code)]
-pub struct GroupOfPlanes<T: Pixel> {
+pub struct GroupOfPlanes<T: PixelInt> {
     pub blk_size_x: NonZeroUsize,
     pub blk_size_y: NonZeroUsize,
     pub level_count: usize,
@@ -29,7 +29,7 @@ pub struct GroupOfPlanes<T: Pixel> {
     planes: Vec<PlaneOfBlocks<T>>,
 }
 
-impl<T: Pixel> GroupOfPlanes<T> {
+impl<T: PixelInt> GroupOfPlanes<T> {
     pub fn new(
         blk_size_x: NonZeroUsize,
         blk_size_y: NonZeroUsize,

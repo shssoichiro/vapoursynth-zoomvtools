@@ -16,7 +16,7 @@ use crate::{
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
     util::{
-        BlockFunctions, Pixel, get_dbg, get_dbg_mut, median, plane_with_padding,
+        BlockFunctions, PixelInt, get_dbg, get_dbg_mut, median, plane_with_padding,
         select_block_functions,
     },
 };
@@ -27,7 +27,7 @@ const MAX_BLOCK_SIZE: usize = 128 * 128;
 const MAX_PREDICTOR: usize = 5;
 
 #[allow(dead_code)]
-pub(crate) struct PlaneOfBlocks<T: Pixel> {
+pub(crate) struct PlaneOfBlocks<T: PixelInt> {
     pub pel: Subpel,
     pub log_pel: u8,
     pub log_scale: usize,
@@ -113,7 +113,7 @@ pub(crate) struct PlaneOfBlocks<T: Pixel> {
     blk_idx: usize,
 }
 
-impl<T: Pixel> PlaneOfBlocks<T> {
+impl<T: PixelInt> PlaneOfBlocks<T> {
     #[must_use]
     pub fn new(
         blk_x: NonZeroUsize,

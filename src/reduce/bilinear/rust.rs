@@ -1,8 +1,8 @@
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
-pub(super) fn reduce_bilinear<T: Pixel>(
+pub(super) fn reduce_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,
@@ -34,7 +34,7 @@ pub(super) fn reduce_bilinear<T: Pixel>(
 /// vertically. It uses different weights for edge pixels versus middle pixels
 /// to maintain image quality. Edge lines use simple averaging, while middle
 /// lines use a weighted filter that considers 4 vertical neighbors.
-unsafe fn reduce_bilinear_vertical<T: Pixel>(
+unsafe fn reduce_bilinear_vertical<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,
@@ -83,7 +83,7 @@ unsafe fn reduce_bilinear_vertical<T: Pixel>(
 /// horizontally on the already vertically-filtered data. It modifies the buffer
 /// in-place, using different weights for edge pixels versus middle pixels.
 /// Edge columns use simple averaging, while middle columns use a weighted filter.
-unsafe fn reduce_bilinear_horizontal_inplace<T: Pixel>(
+unsafe fn reduce_bilinear_horizontal_inplace<T: PixelInt>(
     dest: &mut [T],
     dest_pitch: NonZeroUsize,
     dest_width: NonZeroUsize,

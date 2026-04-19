@@ -6,13 +6,13 @@ use std::mem::size_of;
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
-use crate::util::Pixel;
+use crate::util::PixelInt;
 use crate::util::get_dbg_mut;
 
 #[cfg(test)]
 #[must_use]
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn get_satd<T: Pixel>(
+pub(super) unsafe fn get_satd<T: PixelInt>(
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],

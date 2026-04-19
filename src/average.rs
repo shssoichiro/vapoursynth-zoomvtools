@@ -5,7 +5,7 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 /// Averages two images pixel by pixel, blending them together.
 ///
@@ -20,7 +20,7 @@ use crate::util::Pixel;
 /// - `pitch`: Number of pixels per row (including any padding)
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
-pub fn average2<T: Pixel>(
+pub fn average2<T: PixelInt>(
     dest: &mut [T],
     src1: &[T],
     src2: &[T],

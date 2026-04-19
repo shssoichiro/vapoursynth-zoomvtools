@@ -41,6 +41,10 @@ src/filters/
 - Constructor-only metadata validation paths can rely on `MVTools_MVAnalysisData` alone; `MVTools_vectors` is only needed once runtime frame processing reads block vectors.
 - `MVAnalysisData` serialization: `bytes()` for write, `from_vector_clip()` for read, `scale_thscd()` for threshold scaling.
 - Degrain uses generic `<RADIUS>` struct; Degrain1-6 are separate `make_filter_function!` registrations with different arg counts (`RADIUS * 2` mvbw/mvfw nodes).
+- `DepanEstimate` merges C Stage1/Stage2/Stage3 into one filter. `get_frame(n)` computes per-frame motion for `{n-1, n, n+1}` so Stage-3 scene-change gating can compare neighbor trust values.
+- `DepanEstimate` FFT execution is serialized via `Mutex<R2CPlan32>` / `Mutex<C2RPlan32>` on filter struct. Keep `// HAZARD(perf): ...` notes near lock sites; this is known fmParallel bottleneck.
+- `DepanEstimate show=True` draws only correlation for `k == n`. Secondary/right-window overlay is emitted only when `zoommax != 1.0`.
+- Unit tests that invoke `core.zoomvtools.*` through `Environment::from_script` depend on plugin namespace availability in test runtime. If namespace is missing, keep coverage in `e2e` tests after `just install-debug`.
 
 ## ANTI-PATTERNS (FILTERS-ONLY)
 

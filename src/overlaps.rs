@@ -11,7 +11,7 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::{PixelInt, get_dbg, get_dbg_mut};
 
 #[derive(Debug, Clone)]
 pub struct OverlapWindows {
@@ -174,7 +174,7 @@ pub type OverlapsFn = unsafe fn(
 );
 
 #[must_use]
-pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> OverlapsFn {
+pub fn select_overlaps<T: PixelInt>(width: NonZeroUsize, height: NonZeroUsize) -> OverlapsFn {
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
         return match (size_of::<T>(), width.get(), height.get()) {
@@ -306,7 +306,7 @@ pub type ToPixelsFn = unsafe fn(
 );
 
 #[must_use]
-pub fn select_to_pixels<T: Pixel>() -> ToPixelsFn {
+pub fn select_to_pixels<T: PixelInt>() -> ToPixelsFn {
     match size_of::<T>() {
         1 => rust::to_pixels_u16_to_u8,
         2 => rust::to_pixels_u32_to_u16,

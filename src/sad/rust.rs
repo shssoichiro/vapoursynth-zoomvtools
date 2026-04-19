@@ -3,11 +3,11 @@ use std::mem::size_of;
 use std::{num::NonZeroUsize, slice};
 
 #[cfg(test)]
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 #[cfg(test)]
 #[must_use]
-pub(super) fn get_sad<T: Pixel>(
+pub(super) fn get_sad<T: PixelInt>(
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],

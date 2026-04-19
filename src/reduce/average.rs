@@ -7,7 +7,7 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 /// Downscales an image by 2x using simple averaging of 2x2 pixel blocks.
 ///
@@ -23,7 +23,7 @@ use crate::util::Pixel;
 /// - `src_pitch`: Number of pixels per row in the source buffer
 /// - `dest_width`: Width of the destination image (half of source width)
 /// - `dest_height`: Height of the destination image (half of source height)
-pub fn reduce_average<T: Pixel>(
+pub fn reduce_average<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,

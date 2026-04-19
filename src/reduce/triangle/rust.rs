@@ -1,8 +1,8 @@
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
-pub(super) fn reduce_triangle<T: Pixel>(
+pub(super) fn reduce_triangle<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,
@@ -34,7 +34,7 @@ pub(super) fn reduce_triangle<T: Pixel>(
 /// vertically. The first row uses simple averaging of two rows, while subsequent
 /// rows use a 3-tap triangle filter with weights (1/4, 1/2, 1/4) applied to
 /// three consecutive source rows.
-unsafe fn reduce_triangle_vertical<T: Pixel>(
+unsafe fn reduce_triangle_vertical<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,
@@ -78,7 +78,7 @@ unsafe fn reduce_triangle_vertical<T: Pixel>(
 /// horizontally on the already vertically-filtered data. It modifies the buffer
 /// in-place, using a 3-tap triangle filter with weights (1/4, 1/2, 1/4).
 /// The first column uses simple averaging of two pixels.
-unsafe fn reduce_triangle_horizontal_inplace<T: Pixel>(
+unsafe fn reduce_triangle_horizontal_inplace<T: PixelInt>(
     dest: &mut [T],
     dest_pitch: NonZeroUsize,
     width: NonZeroUsize,

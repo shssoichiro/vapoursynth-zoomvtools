@@ -5,10 +5,10 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 #[target_feature(enable = "avx2")]
-pub(super) fn refine_horizontal_bilinear<T: Pixel>(
+pub(super) fn refine_horizontal_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -40,7 +40,7 @@ pub(super) fn refine_horizontal_bilinear<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
-pub(super) fn refine_vertical_bilinear<T: Pixel>(
+pub(super) fn refine_vertical_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -72,7 +72,7 @@ pub(super) fn refine_vertical_bilinear<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
-pub(super) fn refine_diagonal_bilinear<T: Pixel>(
+pub(super) fn refine_diagonal_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

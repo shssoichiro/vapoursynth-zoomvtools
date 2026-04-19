@@ -6,12 +6,12 @@ use std::mem::size_of;
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 #[cfg(test)]
 #[must_use]
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn luma_sum<T: Pixel>(
+pub(super) unsafe fn luma_sum<T: PixelInt>(
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],

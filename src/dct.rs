@@ -7,7 +7,7 @@ use fftw::{
 };
 use num_traits::clamp;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg, round_ties_to_even};
+use crate::util::{PixelInt, get_dbg, get_dbg_mut, opt_unwrap_dbg, round_ties_to_even};
 
 pub struct DctHelper {
     size_x: NonZeroUsize,
@@ -55,7 +55,7 @@ impl DctHelper {
         Ok(this)
     }
 
-    pub fn bytes_2d<T: Pixel>(
+    pub fn bytes_2d<T: PixelInt>(
         &mut self,
         src_plane: &[T],
         src_pitch: NonZeroUsize,
@@ -69,7 +69,7 @@ impl DctHelper {
         Ok(())
     }
 
-    fn pixels_to_float_src<T: Pixel>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
+    fn pixels_to_float_src<T: PixelInt>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
         for j in 0..(self.size_y.get()) {
             let f_src = get_dbg_mut(
                 get_dbg_mut(&mut self.src, j * self.size_x.get()..),
@@ -85,7 +85,7 @@ impl DctHelper {
         }
     }
 
-    fn float_src_to_pixels<T: Pixel>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
+    fn float_src_to_pixels<T: PixelInt>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
         let sqrt_2_div_2: f32 = (2f32).sqrt() / 2.0;
         let real_data = &self.src_dct;
 

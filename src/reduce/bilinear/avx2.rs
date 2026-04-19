@@ -6,10 +6,10 @@ use std::arch::x86::*;
 use std::arch::x86_64::*;
 use std::{mem::size_of, num::NonZeroUsize};
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::{PixelInt, get_dbg, get_dbg_mut};
 
 #[target_feature(enable = "avx2")]
-pub(super) fn reduce_bilinear<T: Pixel>(
+pub(super) fn reduce_bilinear<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,

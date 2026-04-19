@@ -7,7 +7,7 @@ mod tests;
 
 use std::{mem::size_of, num::NonZeroUsize};
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 /// Function pointer for SAD (Sum of Absolute Differences) with block size baked in.
 pub type SadFn = unsafe fn(
@@ -22,7 +22,7 @@ pub type SadFn = unsafe fn(
 /// # Panics
 /// Panics if the block size is not supported.
 #[must_use]
-pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn {
+pub fn select_sad<T: PixelInt>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn {
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
         return match (size_of::<T>(), width.get(), height.get()) {

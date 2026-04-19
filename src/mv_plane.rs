@@ -18,7 +18,7 @@ use crate::{
         refine_horizontal_wiener, refine_vertical_bicubic, refine_vertical_bilinear,
         refine_vertical_wiener,
     },
-    util::{Pixel, get_dbg, get_dbg_mut, vs_bitblt},
+    util::{PixelInt, get_dbg, get_dbg_mut, vs_bitblt},
 };
 
 #[derive(Debug, Clone)]
@@ -86,7 +86,7 @@ impl MVPlane {
         })
     }
 
-    pub fn fill_plane<T: Pixel>(&mut self, src: &[T], src_pitch: NonZeroUsize, dest: &mut [T]) {
+    pub fn fill_plane<T: PixelInt>(&mut self, src: &[T], src_pitch: NonZeroUsize, dest: &mut [T]) {
         if self.is_filled {
             return;
         }
@@ -104,7 +104,7 @@ impl MVPlane {
         self.is_filled = true;
     }
 
-    pub fn refine_ext<T: Pixel>(
+    pub fn refine_ext<T: PixelInt>(
         &mut self,
         src_2x: &[T],
         src_2x_pitch: NonZeroUsize,
@@ -127,7 +127,7 @@ impl MVPlane {
         self.is_refined = true;
     }
 
-    pub fn reduce_to<T: Pixel>(
+    pub fn reduce_to<T: PixelInt>(
         &self,
         reduced_plane: &mut MVPlane,
         filter: ReduceFilter,
@@ -163,7 +163,7 @@ impl MVPlane {
         reduced_plane.is_filled = true;
     }
 
-    pub fn pad<T: Pixel>(&mut self, src: &mut [T]) {
+    pub fn pad<T: PixelInt>(&mut self, src: &mut [T]) {
         if !self.is_padded {
             pad_reference_frame(
                 *get_dbg(&self.subpel_window_offsets, 0),
@@ -180,7 +180,7 @@ impl MVPlane {
 
     /// Helper function to safely perform refinement operation without cloning
     /// by ensuring non-overlapping source and destination slices.
-    fn refine_with_split<T: Pixel>(
+    fn refine_with_split<T: PixelInt>(
         plane: &mut [T],
         src_offset: usize,
         dest_offset: usize,
@@ -222,7 +222,7 @@ impl MVPlane {
 
     /// Helper function to safely perform average2 operation without cloning
     /// by ensuring non-overlapping source and destination slices.
-    fn average2_with_split<T: Pixel>(
+    fn average2_with_split<T: PixelInt>(
         plane: &mut [T],
         src1_offset: usize,
         src2_offset: usize,
@@ -289,7 +289,7 @@ impl MVPlane {
         average2(dest_slice, src1_slice, src2_slice, pitch, width, height);
     }
 
-    pub fn refine<T: Pixel>(&mut self, method: SubpelMethod, plane: &mut [T]) {
+    pub fn refine<T: PixelInt>(&mut self, method: SubpelMethod, plane: &mut [T]) {
         if self.is_refined {
             return;
         }

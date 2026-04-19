@@ -3,7 +3,7 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::{PixelInt, get_dbg, get_dbg_mut};
 
 /// Pads a reference frame by extending edge pixels to fill the padding areas.
 ///
@@ -25,7 +25,7 @@ use crate::util::{Pixel, get_dbg, get_dbg_mut};
 /// - `width`: Width of the original frame in pixels (excluding padding)
 /// - `height`: Height of the original frame in pixels (excluding padding)
 /// - `dest`: Destination buffer containing the frame data to be padded
-pub fn pad_reference_frame<T: Pixel>(
+pub fn pad_reference_frame<T: PixelInt>(
     offset: usize,
     ref_pitch: NonZeroUsize,
     hpad: usize,
@@ -113,7 +113,7 @@ pub fn pad_reference_frame<T: Pixel>(
 ///
 /// The caller must ensure `dest.len() >= offset + ref_pitch.get() * (vpad - 1) + hpad`.
 /// Do not make this a public function.
-unsafe fn pad_corner<T: Pixel>(
+unsafe fn pad_corner<T: PixelInt>(
     mut offset: usize,
     val: T,
     hpad: usize,

@@ -7,11 +7,11 @@ use std::{
 
 use num_traits::{One, PrimInt, WrappingAdd};
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::{PixelInt, get_dbg, get_dbg_mut};
 
 #[cfg(test)]
 #[must_use]
-pub(super) fn get_satd<T: Pixel>(
+pub(super) fn get_satd<T: PixelInt>(
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],
@@ -226,7 +226,7 @@ pub(crate) fn get_satd_u16<const WIDTH: usize, const HEIGHT: usize>(
 
 #[must_use]
 fn satd_4x4<
-    T: Pixel,
+    T: PixelInt,
     SUM1: PrimInt + Default,
     SUM2: PrimInt + Default + One + AddAssign<SUM2> + WrappingAdd + FromDiff + Into<u64>,
 >(
@@ -293,7 +293,7 @@ fn satd_4x4<
 
 #[must_use]
 fn satd_8x4<
-    T: Pixel,
+    T: PixelInt,
     SUM1: PrimInt,
     SUM2: PrimInt
         + One

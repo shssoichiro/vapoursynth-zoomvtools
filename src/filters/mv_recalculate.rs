@@ -17,7 +17,7 @@ use crate::{
     group_of_planes::GroupOfPlanes,
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
-    util::Pixel,
+    util::PixelInt,
 };
 
 #[derive(Debug)]
@@ -326,7 +326,7 @@ impl<'core> Recalculate<'core> {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    fn get_frame_internal<T: Pixel>(
+    fn get_frame_internal<T: PixelInt>(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,

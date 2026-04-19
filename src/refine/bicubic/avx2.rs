@@ -2,10 +2,10 @@
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn refine_horizontal_bicubic<T: Pixel>(
+pub(super) unsafe fn refine_horizontal_bicubic<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -39,7 +39,7 @@ pub(super) unsafe fn refine_horizontal_bicubic<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
-pub(super) unsafe fn refine_vertical_bicubic<T: Pixel>(
+pub(super) unsafe fn refine_vertical_bicubic<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,

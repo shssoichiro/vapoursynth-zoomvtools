@@ -13,7 +13,7 @@ use crate::{
     mv_frame::MVFrame,
     mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut},
+    util::{PixelInt, PlaneSizeTuple, get_dbg, get_dbg_mut},
 };
 
 #[derive(Debug, Clone)]
@@ -114,7 +114,12 @@ impl MVGroupOfFrames {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    pub fn reduce<T: Pixel>(&mut self, mode: MVPlaneSet, filter: ReduceFilter, frame: &mut Frame) {
+    pub fn reduce<T: PixelInt>(
+        &mut self,
+        mode: MVPlaneSet,
+        filter: ReduceFilter,
+        frame: &mut Frame,
+    ) {
         for i in 0..(self.level_count - 1) {
             let next_idx = i + 1;
             let source_frame = get_dbg(&self.frames, i).clone();
@@ -129,12 +134,17 @@ impl MVGroupOfFrames {
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    pub fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
+    pub fn pad<T: PixelInt>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
         get_dbg_mut(&mut self.frames, 0).pad::<T>(mode, frame);
     }
 
     #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-    pub fn refine<T: Pixel>(&mut self, mode: MVPlaneSet, subpel: SubpelMethod, frame: &mut Frame) {
+    pub fn refine<T: PixelInt>(
+        &mut self,
+        mode: MVPlaneSet,
+        subpel: SubpelMethod,
+        frame: &mut Frame,
+    ) {
         get_dbg_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }
 

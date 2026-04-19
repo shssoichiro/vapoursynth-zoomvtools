@@ -1,8 +1,8 @@
 use std::num::NonZeroUsize;
 
-use crate::util::Pixel;
+use crate::util::PixelInt;
 
-pub(super) fn reduce_cubic<T: Pixel>(
+pub(super) fn reduce_cubic<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,
@@ -34,7 +34,7 @@ pub(super) fn reduce_cubic<T: Pixel>(
 /// vertically using a 6-tap filter kernel. Edge lines use simple averaging,
 /// while middle lines use the full cubic filter that considers 6 vertical
 /// neighbors with optimized weights for high-quality downscaling.
-unsafe fn reduce_cubic_vertical<T: Pixel>(
+unsafe fn reduce_cubic_vertical<T: PixelInt>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,
@@ -91,7 +91,7 @@ unsafe fn reduce_cubic_vertical<T: Pixel>(
 /// horizontally on the already vertically-filtered data. It modifies the buffer
 /// in-place, using the same 6-tap cubic filter kernel horizontally.
 /// Edge columns use simple averaging, while middle columns use the full filter.
-unsafe fn reduce_cubic_horizontal_inplace<T: Pixel>(
+unsafe fn reduce_cubic_horizontal_inplace<T: PixelInt>(
     dest: &mut [T],
     dest_pitch: NonZeroUsize,
     dest_width: NonZeroUsize,
