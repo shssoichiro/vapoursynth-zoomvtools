@@ -523,6 +523,21 @@ impl FilterParams {
         parts.join(", ")
     }
 
+    /// Generate kwargs for SCDetection filter.
+    /// Includes: thscd1, thscd2
+    pub fn to_sc_detection_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
+        }
+
+        parts.join(", ")
+    }
+
     /// Generate kwargs for Degrain filters.
     /// Includes: thsad, thsadc, plane, limit, limitc, thscd1, thscd2
     pub fn to_degrain_kwargs(&self) -> String {
@@ -1123,6 +1138,62 @@ r_mask.set_output(1)
         super_kwargs = super_kwargs,
         analyse_kwargs = analyse_kwargs,
         mask_kwargs = mask_kwargs,
+    )
+}
+
+pub fn generate_sc_detection_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    sc_detection_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
+        format!(", {}", analyse_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let sc_detection_kwargs = if !sc_detection_params.to_sc_detection_kwargs().is_empty() {
+        format!(", {}", sc_detection_params.to_sc_detection_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: Super -> Analyse -> SCDetection
+c_super = core.mv.Super(clip{super_kwargs})
+c_vectors = core.mv.Analyse(c_super{analyse_kwargs})
+c_sc_detection = core.mv.SCDetection(clip, c_vectors{sc_detection_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> SCDetection
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_vectors = core.zoomv.Analyse(r_super{analyse_kwargs})
+r_sc_detection = core.zoomv.SCDetection(clip, r_vectors{sc_detection_kwargs})
+
+c_sc_detection.set_output(0)
+r_sc_detection.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        sc_detection_kwargs = sc_detection_kwargs,
     )
 }
 

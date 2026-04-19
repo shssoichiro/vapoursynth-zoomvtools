@@ -1,59 +1,118 @@
-#![allow(warnings, reason = "not yet implemented")]
-
-use anyhow::Result;
+use anyhow::{Result, bail};
 use vapoursynth::{
     core::CoreRef,
-    frame::FrameRef,
+    frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
     prelude::API,
     video_info::VideoInfo,
 };
 
-pub struct SCDetection;
+use crate::{
+    fake::group_of_planes::FakeGroupOfPlanes,
+    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
+};
 
-impl SCDetection {
-    pub fn new<'core>(
+pub struct SCDetection<'core> {
+    node: Node<'core>,
+    info: VideoInfo<'core>,
+    vectors: Node<'core>,
+    vectors_data: MVAnalysisData,
+    thscd1: u64,
+    thscd2: u64,
+}
+
+impl<'core> SCDetection<'core> {
+    pub fn new(
         clip: Node<'core>,
         vectors: Node<'core>,
         thscd1: Option<i64>,
         thscd2: Option<i64>,
     ) -> Result<Self> {
-        todo!()
+        let info = clip.info();
+        let mut thscd1 = thscd1.map_or(MV_DEFAULT_SCD1, |scd| scd as u64);
+        let mut thscd2 = thscd2.map_or(MV_DEFAULT_SCD2, |scd| scd as u64);
+        let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "SCDetection", "vectors")?;
+        vectors_data.scale_thscd(&mut thscd1, &mut thscd2, "SCDetection")?;
+
+        Ok(Self {
+            node: clip,
+            info,
+            vectors,
+            vectors_data,
+            thscd1,
+            thscd2,
+        })
     }
 
-    fn get_frame_internal<'core>(
+    fn get_frame_internal(
         &self,
         core: CoreRef<'core>,
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        todo!()
+        let src = self
+            .node
+            .get_frame_filter(context, n)
+            .expect("frame is present");
+        let mut dst = FrameRefMut::copy_of(core, &src);
+
+        let vectors = self
+            .vectors
+            .get_frame_filter(context, n)
+            .expect("frame is present");
+        let mut fake_gop = FakeGroupOfPlanes::new(&self.vectors_data);
+        fake_gop.update(vectors.props().get_data(PROP_VECTORS)?)?;
+        drop(vectors);
+
+        let prop_name = if self.vectors_data.is_backward {
+            "_SceneChangeNext"
+        } else {
+            "_SceneChangePrev"
+        };
+        let scene_change = if fake_gop.is_usable(self.thscd1, self.thscd2) {
+            0
+        } else {
+            1
+        };
+
+        dst.props_mut().set_int(prop_name, scene_change)?;
+
+        Ok(dst.into())
     }
 }
 
-impl<'core> Filter<'core> for SCDetection {
+impl<'core> Filter<'core> for SCDetection<'core> {
     fn video_info(&self, _api: API, _core: CoreRef<'core>) -> Vec<VideoInfo<'core>> {
-        todo!()
+        vec![self.info]
     }
 
     fn get_frame_initial(
         &self,
         _api: API,
         _core: CoreRef<'core>,
-        _context: FrameContext,
-        _n: usize,
+        context: FrameContext,
+        n: usize,
     ) -> Result<Option<FrameRef<'core>>> {
-        todo!()
+        self.vectors.request_frame_filter(context, n);
+        self.node.request_frame_filter(context, n);
+        Ok(None)
     }
 
     fn get_frame(
         &self,
         _api: API,
-        _core: CoreRef<'core>,
-        _context: FrameContext,
-        _n: usize,
+        core: CoreRef<'core>,
+        context: FrameContext,
+        n: usize,
     ) -> Result<FrameRef<'core>> {
-        todo!()
+        crate::trace_support::with_trace(|| {
+            if self.info.format.bytes_per_sample() > 2 {
+                bail!("SCDetection: does not support clips greater than 16 bits");
+            }
+
+            self.get_frame_internal(core, context, n)
+        })
     }
 }

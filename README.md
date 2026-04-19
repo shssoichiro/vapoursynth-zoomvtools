@@ -55,9 +55,9 @@ Zoomy MV tools, written in Rust.
 - [x] BlockFPS
   - [x] Equivalent output to C
   - [ ] Similar performance to C
-- [ ] SCDetection
-  - [ ] Equivalent output to C
-  - [ ] Similar performance to C
+- [x] SCDetection
+  - [x] Equivalent output to C
+  - [x] Similar performance to C (no performance intensive code)
 - [ ] DepanAnalyse
   - [ ] Equivalent output to C
   - [ ] Similar performance to C
