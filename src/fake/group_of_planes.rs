@@ -16,6 +16,7 @@ pub struct FakeGroupOfPlanes {
 }
 
 impl FakeGroupOfPlanes {
+    #[must_use]
     pub fn new(analysis_data: &MVAnalysisData) -> Self {
         let blk_x1 = analysis_data.blk_x;
         let blk_y1 = analysis_data.blk_y;

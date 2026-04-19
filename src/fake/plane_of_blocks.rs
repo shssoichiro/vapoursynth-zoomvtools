@@ -27,6 +27,7 @@ pub struct FakePlaneOfBlocks {
 }
 
 impl FakePlaneOfBlocks {
+    #[must_use]
     pub fn new(
         blk_size_x: NonZeroUsize,
         blk_size_y: NonZeroUsize,

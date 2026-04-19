@@ -184,14 +184,14 @@ fn assert_flow_fps_metadata(
         }
     }
 
-    if let Some(expected_frames) = expected_frames {
-        if r_info.num_frames != expected_frames {
-            bail!(
-                "{scenario}: expected Rust num_frames {}, got {}",
-                expected_frames,
-                r_info.num_frames,
-            );
-        }
+    if let Some(expected_frames) = expected_frames
+        && r_info.num_frames != expected_frames
+    {
+        bail!(
+            "{scenario}: expected Rust num_frames {}, got {}",
+            expected_frames,
+            r_info.num_frames,
+        );
     }
 
     Ok(())

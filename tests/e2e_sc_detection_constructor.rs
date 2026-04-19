@@ -83,9 +83,8 @@ fn test_sc_detection_constructor_rejects_oversized_thscd1() -> Result<()> {
         },
     );
 
-    match Environment::from_script(&script) {
-        Ok(_) => bail!("SCDetection constructor unexpectedly accepted thscd1=16321"),
-        Err(_) => {}
+    if Environment::from_script(&script).is_ok() {
+        bail!("SCDetection constructor unexpectedly accepted thscd1=16321")
     }
 
     Ok(())
