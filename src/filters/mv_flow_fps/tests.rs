@@ -5,7 +5,6 @@ use vapoursynth::{
     api::API,
     format::{FormatID, PresetFormat},
     prelude::Environment,
-    video_info::Framerate,
 };
 
 use super::FlowFPS;
@@ -115,29 +114,6 @@ fn flow_fps_new_requires_super_props() {
         err,
         "FlowFPS: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?"
     );
-}
-
-#[test]
-fn resolve_target_fps_doubles_source_when_num_or_den_is_zero() {
-    let source = Framerate {
-        numerator: 24_000,
-        denominator: 1_001,
-    };
-
-    assert_eq!(
-        super::resolve_target_fps(source, 0, 1).unwrap(),
-        (48_000, 1_001)
-    );
-    assert_eq!(
-        super::resolve_target_fps(source, 25, 0).unwrap(),
-        (48_000, 1_001)
-    );
-}
-
-#[test]
-fn output_num_frames_matches_c_formula() {
-    assert_eq!(super::output_num_frames(10, 1, 2), 19);
-    assert_eq!(super::output_num_frames(10, 1_001, 1_000), 9);
 }
 
 #[test]

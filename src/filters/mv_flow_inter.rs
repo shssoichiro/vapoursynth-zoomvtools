@@ -25,7 +25,10 @@ use crate::{
     filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
+    util::{
+        Pixel, blend_plane, check_and_pad_mask_small, get_dbg, get_dbg_mut,
+        make_vector_occlusion_mask_time, plane_with_padding, plane_with_padding_mut,
+    },
 };
 
 pub struct FlowInter<'core> {
@@ -150,138 +153,6 @@ fn vector_small_mask_y_to_uv(v_small_y: &[i16], ratio_uv: usize) -> Vec<i16> {
         .collect()
 }
 
-fn check_and_pad_mask_small(
-    mask_small: &mut [u8],
-    blk_x_padded: usize,
-    blk_y_padded: usize,
-    blk_x: usize,
-    blk_y: usize,
-) {
-    if blk_x_padded > blk_x {
-        for row in 0..blk_y {
-            let right = *get_dbg(mask_small, row * blk_x_padded + blk_x - 1);
-            for col in blk_x..blk_x_padded {
-                *get_dbg_mut(mask_small, row * blk_x_padded + col) = right;
-            }
-        }
-    }
-
-    if blk_y_padded > blk_y {
-        for col in 0..blk_x_padded {
-            let bottom = *get_dbg(mask_small, blk_x_padded * (blk_y - 1) + col);
-            for row in blk_y..blk_y_padded {
-                *get_dbg_mut(mask_small, blk_x_padded * row + col) = bottom;
-            }
-        }
-    }
-}
-
-fn byte_occ_mask(mask_ptr: &mut u8, occlusion: i32, occ_norm: f64, gamma: f64) {
-    if gamma == 1.0 {
-        *mask_ptr = max(
-            *mask_ptr,
-            ((255.0 * occlusion as f64 * occ_norm) as i32).clamp(0, 255) as u8,
-        );
-    } else {
-        *mask_ptr = max(
-            *mask_ptr,
-            ((255.0 * (occlusion as f64 * occ_norm).powf(gamma)) as i32).clamp(0, 255) as u8,
-        );
-    }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "mirror C MakeVectorOcclusionMaskTime inputs"
-)]
-fn make_vector_occlusion_mask_time(
-    fake_gop: &FakeGroupOfPlanes,
-    is_backward: bool,
-    blk_x: usize,
-    blk_y: usize,
-    mask_norm_divider: f64,
-    gamma: f64,
-    pel: Subpel,
-    mask_pitch: usize,
-    time256: i32,
-    blk_step_x: usize,
-    blk_step_y: usize,
-) -> Vec<u8> {
-    let mut mask = vec![0; blk_y * mask_pitch];
-
-    let pel = pel as i32;
-    let time4096_x = time256 * 16 / (blk_step_x as i32 * pel);
-    let time4096_y = time256 * 16 / (blk_step_y as i32 * pel);
-    let occ_norm_x = 80.0 / (mask_norm_divider * blk_step_x as f64 * pel as f64);
-    let occ_norm_y = 80.0 / (mask_norm_divider * blk_step_y as f64 * pel as f64);
-
-    for by in 0..blk_y {
-        for bx in 0..blk_x {
-            let block = fake_gop.get_block(0, bx + by * blk_x);
-            let vx = block.vector.x;
-            let vy = block.vector.y;
-
-            if bx + 1 < blk_x {
-                let right = fake_gop.get_block(0, bx + 1 + by * blk_x);
-                if right.vector.x < vx {
-                    let occlusion = vx - right.vector.x;
-                    let min_b = if is_backward {
-                        max(0, bx as i32 + 1 - occlusion * time4096_x / 4096) as usize
-                    } else {
-                        bx
-                    };
-                    let max_b = if is_backward {
-                        bx + 1
-                    } else {
-                        min(
-                            bx as i32 + 1 - occlusion * time4096_x / 4096,
-                            blk_x as i32 - 1,
-                        ) as usize
-                    };
-                    for bxi in min_b..=max_b {
-                        byte_occ_mask(
-                            get_dbg_mut(&mut mask, bxi + by * mask_pitch),
-                            occlusion,
-                            occ_norm_x,
-                            gamma,
-                        );
-                    }
-                }
-            }
-
-            if by + 1 < blk_y {
-                let bottom = fake_gop.get_block(0, bx + (by + 1) * blk_x);
-                if bottom.vector.y < vy {
-                    let occlusion = vy - bottom.vector.y;
-                    let min_b = if is_backward {
-                        max(0, by as i32 + 1 - occlusion * time4096_y / 4096) as usize
-                    } else {
-                        by
-                    };
-                    let max_b = if is_backward {
-                        by + 1
-                    } else {
-                        min(
-                            by as i32 + 1 - occlusion * time4096_y / 4096,
-                            blk_y as i32 - 1,
-                        ) as usize
-                    };
-                    for byi in min_b..=max_b {
-                        byte_occ_mask(
-                            get_dbg_mut(&mut mask, bx + byi * mask_pitch),
-                            occlusion,
-                            occ_norm_y,
-                            gamma,
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    mask
-}
-
 fn sample_plane<T: Pixel>(
     plane: &[T],
     stride: usize,
@@ -300,32 +171,6 @@ fn sample_plane<T: Pixel>(
         + vx as isize;
     let index = usize::try_from(index).expect("flow inter sample index must stay in padded plane");
     <T as num_traits::AsPrimitive<i32>>::as_(*get_dbg(plane, index))
-}
-
-fn blend_plane<T: Pixel>(
-    dst: &mut [T],
-    src: &[T],
-    reference: &[T],
-    dst_stride: usize,
-    src_stride: usize,
-    ref_stride: usize,
-    width: usize,
-    height: usize,
-    time256: i32,
-) {
-    for y in 0..height {
-        for x in 0..width {
-            let value =
-                (<T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(src, y * src_stride + x))
-                    * (256 - time256) as u32
-                    + <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(
-                        reference,
-                        y * ref_stride + x,
-                    )) * time256 as u32)
-                    >> 8;
-            *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
-        }
-    }
 }
 
 // TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInter kernels.

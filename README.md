@@ -52,8 +52,8 @@ Zoomy MV tools, written in Rust.
 - [x] FlowFPS
   - [x] Equivalent output to C
   - [ ] Similar performance to C
-- [ ] BlockFPS
-  - [ ] Equivalent output to C
+- [x] BlockFPS
+  - [x] Equivalent output to C
   - [ ] Similar performance to C
 - [ ] SCDetection
   - [ ] Equivalent output to C

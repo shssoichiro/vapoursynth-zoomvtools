@@ -1,6 +1,8 @@
 mod block_functions;
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 mod cpu;
+mod fps;
+mod mask;
 mod math;
 mod plane;
 #[cfg(test)]
@@ -12,6 +14,8 @@ pub use block_functions::*;
 
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 pub use cpu::*;
+pub use fps::*;
+pub use mask::*;
 pub use math::*;
 use num_traits::{AsPrimitive, PrimInt};
 pub use plane::*;

@@ -48,6 +48,7 @@ tests/
 
 - C MVTools `core.mv.Mask` rejects >8-bit clips. Mask e2e tests for P10/P16 may fail unless script normalizes.
 - Test video files required at `test_files/flower_8bit.mkv` and `test_files/flower_10bit.mkv`.
+- C MVTools `core.mv.BlockFPS` currently defaults `mode` to `3` when omitted (source-of-truth: `vapoursynth-mvtools/src/MVBlockFPS.c`), even though `USAGE.md` documents default `0`. Keep e2e default-param expectations aligned with C behavior.
 
 ## ANTI-PATTERNS
 

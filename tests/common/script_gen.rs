@@ -460,6 +460,39 @@ impl FilterParams {
         parts.join(", ")
     }
 
+    /// Generate kwargs for BlockFPS filter.
+    /// Includes: num, den, mode, ml, blend, thscd1, thscd2, opt
+    pub fn to_block_fps_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.num {
+            parts.push(format!("num={}", v));
+        }
+        if let Some(v) = self.den {
+            parts.push(format!("den={}", v));
+        }
+        if let Some(v) = self.mode {
+            parts.push(format!("mode={}", v));
+        }
+        if let Some(v) = self.ml {
+            parts.push(format!("ml={:?}", v));
+        }
+        if let Some(v) = self.blend {
+            parts.push(format!("blend={}", v));
+        }
+        if let Some(v) = self.thscd1 {
+            parts.push(format!("thscd1={}", v));
+        }
+        if let Some(v) = self.thscd2 {
+            parts.push(format!("thscd2={}", v));
+        }
+        if let Some(v) = self.opt {
+            parts.push(format!("opt={}", v));
+        }
+
+        parts.join(", ")
+    }
+
     /// Generate kwargs for Mask filter.
     /// Includes: ml, gamma, kind, time, ysc, thscd1, thscd2
     pub fn to_mask_kwargs(&self) -> String {
@@ -896,6 +929,74 @@ clip.set_output(2)
         super_kwargs = super_kwargs,
         analyse_kwargs = analyse_kwargs,
         flow_fps_kwargs = flow_fps_kwargs,
+        delta = delta,
+    )
+}
+
+/// Generate a comparison script for BlockFPS filter testing.
+/// This generates Super + backward/forward Analyse clips for both C and Rust, then applies BlockFPS.
+pub fn generate_block_fps_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    block_fps_params: &FilterParams,
+) -> String {
+    let super_kwargs = if !super_params.to_kwargs().is_empty() {
+        format!(", {}", super_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let mut analyse_params = analyse_params.clone();
+    let delta = analyse_params.delta.unwrap_or(1);
+    analyse_params.isb = None;
+    analyse_params.delta = None;
+    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
+        format!(", {}", analyse_params.to_kwargs())
+    } else {
+        String::new()
+    };
+
+    let block_fps_kwargs = if !block_fps_params.to_block_fps_kwargs().is_empty() {
+        format!(", {}", block_fps_params.to_block_fps_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+clip = core.std.AssumeFPS(clip, fpsnum=24, fpsden=1)
+
+# Apply C MVTools: Super -> Analyse -> BlockFPS
+c_super = core.mv.Super(clip{super_kwargs})
+c_mvbw = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})
+c_mvfw = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})
+c_block_fps = core.mv.BlockFPS(clip, c_super, c_mvbw, c_mvfw{block_fps_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> BlockFPS
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_mvbw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})
+r_mvfw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})
+r_block_fps = core.zoomv.BlockFPS(clip, r_super, r_mvbw, r_mvfw{block_fps_kwargs})
+
+c_block_fps.set_output(0)
+r_block_fps.set_output(1)
+clip.set_output(2)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        block_fps_kwargs = block_fps_kwargs,
         delta = delta,
     )
 }
