@@ -2,6 +2,10 @@
 
 VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis.
 
+## Migrating from C plugin
+
+The key difference is that parameters named `super` must be changed to `super_clip`, since `super` is a reserved keyword in Rust. Aside from this, usage should be compatible and only involve changing the plugin namespace.
+
 ## Filter Reference
 
 ### Super
