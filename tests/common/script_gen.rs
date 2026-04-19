@@ -147,6 +147,17 @@ pub struct FilterParams {
     pub blur: Option<f64>,
     pub prec: Option<i64>,
     pub opt: Option<i64>,
+    // DepanEstimate params
+    pub trust: Option<f64>,
+    pub winx: Option<i64>,
+    pub winy: Option<i64>,
+    pub wleft: Option<i64>,
+    pub wtop: Option<i64>,
+    pub dxmax: Option<i64>,
+    pub dymax: Option<i64>,
+    pub zoommax: Option<f64>,
+    pub stab: Option<f64>,
+    pub show: Option<i64>,
 }
 
 impl FilterParams {
