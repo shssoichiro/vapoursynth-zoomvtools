@@ -136,6 +136,7 @@ pub struct FilterParams {
     pub blend: Option<i64>,
     pub thscd1: Option<i64>,
     pub thscd2: Option<i64>,
+    pub info: Option<i64>,
     // DepanAnalyse params
     pub zoom: Option<i64>,
     pub rot: Option<i64>,
@@ -584,6 +585,58 @@ impl FilterParams {
         }
         if let Some(v) = self.thscd2 {
             parts.push(format!("thscd2={}", v));
+        }
+        if let Some(v) = self.fields {
+            parts.push(format!("fields={}", v));
+        }
+        if let Some(v) = self.tff {
+            parts.push(format!("tff={}", v));
+        }
+
+        parts.join(", ")
+    }
+
+    /// Generate kwargs for DepanEstimate filter.
+    /// Includes: trust, winx, winy, wleft, wtop, dxmax, dymax, zoommax, stab,
+    /// pixaspect, info, show, fields, tff
+    pub fn to_depan_estimate_kwargs(&self) -> String {
+        let mut parts = Vec::new();
+
+        if let Some(v) = self.trust {
+            parts.push(format!("trust={:?}", v));
+        }
+        if let Some(v) = self.winx {
+            parts.push(format!("winx={}", v));
+        }
+        if let Some(v) = self.winy {
+            parts.push(format!("winy={}", v));
+        }
+        if let Some(v) = self.wleft {
+            parts.push(format!("wleft={}", v));
+        }
+        if let Some(v) = self.wtop {
+            parts.push(format!("wtop={}", v));
+        }
+        if let Some(v) = self.dxmax {
+            parts.push(format!("dxmax={}", v));
+        }
+        if let Some(v) = self.dymax {
+            parts.push(format!("dymax={}", v));
+        }
+        if let Some(v) = self.zoommax {
+            parts.push(format!("zoommax={:?}", v));
+        }
+        if let Some(v) = self.stab {
+            parts.push(format!("stab={:?}", v));
+        }
+        if let Some(v) = self.pixaspect {
+            parts.push(format!("pixaspect={:?}", v));
+        }
+        if let Some(v) = self.info {
+            parts.push(format!("info={}", v));
+        }
+        if let Some(v) = self.show {
+            parts.push(format!("show={}", v));
         }
         if let Some(v) = self.fields {
             parts.push(format!("fields={}", v));
