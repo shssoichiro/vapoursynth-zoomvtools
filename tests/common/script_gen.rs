@@ -1364,6 +1364,43 @@ r_depan.set_output(1)
     )
 }
 
+pub fn generate_depan_estimate_comparison_script(
+    clip_config: &TestClipConfig,
+    depan_estimate_params: &FilterParams,
+) -> String {
+    let depan_kwargs = if !depan_estimate_params.to_depan_estimate_kwargs().is_empty() {
+        format!(", {}", depan_estimate_params.to_depan_estimate_kwargs())
+    } else {
+        String::new()
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+
+# Apply C MVTools: DepanEstimate (standalone, no Super/Analyse needed)
+c_depan = core.mv.DepanEstimate(clip{depan_kwargs})
+
+# Apply Rust ZoomVTools: DepanEstimate
+r_depan = core.zoomv.DepanEstimate(clip{depan_kwargs})
+
+c_depan.set_output(0)
+r_depan.set_output(1)
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        depan_kwargs = depan_kwargs,
+    )
+}
+
 pub fn generate_degrain_comparison_script(
     clip_config: &TestClipConfig,
     super_params: &FilterParams,
