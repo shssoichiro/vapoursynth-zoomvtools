@@ -2,15 +2,47 @@
 """Benchmark zoomv (Rust) against mv (C) using hyperfine."""
 
 import argparse
-import os
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 SOURCE_FILES = {
     8: "test_files/flower_8bit.mkv",
     10: "test_files/flower_10bit.mkv",
 }
+
+
+def ensure_y4m_source(source_path: str | Path) -> Path:
+    mkv_path = Path(source_path).resolve()
+    if not mkv_path.exists():
+        print(f"Error: Source file not found: {mkv_path}", file=sys.stderr)
+        sys.exit(1)
+
+    y4m_path = mkv_path.with_suffix(".y4m")
+    if y4m_path.exists():
+        return y4m_path
+
+    try:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-i",
+                str(mkv_path),
+                "-strict",
+                "-1",
+                str(y4m_path),
+            ],
+            check=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        print(
+            f"Error: Failed to create Y4M file '{y4m_path}' from '{mkv_path}': {exc}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    return y4m_path
 
 
 def generate_super_script(source_path, params):
@@ -573,13 +605,7 @@ def main():
         sys.exit(1)
 
     for bits in effective_depths:
-        source_path = os.path.abspath(SOURCE_FILES[bits])
-        if not os.path.exists(source_path):
-            print(
-                f"Error: Source file not found: {source_path}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
+        source_path = ensure_y4m_source(SOURCE_FILES[bits])
 
         for test_name, params in tests.items():
             print(f"\n=== {filter_name}: {test_name} ({bits}-bit) ===\n", flush=True)
@@ -619,7 +645,7 @@ def main():
                     check=True,
                 )
             finally:
-                os.unlink(tmp.name)
+                Path(tmp.name).unlink()
 
 
 if __name__ == "__main__":
