@@ -7,6 +7,8 @@ mod mv_flow;
 mod mv_flow_blur;
 mod mv_flow_fps;
 mod mv_flow_inter;
+mod mv_flow_interpolation;
+mod mv_flow_shared;
 mod mv_mask;
 mod mv_recalculate;
 mod mv_sc_detection;

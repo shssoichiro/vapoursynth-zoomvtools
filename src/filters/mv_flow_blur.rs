@@ -24,6 +24,10 @@ use crate::{
     util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
 };
 
+use super::mv_flow_shared::{
+    make_vector_small_masks, read_flow_super_props, resize_vector_pair, vector_small_mask_y_to_uv,
+};
+
 pub struct FlowBlur<'core> {
     node: Node<'core>,
     info: VideoInfo<'core>,
@@ -44,32 +48,6 @@ pub struct FlowBlur<'core> {
     v_pitch_uv: NonZeroUsize,
     upsizer: SimpleResize,
     upsizer_uv: Option<SimpleResize>,
-}
-
-fn make_vector_small_masks(
-    fake_gop: &FakeGroupOfPlanes,
-    blk_x: usize,
-    blk_y: usize,
-) -> (Vec<i16>, Vec<i16>) {
-    let mut vx = vec![0; blk_x * blk_y];
-    let mut vy = vec![0; blk_x * blk_y];
-
-    for by in 0..blk_y {
-        for bx in 0..blk_x {
-            let block = fake_gop.get_block(0, bx + by * blk_x);
-            *get_dbg_mut(&mut vx, bx + by * blk_x) = block.vector.x as i16;
-            *get_dbg_mut(&mut vy, bx + by * blk_x) = block.vector.y as i16;
-        }
-    }
-
-    (vx, vy)
-}
-
-fn vector_small_mask_y_to_uv(v_small_y: &[i16], ratio_uv: usize) -> Vec<i16> {
-    v_small_y
-        .iter()
-        .map(|value| if ratio_uv == 2 { *value >> 1 } else { *value })
-        .collect()
 }
 
 fn flow_blur_plane<T: Pixel>(
@@ -148,36 +126,6 @@ fn flow_blur_plane<T: Pixel>(
     }
 }
 
-fn read_flow_blur_super_props<'core>(
-    super_clip: &Node<'core>,
-) -> Result<(NonZeroUsize, usize, Subpel)> {
-    let evil = super_clip.get_frame(0).map_err(|err| {
-        anyhow!("FlowBlur: failed to retrieve first frame from super clip. Error message: {err}")
-    })?;
-
-    let props = evil.props();
-    let missing = "FlowBlur: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?";
-    let invalid = "FlowBlur: parameters from super clip appear to be wrong.";
-
-    let super_height = NonZeroUsize::new(
-        usize::try_from(
-            props
-                .get_int("Super_height")
-                .map_err(|_| anyhow!(missing))?,
-        )
-        .map_err(|_| anyhow!(invalid))?,
-    )
-    .ok_or_else(|| anyhow!(invalid))?;
-
-    let super_hpad = usize::try_from(props.get_int("Super_hpad").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-
-    let super_pel = Subpel::try_from(props.get_int("Super_pel").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-
-    Ok((super_height, super_hpad, super_pel))
-}
-
 impl<'core> FlowBlur<'core> {
     pub fn new(
         api: API,
@@ -204,7 +152,7 @@ impl<'core> FlowBlur<'core> {
         // RATIONALE: C forwards `opt` into `simpleInit`, but current Rust `SimpleResize`
         // chooses implementation internally and has no exposed optimization switch.
 
-        let (super_height, super_hpad, super_pel) = read_flow_blur_super_props(&super_clip)?;
+        let (super_height, super_hpad, super_pel) = read_flow_super_props(&super_clip, "FlowBlur")?;
         let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "FlowBlur", "mvbw")?;
         let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "FlowBlur", "mvfw")?;
 
@@ -384,45 +332,32 @@ impl<'core> FlowBlur<'core> {
             &fgop_b,
             self.mvbw_data.blk_x.get(),
             self.mvbw_data.blk_y.get(),
+            self.mvbw_data.blk_x.get(),
+            self.mvbw_data.blk_y.get(),
         );
         let (vx_small_y_f, vy_small_y_f) = make_vector_small_masks(
             &fgop_f,
             self.mvfw_data.blk_x.get(),
             self.mvfw_data.blk_y.get(),
+            self.mvfw_data.blk_x.get(),
+            self.mvfw_data.blk_y.get(),
         );
 
-        let mut vx_full_y_b = vec![0i16; self.v_pitch_y.get() * self.mvbw_data.height.get()];
-        let mut vy_full_y_b = vec![0i16; self.v_pitch_y.get() * self.mvbw_data.height.get()];
-        let mut vx_full_y_f = vec![0i16; self.v_pitch_y.get() * self.mvbw_data.height.get()];
-        let mut vy_full_y_f = vec![0i16; self.v_pitch_y.get() * self.mvbw_data.height.get()];
-
-        self.upsizer.resize_i16(
-            &mut vx_full_y_b,
+        let vectors_y_b = resize_vector_pair(
+            &self.upsizer,
+            self.mvbw_data.blk_x,
             self.v_pitch_y,
+            self.mvbw_data.height,
             &vx_small_y_b,
-            self.mvbw_data.blk_x,
-            true,
-        );
-        self.upsizer.resize_i16(
-            &mut vy_full_y_b,
-            self.v_pitch_y,
             &vy_small_y_b,
-            self.mvbw_data.blk_x,
-            false,
         );
-        self.upsizer.resize_i16(
-            &mut vx_full_y_f,
+        let vectors_y_f = resize_vector_pair(
+            &self.upsizer,
+            self.mvfw_data.blk_x,
             self.v_pitch_y,
+            self.mvfw_data.height,
             &vx_small_y_f,
-            self.mvfw_data.blk_x,
-            true,
-        );
-        self.upsizer.resize_i16(
-            &mut vy_full_y_f,
-            self.v_pitch_y,
             &vy_small_y_f,
-            self.mvfw_data.blk_x,
-            false,
         );
 
         {
@@ -441,10 +376,10 @@ impl<'core> FlowBlur<'core> {
                 ref_plane,
                 ref_stride,
                 ref_origin_offset,
-                &vx_full_y_b,
-                &vx_full_y_f,
-                &vy_full_y_b,
-                &vy_full_y_f,
+                &vectors_y_b.vx_full,
+                &vectors_y_f.vx_full,
+                &vectors_y_b.vy_full,
+                &vectors_y_f.vy_full,
                 self.v_pitch_y.get(),
                 self.mvbw_data.width.get(),
                 self.mvbw_data.height.get(),
@@ -464,38 +399,21 @@ impl<'core> FlowBlur<'core> {
             let vy_small_uv_f =
                 vector_small_mask_y_to_uv(&vy_small_y_f, self.mvfw_data.y_ratio_uv.get() as usize);
 
-            let mut vx_full_uv_b = vec![0i16; self.v_pitch_uv.get() * self.height_uv.get()];
-            let mut vy_full_uv_b = vec![0i16; self.v_pitch_uv.get() * self.height_uv.get()];
-            let mut vx_full_uv_f = vec![0i16; self.v_pitch_uv.get() * self.height_uv.get()];
-            let mut vy_full_uv_f = vec![0i16; self.v_pitch_uv.get() * self.height_uv.get()];
-
-            upsizer_uv.resize_i16(
-                &mut vx_full_uv_b,
+            let vectors_uv_b = resize_vector_pair(
+                upsizer_uv,
+                self.mvbw_data.blk_x,
                 self.v_pitch_uv,
+                self.height_uv,
                 &vx_small_uv_b,
-                self.mvbw_data.blk_x,
-                true,
-            );
-            upsizer_uv.resize_i16(
-                &mut vy_full_uv_b,
-                self.v_pitch_uv,
                 &vy_small_uv_b,
-                self.mvbw_data.blk_x,
-                false,
             );
-            upsizer_uv.resize_i16(
-                &mut vx_full_uv_f,
+            let vectors_uv_f = resize_vector_pair(
+                upsizer_uv,
+                self.mvfw_data.blk_x,
                 self.v_pitch_uv,
+                self.height_uv,
                 &vx_small_uv_f,
-                self.mvfw_data.blk_x,
-                true,
-            );
-            upsizer_uv.resize_i16(
-                &mut vy_full_uv_f,
-                self.v_pitch_uv,
                 &vy_small_uv_f,
-                self.mvfw_data.blk_x,
-                false,
             );
 
             for plane in [1_usize, 2] {
@@ -514,10 +432,10 @@ impl<'core> FlowBlur<'core> {
                     ref_plane,
                     ref_stride,
                     ref_origin_offset,
-                    &vx_full_uv_b,
-                    &vx_full_uv_f,
-                    &vy_full_uv_b,
-                    &vy_full_uv_f,
+                    &vectors_uv_b.vx_full,
+                    &vectors_uv_f.vx_full,
+                    &vectors_uv_b.vy_full,
+                    &vectors_uv_f.vy_full,
                     self.v_pitch_uv.get(),
                     self.width_uv.get(),
                     self.height_uv.get(),

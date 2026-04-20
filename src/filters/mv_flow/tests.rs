@@ -109,28 +109,3 @@ fn flow_new_requires_super_props() {
         "Flow: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?"
     );
 }
-
-#[test]
-fn check_and_pad_small_vectors_clones_right_and_bottom_edges() {
-    let mut vx = vec![1i16, -2, 9, 3, -4, 8];
-    let mut vy = vec![5i16, 6, 7, -8, -9, 10];
-
-    super::check_and_pad_small_vectors(&mut vx, &mut vy, 3, 2, 2, 1);
-
-    assert_eq!(vx, vec![1, -2, -2, 1, -2, -2]);
-    assert_eq!(vy, vec![5, 6, 6, 0, 0, 0]);
-}
-
-#[test]
-fn vector_small_mask_y_to_uv_halves_when_ratio_is_two() {
-    let y = vec![8i16, -6, 3, -1];
-    let uv = super::vector_small_mask_y_to_uv(&y, 2);
-    assert_eq!(uv, vec![4, -3, 1, -1]);
-}
-
-#[test]
-fn vector_small_mask_y_to_uv_keeps_values_when_ratio_is_one() {
-    let y = vec![8i16, -6, 3, -1];
-    let uv = super::vector_small_mask_y_to_uv(&y, 1);
-    assert_eq!(uv, y);
-}

@@ -1,11 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::num::NonZeroUsize;
-use std::{
-    cmp::{max, min},
-    mem::size_of,
-};
+use std::{mem::size_of, num::NonZeroUsize};
 
 use anyhow::{Result, anyhow, bail, ensure};
 use vapoursynth::{
@@ -26,8 +22,16 @@ use crate::{
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
     util::{
-        Pixel, blend_plane, check_and_pad_mask_small, get_dbg, get_dbg_mut,
-        make_vector_occlusion_mask_time, plane_with_padding, plane_with_padding_mut,
+        Pixel, blend_plane, check_and_pad_mask_small, make_vector_occlusion_mask_time,
+        plane_with_padding, plane_with_padding_mut,
+    },
+};
+
+use super::{
+    mv_flow_interpolation::{flow_inter, flow_inter_extra, resize_interpolation_field},
+    mv_flow_shared::{
+        check_and_pad_small_vectors, make_vector_small_masks, read_flow_super_props,
+        resize_vector_pair, vector_small_mask_y_to_uv,
     },
 };
 
@@ -58,342 +62,6 @@ pub struct FlowInter<'core> {
     upsizer_uv: Option<SimpleResize>,
 }
 
-fn read_flow_inter_super_props<'core>(
-    super_clip: &Node<'core>,
-) -> Result<(NonZeroUsize, usize, Subpel)> {
-    let evil = super_clip.get_frame(0).map_err(|err| {
-        anyhow!("FlowInter: failed to retrieve first frame from super clip. Error message: {err}")
-    })?;
-
-    let props = evil.props();
-    let missing = "FlowInter: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?";
-    let invalid = "FlowInter: parameters from super clip appear to be wrong.";
-
-    let super_height = NonZeroUsize::new(
-        usize::try_from(
-            props
-                .get_int("Super_height")
-                .map_err(|_| anyhow!(missing))?,
-        )
-        .map_err(|_| anyhow!(invalid))?,
-    )
-    .ok_or_else(|| anyhow!(invalid))?;
-
-    let super_hpad = usize::try_from(props.get_int("Super_hpad").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-
-    let super_pel = Subpel::try_from(props.get_int("Super_pel").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-
-    Ok((super_height, super_hpad, super_pel))
-}
-
-fn make_vector_small_masks(
-    fake_gop: &FakeGroupOfPlanes,
-    blk_x: usize,
-    blk_y: usize,
-    blk_x_padded: usize,
-    blk_y_padded: usize,
-) -> (Vec<i16>, Vec<i16>) {
-    let mut vx = vec![0; blk_x_padded * blk_y_padded];
-    let mut vy = vec![0; blk_x_padded * blk_y_padded];
-
-    for by in 0..blk_y {
-        for bx in 0..blk_x {
-            let block = fake_gop.get_block(0, bx + by * blk_x);
-            *get_dbg_mut(&mut vx, bx + by * blk_x_padded) = block.vector.x as i16;
-            *get_dbg_mut(&mut vy, bx + by * blk_x_padded) = block.vector.y as i16;
-        }
-    }
-
-    (vx, vy)
-}
-
-fn check_and_pad_small_vectors(
-    vx_small: &mut [i16],
-    vy_small: &mut [i16],
-    blk_x_padded: usize,
-    blk_y_padded: usize,
-    blk_x: usize,
-    blk_y: usize,
-) {
-    if blk_x_padded > blk_x {
-        for row in 0..blk_y {
-            // RATIONALE: Match C `CheckAndPadSmallY`: cloned cells past right edge must not point
-            // farther right than last real block, so copied horizontal component is clamped to a
-            // non-positive value while vertical component is preserved.
-            let vx_right = (*get_dbg(vx_small, row * blk_x_padded + blk_x - 1)).min(0);
-            let vy_right = *get_dbg(vy_small, row * blk_x_padded + blk_x - 1);
-            for col in blk_x..blk_x_padded {
-                *get_dbg_mut(vx_small, row * blk_x_padded + col) = vx_right;
-                *get_dbg_mut(vy_small, row * blk_x_padded + col) = vy_right;
-            }
-        }
-    }
-
-    if blk_y_padded > blk_y {
-        for col in 0..blk_x_padded {
-            // RATIONALE: Match C `CheckAndPadSmallY`: cloned cells past bottom edge must not
-            // point farther down than last real block, so copied vertical component is clamped to
-            // a non-positive value while horizontal component is preserved.
-            let vx_bottom = *get_dbg(vx_small, blk_x_padded * (blk_y - 1) + col);
-            let vy_bottom = (*get_dbg(vy_small, blk_x_padded * (blk_y - 1) + col)).min(0);
-            for row in blk_y..blk_y_padded {
-                *get_dbg_mut(vx_small, blk_x_padded * row + col) = vx_bottom;
-                *get_dbg_mut(vy_small, blk_x_padded * row + col) = vy_bottom;
-            }
-        }
-    }
-}
-
-fn vector_small_mask_y_to_uv(v_small_y: &[i16], ratio_uv: usize) -> Vec<i16> {
-    v_small_y
-        .iter()
-        .map(|value| if ratio_uv == 2 { *value >> 1 } else { *value })
-        .collect()
-}
-
-fn sample_plane<T: Pixel>(
-    plane: &[T],
-    stride: usize,
-    origin_offset: isize,
-    x: usize,
-    y: usize,
-    vx: i32,
-    vy: i32,
-    pel: Subpel,
-) -> i32 {
-    let pel_log = pel.log();
-    let index = origin_offset
-        + (((y * stride) << pel_log) as isize)
-        + ((x << pel_log) as isize)
-        + vy as isize * stride as isize
-        + vx as isize;
-    let index = usize::try_from(index).expect("flow inter sample index must stay in padded plane");
-    <T as num_traits::AsPrimitive<i32>>::as_(*get_dbg(plane, index))
-}
-
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInter kernels.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "kernel signature follows C implementation"
-)]
-fn flow_inter<T: Pixel>(
-    dst: &mut [T],
-    dst_stride: usize,
-    backward: &[T],
-    backward_stride: usize,
-    backward_origin_offset: isize,
-    forward: &[T],
-    forward_stride: usize,
-    forward_origin_offset: isize,
-    vx_full_b: &[i16],
-    vx_full_f: &[i16],
-    vy_full_b: &[i16],
-    vy_full_f: &[i16],
-    mask_b: &[u8],
-    mask_f: &[u8],
-    vector_pitch: usize,
-    width: usize,
-    height: usize,
-    time256: i32,
-    pel: Subpel,
-) {
-    for y in 0..height {
-        for x in 0..width {
-            let vector_index = y * vector_pitch + x;
-            let vx_f = (*get_dbg(vx_full_f, vector_index) as i32 * time256) >> 8;
-            let vy_f = (*get_dbg(vy_full_f, vector_index) as i32 * time256) >> 8;
-            let dst_f = sample_plane(
-                forward,
-                forward_stride,
-                forward_origin_offset,
-                x,
-                y,
-                vx_f,
-                vy_f,
-                pel,
-            );
-            let dst_f0 = sample_plane(
-                forward,
-                forward_stride,
-                forward_origin_offset,
-                x,
-                y,
-                0,
-                0,
-                pel,
-            );
-
-            let vx_b = (*get_dbg(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8;
-            let vy_b = (*get_dbg(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8;
-            let dst_b = sample_plane(
-                backward,
-                backward_stride,
-                backward_origin_offset,
-                x,
-                y,
-                vx_b,
-                vy_b,
-                pel,
-            );
-            let dst_b0 = sample_plane(
-                backward,
-                backward_stride,
-                backward_origin_offset,
-                x,
-                y,
-                0,
-                0,
-                pel,
-            );
-
-            let mask_f = *get_dbg(mask_f, vector_index) as i32;
-            let mask_b = *get_dbg(mask_b, vector_index) as i32;
-            let mixed_f = (dst_f * (255 - mask_f)
-                + ((mask_f * (dst_b * (255 - mask_b) + mask_b * dst_f0) + 255) >> 8)
-                + 255)
-                >> 8;
-            let mixed_b = (dst_b * (255 - mask_b)
-                + ((mask_b * (dst_f * (255 - mask_f) + mask_f * dst_b0) + 255) >> 8)
-                + 255)
-                >> 8;
-            let value = ((mixed_f * (256 - time256) + mixed_b * time256) >> 8) as u32;
-            *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
-        }
-    }
-}
-
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInterExtra kernels.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "kernel signature follows C implementation"
-)]
-fn flow_inter_extra<T: Pixel>(
-    dst: &mut [T],
-    dst_stride: usize,
-    backward: &[T],
-    backward_stride: usize,
-    backward_origin_offset: isize,
-    forward: &[T],
-    forward_stride: usize,
-    forward_origin_offset: isize,
-    vx_full_b: &[i16],
-    vx_full_f: &[i16],
-    vy_full_b: &[i16],
-    vy_full_f: &[i16],
-    mask_b: &[u8],
-    mask_f: &[u8],
-    vector_pitch: usize,
-    width: usize,
-    height: usize,
-    time256: i32,
-    pel: Subpel,
-    vx_full_bb: &[i16],
-    vx_full_ff: &[i16],
-    vy_full_bb: &[i16],
-    vy_full_ff: &[i16],
-) {
-    for y in 0..height {
-        for x in 0..width {
-            let vector_index = y * vector_pitch + x;
-
-            let dst_f = sample_plane(
-                forward,
-                forward_stride,
-                forward_origin_offset,
-                x,
-                y,
-                (*get_dbg(vx_full_f, vector_index) as i32 * time256) >> 8,
-                (*get_dbg(vy_full_f, vector_index) as i32 * time256) >> 8,
-                pel,
-            );
-            let dst_ff = sample_plane(
-                forward,
-                forward_stride,
-                forward_origin_offset,
-                x,
-                y,
-                (*get_dbg(vx_full_ff, vector_index) as i32 * time256) >> 8,
-                (*get_dbg(vy_full_ff, vector_index) as i32 * time256) >> 8,
-                pel,
-            );
-            let dst_b = sample_plane(
-                backward,
-                backward_stride,
-                backward_origin_offset,
-                x,
-                y,
-                (*get_dbg(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8,
-                (*get_dbg(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8,
-                pel,
-            );
-            let dst_bb = sample_plane(
-                backward,
-                backward_stride,
-                backward_origin_offset,
-                x,
-                y,
-                (*get_dbg(vx_full_bb, vector_index) as i32 * (256 - time256)) >> 8,
-                (*get_dbg(vy_full_bb, vector_index) as i32 * (256 - time256)) >> 8,
-                pel,
-            );
-
-            let min_fb = min(dst_b, dst_f);
-            let max_fb = max(dst_b, dst_f);
-            let median_bb = max(min_fb, min(dst_bb, max_fb));
-            let median_ff = max(min_fb, min(dst_ff, max_fb));
-            let mask_f = *get_dbg(mask_f, vector_index) as i32;
-            let mask_b = *get_dbg(mask_b, vector_index) as i32;
-            let value = (((median_bb * mask_f + dst_f * (255 - mask_f) + 255) >> 8)
-                * (256 - time256)
-                + ((median_ff * mask_b + dst_b * (255 - mask_b) + 255) >> 8) * time256)
-                >> 8;
-            *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value as u32);
-        }
-    }
-}
-
-struct InterpolationVectors {
-    vx_full: Vec<i16>,
-    vy_full: Vec<i16>,
-}
-
-struct InterpolationField {
-    vectors: InterpolationVectors,
-    mask_full: Vec<u8>,
-}
-
-fn resize_vector_pair(
-    upsizer: &SimpleResize,
-    blk_stride: NonZeroUsize,
-    vec_pitch: NonZeroUsize,
-    height: NonZeroUsize,
-    vx_small: &[i16],
-    vy_small: &[i16],
-) -> InterpolationVectors {
-    let mut vx_full = vec![0i16; vec_pitch.get() * height.get()];
-    let mut vy_full = vec![0i16; vec_pitch.get() * height.get()];
-    upsizer.resize_i16(&mut vx_full, vec_pitch, vx_small, blk_stride, true);
-    upsizer.resize_i16(&mut vy_full, vec_pitch, vy_small, blk_stride, false);
-    InterpolationVectors { vx_full, vy_full }
-}
-
-fn resize_interpolation_field(
-    upsizer: &SimpleResize,
-    blk_stride: NonZeroUsize,
-    vec_pitch: NonZeroUsize,
-    height: NonZeroUsize,
-    vx_small: &[i16],
-    vy_small: &[i16],
-    mask_small: &[u8],
-) -> InterpolationField {
-    let vectors = resize_vector_pair(upsizer, blk_stride, vec_pitch, height, vx_small, vy_small);
-    let mut mask_full = vec![0u8; vec_pitch.get() * height.get()];
-    upsizer.resize_u8(&mut mask_full, vec_pitch, mask_small, blk_stride, false);
-    InterpolationField { vectors, mask_full }
-}
-
 impl<'core> FlowInter<'core> {
     pub fn new(
         api: API,
@@ -420,7 +88,7 @@ impl<'core> FlowInter<'core> {
         );
         ensure!(ml > 0.0, "FlowInter: ml must be greater than 0.");
 
-        let (super_height, super_hpad, super_pel) = read_flow_inter_super_props(super_clip)?;
+        let (super_height, super_hpad, super_pel) = read_flow_super_props(super_clip, "FlowInter")?;
         let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "FlowInter", "mvbw")?;
         let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "FlowInter", "mvfw")?;
 

@@ -169,17 +169,6 @@ fn check_and_pad_mask_small_clones_right_and_bottom_edges() {
 }
 
 #[test]
-fn check_and_pad_small_vectors_matches_c_edge_clamps() {
-    let mut vx = vec![1i16, -2, 9, 3, -4, 8];
-    let mut vy = vec![5i16, 6, 7, -8, -9, 10];
-
-    super::check_and_pad_small_vectors(&mut vx, &mut vy, 3, 2, 2, 1);
-
-    assert_eq!(vx, vec![1, -2, -2, 1, -2, -2]);
-    assert_eq!(vy, vec![5, 6, 6, 0, 0, 0]);
-}
-
-#[test]
 fn check_and_pad_small_vectors_handles_single_block_grid() {
     let mut vx = vec![3i16, 0, 0, 0, 0, 0];
     let mut vy = vec![5i16, 0, 0, 0, 0, 0];
@@ -191,13 +180,6 @@ fn check_and_pad_small_vectors_handles_single_block_grid() {
 }
 
 #[test]
-fn vector_small_mask_y_to_uv_halves_when_ratio_is_two() {
-    let y = vec![8i16, -6, 3, -1];
-    let uv = super::vector_small_mask_y_to_uv(&y, 2);
-    assert_eq!(uv, vec![4, -3, 1, -1]);
-}
-
-#[test]
 fn blend_plane_matches_time_weighted_average() {
     let mut dst = vec![0u8; 2];
     let src = vec![10u8, 30];
@@ -206,84 +188,6 @@ fn blend_plane_matches_time_weighted_average() {
     super::blend_plane(&mut dst, &src, &reference, 2, 2, 2, 2, 1, 128);
 
     assert_eq!(dst, vec![30, 50]);
-}
-
-#[test]
-fn flow_inter_zero_vectors_blends_current_and_future_samples() {
-    let mut dst = vec![0u8; 1];
-    let pref_b = vec![20u8];
-    let pref_f = vec![10u8];
-    let vx_b = vec![0i16];
-    let vy_b = vec![0i16];
-    let vx_f = vec![0i16];
-    let vy_f = vec![0i16];
-    let mask_b = vec![0u8];
-    let mask_f = vec![0u8];
-
-    super::flow_inter(
-        &mut dst,
-        1,
-        &pref_b,
-        1,
-        0,
-        &pref_f,
-        1,
-        0,
-        &vx_b,
-        &vx_f,
-        &vy_b,
-        &vy_f,
-        &mask_b,
-        &mask_f,
-        1,
-        1,
-        1,
-        128,
-        Subpel::Full,
-    );
-
-    assert_eq!(dst, vec![15]);
-}
-
-#[test]
-fn flow_inter_extra_zero_vectors_matches_regular_midpoint_for_flat_inputs() {
-    let mut dst = vec![0u8; 1];
-    let pref_b = vec![20u8];
-    let pref_f = vec![10u8];
-    let vx_b = vec![0i16];
-    let vy_b = vec![0i16];
-    let vx_f = vec![0i16];
-    let vy_f = vec![0i16];
-    let mask_b = vec![0u8];
-    let mask_f = vec![0u8];
-
-    super::flow_inter_extra(
-        &mut dst,
-        1,
-        &pref_b,
-        1,
-        0,
-        &pref_f,
-        1,
-        0,
-        &vx_b,
-        &vx_f,
-        &vy_b,
-        &vy_f,
-        &mask_b,
-        &mask_f,
-        1,
-        1,
-        1,
-        128,
-        Subpel::Full,
-        &vx_b,
-        &vx_f,
-        &vy_b,
-        &vy_f,
-    );
-
-    assert_eq!(dst, vec![15]);
 }
 
 #[test]

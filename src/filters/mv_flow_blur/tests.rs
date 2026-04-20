@@ -9,7 +9,7 @@ use vapoursynth::{
 
 use crate::params::Subpel;
 
-use super::{FlowBlur, flow_blur_plane, vector_small_mask_y_to_uv};
+use super::{FlowBlur, flow_blur_plane};
 
 fn blank_env() -> Result<Environment> {
     let format = i32::from(FormatID::from(PresetFormat::YUV420P8));
@@ -110,13 +110,6 @@ fn flow_blur_new_requires_super_props() {
         err,
         "FlowBlur: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?"
     );
-}
-
-#[test]
-fn vector_small_mask_y_to_uv_halves_when_ratio_is_two() {
-    let y = vec![8i16, -6, 3, -1];
-    let uv = vector_small_mask_y_to_uv(&y, 2);
-    assert_eq!(uv, vec![4, -3, 1, -1]);
 }
 
 #[test]
