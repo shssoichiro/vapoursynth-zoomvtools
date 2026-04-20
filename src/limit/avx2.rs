@@ -4,6 +4,7 @@
 use std::{arch::x86_64::*, mem::size_of, num::NonZeroUsize};
 
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 pub(super) unsafe fn limit_changes_u8(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
@@ -63,6 +64,7 @@ pub(super) unsafe fn limit_changes_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 pub(super) unsafe fn limit_changes_u16(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,

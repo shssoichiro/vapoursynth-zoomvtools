@@ -161,6 +161,7 @@ pub(super) unsafe fn get_satd<T: Pixel>(
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 pub(crate) unsafe fn get_satd_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,
@@ -201,6 +202,7 @@ pub(crate) unsafe fn get_satd_u8<const WIDTH: usize, const HEIGHT: usize>(
 
 /// SATD of a 4x4 u8 block. Returns the normalized (>> 1) result.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn satd_4x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pitch: usize) -> u64 {
     // Load 4 bytes per row, widen to i16, compute differences.
     // Upper 4 elements of each __m128i are zero.
@@ -242,6 +244,7 @@ unsafe fn satd_4x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pit
 
 /// SATD of an 8x4 u8 sub-block. Returns the normalized (>> 1) result.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn satd_8x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pitch: usize) -> u64 {
     // Load 8 bytes per row, widen to 8 × i16, compute differences.
     let mut rows = [_mm_setzero_si128(); 4];
@@ -280,6 +283,7 @@ unsafe fn satd_8x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pit
 /// using 256-bit AVX2 registers). Returns the sum of both sub-blocks' normalized
 /// SATD values.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn satd_16x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pitch: usize) -> u64 {
     // Load 16 bytes per row, widen to 16 × i16 in __m256i.
     // _mm256_cvtepu8_epi16 places columns 0-7 in lane 0, columns 8-15 in lane 1.
@@ -330,6 +334,7 @@ unsafe fn satd_16x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pi
 /// Operates on 8 × i16 elements as two independent groups of 4:
 /// elements [0..3] and [4..7] each get a 4-point Hadamard.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn hadamard4_horizontal_128(row: __m128i) -> __m128i {
     // Stage 1: butterfly on adjacent i16 pairs
     let swap_adj = _mm_set_epi8(13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2);
@@ -348,6 +353,7 @@ unsafe fn hadamard4_horizontal_128(row: __m128i) -> __m128i {
 /// 256-bit variant of [`hadamard4_horizontal_128`]. Each 128-bit lane is processed
 /// independently (all shuffle/blend intrinsics are lane-local in AVX2).
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn hadamard4_horizontal_256(row: __m256i) -> __m256i {
     let swap_adj = _mm256_set_epi8(
         13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2, 13, 12, 15, 14, 9, 8, 11, 10, 5, 4,
@@ -366,6 +372,7 @@ unsafe fn hadamard4_horizontal_256(row: __m256i) -> __m256i {
 
 /// Horizontal sum of 4 × i32 packed in a __m128i → scalar u32.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn hsum_4x32_128(v: __m128i) -> u32 {
     let hi64 = _mm_unpackhi_epi64(v, v);
     let sum2 = _mm_add_epi32(v, hi64);
@@ -378,6 +385,7 @@ unsafe fn hsum_4x32_128(v: __m128i) -> u32 {
 /// register. Produces a sign-variant of the canonical Hadamard (absolute values
 /// are identical, which is all SATD needs).
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn hadamard4_horizontal_i32_128(row: __m128i) -> __m128i {
     // Stage 1: butterfly on adjacent i32 pairs
     let swapped = _mm_shuffle_epi32(row, 0xb1);
@@ -395,6 +403,7 @@ unsafe fn hadamard4_horizontal_i32_128(row: __m128i) -> __m128i {
 /// 256-bit variant of [`hadamard4_horizontal_i32_128`]. Each 128-bit lane is
 /// processed independently (all shuffle/blend intrinsics are lane-local in AVX2).
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn hadamard4_horizontal_i32_256(row: __m256i) -> __m256i {
     let swapped = _mm256_shuffle_epi32(row, 0xb1);
     let s = _mm256_add_epi32(row, swapped);
@@ -411,6 +420,7 @@ unsafe fn hadamard4_horizontal_i32_256(row: __m256i) -> __m256i {
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 pub(crate) unsafe fn get_satd_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,
@@ -444,6 +454,7 @@ pub(crate) unsafe fn get_satd_u16<const WIDTH: usize, const HEIGHT: usize>(
 
 /// SATD of a 4x4 u16 block. Returns the normalized (>> 1) result.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn satd_4x4_u16(
     src: *const u16,
     src_pitch: usize,
@@ -488,6 +499,7 @@ unsafe fn satd_4x4_u16(
 /// Both lanes belong to the same 8x4 block, so they are summed before
 /// normalization.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn satd_8x4_u16(
     src: *const u16,
     src_pitch: usize,

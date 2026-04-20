@@ -13,6 +13,7 @@ use crate::{
 };
 
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 pub(crate) unsafe fn degrain_u8<const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
@@ -105,6 +106,7 @@ pub(crate) unsafe fn degrain_u8<const RADIUS: usize, const WIDTH: usize, const H
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 pub(crate) unsafe fn degrain_u16<const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,

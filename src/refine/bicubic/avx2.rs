@@ -73,6 +73,7 @@ pub(super) unsafe fn refine_vertical_bicubic<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_horizontal_bicubic_u8(
     src: *const u8,
     dest: *mut u8,
@@ -119,6 +120,7 @@ unsafe fn refine_horizontal_bicubic_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_horizontal_bicubic_u16(
     src: *const u16,
     dest: *mut u16,
@@ -164,6 +166,7 @@ unsafe fn refine_horizontal_bicubic_u16(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_vertical_bicubic_u8(
     src: *const u8,
     dest: *mut u8,
@@ -215,6 +218,7 @@ unsafe fn refine_vertical_bicubic_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_vertical_bicubic_u16(
     src: *const u16,
     dest: *mut u16,

@@ -352,6 +352,7 @@ pub(super) unsafe fn get_sad<T: Pixel>(
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,
@@ -427,6 +428,7 @@ pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 pub(crate) unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,

@@ -57,6 +57,7 @@ pub(super) fn reduce_cubic<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
+// TODO: Benchmark against C implementation
 unsafe fn reduce_cubic_vertical_u8(
     dest: *mut u8,
     src: *const u8,
@@ -212,6 +213,7 @@ unsafe fn reduce_cubic_vertical_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 unsafe fn reduce_cubic_horizontal_inplace_u8(
     dest: *mut u8,
     dest_pitch: NonZeroUsize,
@@ -258,6 +260,7 @@ unsafe fn reduce_cubic_horizontal_inplace_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn reduce_cubic_vertical_u16(
     dest: *mut u16,
     src: *const u16,
@@ -388,6 +391,7 @@ unsafe fn reduce_cubic_vertical_u16(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn reduce_cubic_horizontal_inplace_u16(
     dest: *mut u16,
     dest_pitch: NonZeroUsize,

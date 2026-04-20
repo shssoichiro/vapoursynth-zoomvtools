@@ -43,6 +43,7 @@ pub(super) fn reduce_average<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn reduce_average_u8(
     dest: *mut u8,
     src: *const u8,
@@ -119,6 +120,7 @@ unsafe fn reduce_average_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn reduce_average_u16(
     dest: *mut u16,
     src: *const u16,

@@ -103,10 +103,8 @@ pub(super) fn refine_diagonal_bilinear<T: Pixel>(
     }
 }
 
-/// # Notes
-/// Attempted to port the C++ version, but there were some bugs that were unmasked by the tests.
-/// This is an original version.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. C implementation is buggy.
 unsafe fn refine_horizontal_bilinear_u8(
     src: *const u8,
     dest: *mut u8,
@@ -147,6 +145,7 @@ unsafe fn refine_horizontal_bilinear_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_horizontal_bilinear_u16(
     src: *const u16,
     dest: *mut u16,
@@ -186,9 +185,8 @@ unsafe fn refine_horizontal_bilinear_u16(
     }
 }
 
-/// # Notes
-/// This implementation is ported from C++. It is about 8% faster than our first attempt.
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 unsafe fn refine_vertical_bilinear_u8(
     mut src: *const u8,
     mut dest: *mut u8,
@@ -226,6 +224,7 @@ unsafe fn refine_vertical_bilinear_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_vertical_bilinear_u16(
     src: *const u16,
     dest: *mut u16,
@@ -266,10 +265,8 @@ unsafe fn refine_vertical_bilinear_u16(
     }
 }
 
-/// # Notes
-/// Attempted to port the C++ version, but there were some bugs that were unmasked by the tests.
-/// This is an original version.
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. C implementation is buggy.
 unsafe fn refine_diagonal_bilinear_u8(
     src: *const u8,
     dest: *mut u8,
@@ -317,6 +314,7 @@ unsafe fn refine_diagonal_bilinear_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_diagonal_bilinear_u16(
     src: *const u16,
     dest: *mut u16,

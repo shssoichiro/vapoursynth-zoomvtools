@@ -4,6 +4,7 @@
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
@@ -13,7 +14,7 @@ pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
     window_stride: NonZeroUsize,
 ) {
     if WIDTH < 16 {
-        // Rust implementation is currently faster for small sizes
+        // PERF: Benchmarked to be faster than SIMD implementation.
         return super::rust::overlaps_u8::<WIDTH, HEIGHT>(
             dest,
             dest_stride_bytes,
@@ -76,6 +77,7 @@ pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 pub(super) unsafe fn overlaps_u16<const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
@@ -85,7 +87,7 @@ pub(super) unsafe fn overlaps_u16<const WIDTH: usize, const HEIGHT: usize>(
     window_stride: NonZeroUsize,
 ) {
     if WIDTH < 16 {
-        // Rust implementation is currently faster for small sizes
+        // PERF: Benchmarked to be faster than SIMD implementation.
         return super::rust::overlaps_u16::<WIDTH, HEIGHT>(
             dest,
             dest_stride_bytes,

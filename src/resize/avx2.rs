@@ -9,6 +9,7 @@ use crate::{
 };
 
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 pub(crate) unsafe fn simple_resize_u8(
     resizer: &SimpleResize,
     mut dest: *mut u8,
@@ -90,6 +91,7 @@ pub(crate) unsafe fn simple_resize_u8(
 }
 
 #[inline(always)]
+// NOTE: Ported from C implementation
 unsafe fn simple_resize_u8_vertical_4px(
     workp: *mut u8,
     srcp1: *const u8,
@@ -112,6 +114,7 @@ unsafe fn simple_resize_u8_vertical_4px(
 }
 
 #[inline(always)]
+// NOTE: Ported from C implementation
 unsafe fn simple_resize_u8_horizontal_8px_avx2(
     resizer: &SimpleResize,
     dest: *mut u8,
@@ -139,6 +142,7 @@ unsafe fn simple_resize_u8_horizontal_8px_avx2(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 pub(crate) unsafe fn simple_resize_i16(
     resizer: &SimpleResize,
     dest: *mut u8,
@@ -277,6 +281,7 @@ pub(crate) unsafe fn simple_resize_i16(
 }
 
 #[inline(always)]
+// NOTE: Ported from C implementation
 unsafe fn simple_resize_i16_vertical_8px(
     workp: *mut i16,
     srcp1: *const i16,
@@ -300,6 +305,7 @@ unsafe fn simple_resize_i16_vertical_8px(
 }
 
 #[inline(always)]
+// NOTE: Ported from C implementation
 unsafe fn simple_resize_i16_horizontal_8px(
     resizer: &SimpleResize,
     dest: *mut i16,

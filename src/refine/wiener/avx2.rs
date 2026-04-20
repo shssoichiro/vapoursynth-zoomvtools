@@ -68,10 +68,8 @@ pub(super) unsafe fn refine_vertical_wiener<T: Pixel>(
     }
 }
 
-/// # Notes
-///
-/// This implementation is ported from C++, and was found to be 15% faster than our first attempt.
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 unsafe fn refine_horizontal_wiener_u8(
     mut src: *const u8,
     mut dest: *mut u8,
@@ -127,6 +125,7 @@ unsafe fn refine_horizontal_wiener_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_horizontal_wiener_u16(
     src: *const u16,
     dest: *mut u16,
@@ -238,10 +237,8 @@ unsafe fn refine_horizontal_wiener_u16(
     }
 }
 
-/// # Notes
-///
-/// This implementation is approximately 10% faster than the C++ implementation.
 #[target_feature(enable = "avx2")]
+// NOTE: Ported from C implementation
 unsafe fn refine_vertical_wiener_u8(
     src: *const u8,
     dest: *mut u8,
@@ -399,6 +396,7 @@ unsafe fn refine_vertical_wiener_u8(
 }
 
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_vertical_wiener_u16(
     src: *const u16,
     dest: *mut u16,
@@ -554,6 +552,7 @@ unsafe fn refine_vertical_wiener_u16(
 
 // Helper function to apply Wiener kernel for u8 (working with i16 intermediates)
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn apply_wiener_kernel_u8(
     m0: __m256i,
     m1: __m256i,
@@ -592,6 +591,7 @@ unsafe fn apply_wiener_kernel_u8(
 
 // Helper function to apply Wiener kernel for u16 (working with i32 intermediates)
 #[target_feature(enable = "avx2")]
+// NOTE: Custom implementation. No C implementation exists.
 unsafe fn apply_wiener_kernel_u16(
     m0: __m256i,
     m1: __m256i,
