@@ -22,7 +22,14 @@ use vapoursynth::{
 
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData,
+        fps_common::{
+            blended_fallback, copy_with_duration_props, resolve_output_timing, set_duration_props,
+            validate_fps_vector_pair,
+        },
+        mv_analyse::PROP_VECTORS,
+    },
     mv_gof::MVGroupOfFrames,
     mv_plane::MVPlane,
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
@@ -31,8 +38,7 @@ use crate::{
     util::{
         FrameWindow, Pixel, blend_plane, check_and_pad_mask_small, frame_window, get_dbg,
         get_dbg_mut, make_sad_mask_time, make_vector_occlusion_mask_time, median,
-        output_num_frames, plane_with_padding, plane_with_padding_mut, reduce_fraction,
-        resolve_target_fps,
+        plane_with_padding, plane_with_padding_mut,
     },
 };
 
@@ -298,25 +304,7 @@ impl<'core> BlockFPS<'core> {
         let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "BlockFPS", "mvbw")?;
         let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "BlockFPS", "mvfw")?;
 
-        mvbw_data.scale_thscd(&mut thscd1, &mut thscd2, "BlockFPS")?;
-        mvbw_data.check_similarity(&mvfw_data, "BlockFPS", "mvbw", "mvfw")?;
-
-        ensure!(
-            mvbw_data.delta_frame > 0 && mvfw_data.delta_frame > 0,
-            "BlockFPS: cannot use motion vectors with absolute frame references."
-        );
-        ensure!(
-            mvbw_data.delta_frame == mvfw_data.delta_frame,
-            "BlockFPS: mvbw and mvfw must be generated with the same delta."
-        );
-        ensure!(
-            mvbw_data.is_backward,
-            "BlockFPS: mvbw must be generated with isb=True."
-        );
-        ensure!(
-            !mvfw_data.is_backward,
-            "BlockFPS: mvfw must be generated with isb=False."
-        );
+        validate_fps_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "BlockFPS")?;
 
         let mut info = clip.info();
         let source_num_frames = info.num_frames;
@@ -352,21 +340,18 @@ impl<'core> BlockFPS<'core> {
             }
         };
 
-        let (target_num, target_den) =
-            resolve_target_fps(source_fps, num.unwrap_or(25), den.unwrap_or(1))?;
-        let fa = target_den
-            .checked_mul(source_fps.numerator)
-            .ok_or_else(|| anyhow!("BlockFPS: fps ratio overflow."))?;
-        let fb = target_num
-            .checked_mul(source_fps.denominator)
-            .ok_or_else(|| anyhow!("BlockFPS: fps ratio overflow."))?;
-        let (fa, fb) = reduce_fraction(fa, fb);
+        let timing = resolve_output_timing(
+            source_fps,
+            source_num_frames,
+            num.unwrap_or(25),
+            den.unwrap_or(1),
+            "BlockFPS",
+        )?;
 
-        info.framerate = Property::Constant(Framerate {
-            numerator: target_num,
-            denominator: target_den,
-        });
-        info.num_frames = output_num_frames(source_num_frames, fa, fb);
+        info.framerate = Property::Constant(timing.framerate);
+        info.num_frames = timing.num_frames;
+        let fa = timing.fa;
+        let fb = timing.fb;
 
         ensure!(
             mvbw_data.width.get() == resolution.width
@@ -539,73 +524,6 @@ impl<'core> BlockFPS<'core> {
             fb,
             functions,
         })
-    }
-
-    fn output_duration(&self) -> Result<(i64, i64)> {
-        let framerate = match self.info.framerate {
-            Property::Constant(framerate) => framerate,
-            Property::Variable => bail!("BlockFPS: output framerate must be constant"),
-        };
-        let duration_num = i64::try_from(framerate.denominator)
-            .map_err(|_| anyhow!("BlockFPS: output duration numerator overflow."))?;
-        let duration_den = i64::try_from(framerate.numerator)
-            .map_err(|_| anyhow!("BlockFPS: output duration denominator overflow."))?;
-        Ok((duration_num, duration_den))
-    }
-
-    fn set_duration_props(&self, frame: &mut FrameRefMut<'core>) -> Result<()> {
-        let (duration_num, duration_den) = self.output_duration()?;
-        let mut props = frame.props_mut();
-        props.set_int("_DurationNum", duration_num)?;
-        props.set_int("_DurationDen", duration_den)?;
-        Ok(())
-    }
-
-    fn copy_with_duration_props(
-        &self,
-        core: CoreRef<'core>,
-        src: &FrameRef<'core>,
-    ) -> Result<FrameRef<'core>> {
-        let mut frame = FrameRefMut::copy_of(core, src);
-        self.set_duration_props(&mut frame)?;
-        Ok(frame.into())
-    }
-
-    fn blended_fallback<T: Pixel>(
-        &self,
-        core: CoreRef<'core>,
-        src: &FrameRef<'core>,
-        reference: &FrameRef<'core>,
-        time256: i32,
-    ) -> Result<FrameRef<'core>> {
-        let resolution = match self.info.resolution {
-            Property::Constant(resolution) => resolution,
-            Property::Variable => bail!("BlockFPS: variable resolution not supported"),
-        };
-
-        // SAFETY: all written planes are fully initialized before returning `dst`.
-        let mut dst = unsafe {
-            FrameRefMut::new_uninitialized(core, Some(src), self.info.format, resolution)
-        };
-
-        for plane in 0..self.info.format.plane_count() {
-            let width = dst.width(plane);
-            let height = dst.height(plane);
-            let dst_stride = dst.stride(plane) / size_of::<T>();
-            let src_stride = src.stride(plane) / size_of::<T>();
-            let ref_stride = reference.stride(plane) / size_of::<T>();
-            let dst_plane = plane_with_padding_mut::<T>(&mut dst, plane)?;
-            let src_plane = plane_with_padding::<T>(src, plane)?;
-            let ref_plane = plane_with_padding::<T>(reference, plane)?;
-
-            blend_plane(
-                dst_plane, src_plane, ref_plane, dst_stride, src_stride, ref_stride, width, height,
-                time256,
-            );
-        }
-
-        self.set_duration_props(&mut dst)?;
-        Ok(dst.into())
     }
 
     #[expect(
@@ -941,7 +859,7 @@ impl<'core> BlockFPS<'core> {
                 .node
                 .get_frame_filter(context, left_clamped)
                 .expect("frame is present");
-            return self.copy_with_duration_props(core, &src);
+            return copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS");
         }
 
         if window.time256 == 256 {
@@ -949,7 +867,7 @@ impl<'core> BlockFPS<'core> {
                 .node
                 .get_frame_filter(context, right_clamped)
                 .expect("frame is present");
-            return self.copy_with_duration_props(core, &src);
+            return copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS");
         }
 
         let mut fgop_f = FakeGroupOfPlanes::new(&self.mvfw_data);
@@ -985,13 +903,20 @@ impl<'core> BlockFPS<'core> {
                 .get_frame_filter(context, left_clamped)
                 .expect("frame is present");
             if !self.blend {
-                return self.copy_with_duration_props(core, &src);
+                return copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS");
             }
             let reference = self
                 .node
                 .get_frame_filter(context, right_clamped)
                 .expect("frame is present");
-            return self.blended_fallback::<T>(core, &src, &reference, window.time256);
+            return blended_fallback::<T>(
+                core,
+                &src,
+                &reference,
+                self.info,
+                "BlockFPS",
+                window.time256,
+            );
         }
 
         let src = self
@@ -1406,7 +1331,7 @@ impl<'core> BlockFPS<'core> {
             }
         }
 
-        self.set_duration_props(&mut dst)?;
+        set_duration_props(&mut dst, self.info.framerate, "BlockFPS")?;
         Ok(dst.into())
     }
 }

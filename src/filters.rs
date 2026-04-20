@@ -1,3 +1,4 @@
+mod fps_common;
 mod mv_analyse;
 mod mv_block_fps;
 mod mv_compensate;

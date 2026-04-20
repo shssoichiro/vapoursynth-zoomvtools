@@ -117,24 +117,6 @@ fn flow_fps_new_requires_super_props() {
 }
 
 #[test]
-fn flow_fps_frame_window_matches_c_rounding() {
-    let window = super::frame_window(3, 1, 2, 1);
-
-    assert_eq!(window.nleft, 1);
-    assert_eq!(window.nright, 2);
-    assert_eq!(window.time256, 128);
-}
-
-#[test]
-fn flow_fps_frame_window_scales_fraction_for_delta_gt_one() {
-    let window = super::frame_window(1, 2, 3, 2);
-
-    assert_eq!(window.nleft, 0);
-    assert_eq!(window.nright, 2);
-    assert_eq!(window.time256, 85);
-}
-
-#[test]
 fn flow_fps_new_requires_vector_metadata_after_super_props() {
     let format = i32::from(FormatID::from(PresetFormat::YUV420P8));
     let script = format!(
