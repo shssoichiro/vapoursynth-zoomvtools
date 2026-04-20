@@ -577,6 +577,51 @@ macro_rules! create_tests {
             }
 
             #[test]
+            fn [<test_reduce_cubic_u8_scalar_fallback_middle_lines_ $module>]() {
+                // Test scalar tail after SIMD in u8 middle lines (38x6 -> 19x3)
+                // Vertical pass uses SIMD + scalar tail, horizontal pass uses
+                // SIMD for x=1..16 then scalar at x=17.
+                let mut src = Vec::new();
+
+                for row in 0..6u16 {
+                    for col in 0..38u16 {
+                        let value = ((row * 13 + col * 7) % 200) + 50;
+                        src.push(u8::try_from(value).expect("value fits in u8"));
+                    }
+                }
+
+                let mut dest = vec![0u8; 114]; // 38 width * 3 height
+                let src_pitch = NonZeroUsize::new(38).unwrap();
+                let dest_pitch = NonZeroUsize::new(38).unwrap();
+                let dest_width = NonZeroUsize::new(19).unwrap();
+                let dest_height = NonZeroUsize::new(3).unwrap();
+
+                verify_asm!($module, reduce_cubic(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                // Middle row gets full 6-tap vertical filter.
+                // Check SIMD/scalar-tail transition neighborhood is computed.
+                let middle_row_start = 38;
+                for i in 15..19usize {
+                    let value = dest[middle_row_start + i];
+                    assert!(value >= 50, "Output should reflect non-zero source at position {}", i);
+                }
+
+                // Edge outputs in each row must be written by edge logic.
+                for y in 0..3usize {
+                    let row = y * 38;
+                    assert_ne!(dest[row], 0, "Left edge should be written in row {}", y);
+                    assert_ne!(dest[row + 18], 0, "Right edge should be written in row {}", y);
+                }
+            }
+
+            #[test]
             fn [<test_reduce_cubic_u16_large_simd_ $module>]() {
                 // Test large enough to trigger SIMD processing for u16 vertical reduction (16x2 -> 8x1)
                 // This ensures we cover the u16 SIMD loop at lines 293-302: while x + 16 <= dest_width
