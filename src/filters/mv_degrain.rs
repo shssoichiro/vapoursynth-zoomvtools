@@ -1,6 +1,6 @@
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use itertools::Itertools;
 use smallvec::SmallVec;
 use vapoursynth::{
@@ -17,7 +17,14 @@ use vapoursynth::{
 use crate::{
     degrain::{DegrainFn, select_degrain},
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData,
+        mv_analyse::PROP_VECTORS,
+        validation_common::{
+            SuperClipProps, read_super_clip_props, validate_vector_pair_direction_and_ref_type,
+            validate_vector_super_geometry_with_message,
+        },
+    },
     limit::{LimitChangesFn, select_limit_changes},
     mv_gof::MVGroupOfFrames,
     mv_plane::MVPlane,
@@ -91,61 +98,13 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         let mut scd1 = thscd1.map_or(MV_DEFAULT_SCD1, |scd| scd as u64);
         let mut scd2 = thscd2.map_or(MV_DEFAULT_SCD2, |scd| scd as u64);
 
-        let evil = match super_clip.get_frame(0) {
-            Ok(frame) => frame,
-            Err(e) => {
-                bail!(
-                    "Degrain: failed to retrieve first frame from super clip. Error message: {e}"
-                );
-            }
-        };
-        let super_props = evil.props();
-        let super_props_err = "Degrain: required properties not found in first frame of super \
-                               clip. Maybe clip didn't come from mv.Super? Was the first frame \
-                               trimmed away?";
-        let super_props_err2 = "Degrain: parameters from super clip appear to be wrong.";
-        let super_height = NonZeroUsize::new(
-            usize::try_from(
-                super_props
-                    .get_int("Super_height")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_hpad = usize::try_from(
-            super_props
-                .get_int("Super_hpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_vpad = usize::try_from(
-            super_props
-                .get_int("Super_vpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_pel = Subpel::try_from(
-            super_props
-                .get_int("Super_pel")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_mode_yuv = MVPlaneSet::from_bits(
-            u8::try_from(
-                super_props
-                    .get_int("Super_modeyuv")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_levels = usize::try_from(
-            super_props
-                .get_int("Super_levels")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
+        let super_props = read_super_clip_props(&super_clip, "Degrain")?;
+        let super_height = super_props.height;
+        let super_hpad = super_props.hpad;
+        let super_vpad = super_props.vpad;
+        let super_pel = super_props.pel;
+        let super_mode_yuv = super_props.mode_yuv;
+        let super_levels = super_props.levels;
 
         let vectors: SmallVec<[Node<'_>; MAX_REFS_SIZE]> =
             mvbw.into_iter().interleave(mvfw).collect();
@@ -194,14 +153,11 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             }
         }
 
-        ensure!(
-            get_dbg(&vectors_data, 0).is_backward,
-            "Degrain: mvbw must be generated with isb=True."
-        );
-        ensure!(
-            !get_dbg(&vectors_data, 1).is_backward,
-            "Degrain: mvfw must be generated with isb=False."
-        );
+        validate_vector_pair_direction_and_ref_type(
+            get_dbg(&vectors_data, 0),
+            get_dbg(&vectors_data, 1),
+            "Degrain",
+        )?;
 
         // normalize to block SAD
         let thsad = thsad * scd1 / scd1_old;
@@ -237,14 +193,15 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         };
         let super_width = super_resolution.width;
         let vec_data_0 = get_dbg(&vectors_data, 0);
-        if vec_data_0.height != super_height
-            || vec_data_0.height.get() != resolution.height
-            || vec_data_0.width.get() != super_width - super_hpad * 2
-            || vec_data_0.width.get() != resolution.width
-            || vec_data_0.pel != super_pel
-        {
-            bail!("Degrain: wrong source or super clip frame size");
-        }
+        let super_props_for_geometry =
+            SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
+        validate_vector_super_geometry_with_message(
+            vec_data_0,
+            &super_props_for_geometry,
+            super_width,
+            Some((resolution.width, resolution.height)),
+            "Degrain: wrong source or super clip frame size",
+        )?;
 
         let pixel_max = ((1u32 << info.format.bits_per_sample()) - 1) as u16;
         let limit = limit.map_or(pixel_max, |limit| limit as u16);

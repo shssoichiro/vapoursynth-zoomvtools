@@ -18,7 +18,11 @@ use vapoursynth::{
 use crate::{
     PLUGIN_IDENTIFIER,
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData,
+        mv_analyse::PROP_VECTORS,
+        validation_common::{SuperClipProps, validate_vector_super_geometry},
+    },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
     util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
@@ -208,17 +212,8 @@ impl<'core> Flow<'core> {
             );
         }
 
-        let vectors_super_width = super_hpad
-            .checked_mul(2)
-            .and_then(|padding| super_width.checked_sub(padding))
-            .ok_or_else(|| anyhow!("Flow: wrong source or super clip frame size."))?;
-
-        if vectors_data.height != super_height
-            || vectors_data.width.get() != vectors_super_width
-            || vectors_data.pel != super_pel
-        {
-            bail!("Flow: wrong source or super clip frame size.");
-        }
+        let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
+        validate_vector_super_geometry(&vectors_data, &super_props, super_width, None, "Flow")?;
 
         let mut blk_x_padded = vectors_data.blk_x.get();
         while blk_x_padded * (vectors_data.blk_size_x.get() - vectors_data.overlap_x)

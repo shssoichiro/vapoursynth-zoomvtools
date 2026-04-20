@@ -17,6 +17,7 @@ use vapoursynth::{
 };
 
 use crate::{
+    filters::validation_common::read_super_clip_props,
     group_of_planes::GroupOfPlanes,
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
@@ -141,7 +142,7 @@ impl MVAnalysisData {
         filter_name: &str,
         vector_name: &str,
     ) -> Result<Self> {
-        let evil = match vectors.get_frame(0) {
+        let first_frame = match vectors.get_frame(0) {
             Ok(frame) => frame,
             Err(e) => {
                 bail!(
@@ -150,7 +151,7 @@ impl MVAnalysisData {
                 );
             }
         };
-        let props = evil.props();
+        let props = first_frame.props();
         let data = props.get_data(PROP_MVANALYSISDATA)?;
         if data.len() != size_of::<MVAnalysisPropData>() {
             bail!(
@@ -513,64 +514,15 @@ impl<'core> Analyse<'core> {
             )
         };
 
-        // I like that this is called `evil`, but I don't really know a better way to handle it.
-        let evil = match super_.get_frame(0) {
-            Ok(frame) => frame,
-            Err(e) => {
-                bail!(
-                    "Analyse: failed to retrieve first frame from super clip. Error message: {e}"
-                );
-            }
-        };
-        let super_props = evil.props();
-        let super_props_err = "Analyse: required properties not found in first frame of super \
-                               clip. Maybe clip didn't come from mv.Super? Was the first frame \
-                               trimmed away?";
-        let super_props_err2 = "Analyse: parameters from super clip appear to be wrong.";
-        let super_height = NonZeroUsize::new(
-            usize::try_from(
-                super_props
-                    .get_int("Super_height")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_hpad = usize::try_from(
-            super_props
-                .get_int("Super_hpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_vpad = usize::try_from(
-            super_props
-                .get_int("Super_vpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_pel = Subpel::try_from(
-            super_props
-                .get_int("Super_pel")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_mode_yuv = MVPlaneSet::from_bits(
-            u8::try_from(
-                super_props
-                    .get_int("Super_modeyuv")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_levels = usize::try_from(
-            super_props
-                .get_int("Super_levels")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
+        let super_props = read_super_clip_props(&super_, "Analyse")?;
+        let super_height = super_props.height;
+        let super_hpad = super_props.hpad;
+        let super_vpad = super_props.vpad;
+        let super_pel = super_props.pel;
+        let super_mode_yuv = super_props.mode_yuv;
+        let super_levels = super_props.levels;
         if super_hpad >= super_height.get() / 2 {
-            bail!(super_props_err2);
+            bail!("Analyse: parameters from super clip appear to be wrong.");
         }
 
         if mode_yuv & super_mode_yuv != mode_yuv {

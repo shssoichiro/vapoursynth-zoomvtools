@@ -1,6 +1,6 @@
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, bail};
 use vapoursynth::{
     api::API,
     core::CoreRef,
@@ -15,7 +15,13 @@ use vapoursynth::{
 use crate::{
     copy::{CopyFn, select_copy},
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData,
+        mv_analyse::PROP_VECTORS,
+        validation_common::{
+            SuperClipProps, read_super_clip_props, validate_vector_super_geometry_with_message,
+        },
+    },
     mv_gof::MVGroupOfFrames,
     mv_plane::MVPlane,
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
@@ -85,63 +91,13 @@ impl<'core> Compensate<'core> {
             bail!("Compensate: time must be between 0.0 and 100.0 (inclusive).");
         }
 
-        // I like that this is called `evil`, but I don't really know a better way to handle it.
-        let evil = match super_clip.get_frame(0) {
-            Ok(frame) => frame,
-            Err(e) => {
-                bail!(
-                    "Compensate: failed to retrieve first frame from super clip. Error message: \
-                     {e}"
-                );
-            }
-        };
-        let super_props = evil.props();
-        let super_props_err = "Compensate: required properties not found in first frame of super \
-                               clip. Maybe clip didn't come from mv.Super? Was the first frame \
-                               trimmed away?";
-        let super_props_err2 = "Compensate: parameters from super clip appear to be wrong.";
-        let super_height = NonZeroUsize::new(
-            usize::try_from(
-                super_props
-                    .get_int("Super_height")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_hpad = usize::try_from(
-            super_props
-                .get_int("Super_hpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_vpad = usize::try_from(
-            super_props
-                .get_int("Super_vpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_pel = Subpel::try_from(
-            super_props
-                .get_int("Super_pel")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_mode_yuv = MVPlaneSet::from_bits(
-            u8::try_from(
-                super_props
-                    .get_int("Super_modeyuv")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_levels = usize::try_from(
-            super_props
-                .get_int("Super_levels")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
+        let super_props = read_super_clip_props(&super_clip, "Compensate")?;
+        let super_height = super_props.height;
+        let super_hpad = super_props.hpad;
+        let super_vpad = super_props.vpad;
+        let super_pel = super_props.pel;
+        let super_mode_yuv = super_props.mode_yuv;
+        let super_levels = super_props.levels;
 
         let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "Compensate", "vectors")?;
         let scd1_old = scd1;
@@ -194,14 +150,15 @@ impl<'core> Compensate<'core> {
             Property::Constant(res) => res,
         };
         let super_width = super_resolution.width;
-        if vectors_data.height != super_height
-            || vectors_data.height.get() != resolution.height
-            || vectors_data.width.get() != super_width - super_hpad * 2
-            || vectors_data.width.get() != resolution.width
-            || vectors_data.pel != super_pel
-        {
-            bail!("Compensate: wrong source or super clip frame size");
-        }
+        let super_props_for_geometry =
+            SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
+        validate_vector_super_geometry_with_message(
+            &vectors_data,
+            &super_props_for_geometry,
+            super_width,
+            Some((resolution.width, resolution.height)),
+            "Compensate: wrong source or super clip frame size",
+        )?;
 
         // SAFETY: dimensions cannot become 0 because min blk size is 4
         let blk_size_uv_x = unsafe {

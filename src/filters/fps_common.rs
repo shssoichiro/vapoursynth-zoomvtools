@@ -3,7 +3,7 @@ mod tests;
 
 use std::mem::size_of;
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
     core::CoreRef,
     frame::{FrameRef, FrameRefMut},
@@ -12,7 +12,7 @@ use vapoursynth::{
 };
 
 use crate::{
-    filters::MVAnalysisData,
+    filters::{MVAnalysisData, validation_common::validate_vector_pair},
     util::{
         Pixel, blend_plane, output_num_frames, plane_with_padding, plane_with_padding_mut,
         reduce_fraction, resolve_target_fps,
@@ -33,27 +33,7 @@ pub(crate) fn validate_fps_vector_pair(
     thscd2: &mut u64,
     filter_name: &str,
 ) -> Result<()> {
-    mvbw_data.scale_thscd(thscd1, thscd2, filter_name)?;
-    mvbw_data.check_similarity(mvfw_data, filter_name, "mvbw", "mvfw")?;
-
-    ensure!(
-        mvbw_data.delta_frame > 0 && mvfw_data.delta_frame > 0,
-        "{filter_name}: cannot use motion vectors with absolute frame references."
-    );
-    ensure!(
-        mvbw_data.delta_frame == mvfw_data.delta_frame,
-        "{filter_name}: mvbw and mvfw must be generated with the same delta."
-    );
-    ensure!(
-        mvbw_data.is_backward,
-        "{filter_name}: mvbw must be generated with isb=True."
-    );
-    ensure!(
-        !mvfw_data.is_backward,
-        "{filter_name}: mvfw must be generated with isb=False."
-    );
-
-    Ok(())
+    validate_vector_pair(mvbw_data, mvfw_data, thscd1, thscd2, filter_name)
 }
 
 pub(crate) fn resolve_output_timing(

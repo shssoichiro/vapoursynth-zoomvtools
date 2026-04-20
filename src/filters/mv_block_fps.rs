@@ -29,6 +29,9 @@ use crate::{
             validate_fps_vector_pair,
         },
         mv_analyse::PROP_VECTORS,
+        validation_common::{
+            SuperClipProps, read_super_clip_props, validate_vector_super_geometry,
+        },
     },
     mv_gof::MVGroupOfFrames,
     mv_plane::MVPlane,
@@ -86,58 +89,6 @@ pub struct BlockFPS<'core> {
     fa: u64,
     fb: u64,
     functions: BlockFPSFunctions,
-}
-
-fn read_block_fps_super_props<'core>(
-    super_clip: &Node<'core>,
-) -> Result<(NonZeroUsize, usize, usize, Subpel, MVPlaneSet, usize)> {
-    let evil = super_clip.get_frame(0).map_err(|err| {
-        anyhow!("BlockFPS: failed to retrieve first frame from super clip. Error message: {err}")
-    })?;
-
-    let props = evil.props();
-    let missing = "BlockFPS: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?";
-    let invalid = "BlockFPS: parameters from super clip appear to be wrong.";
-
-    let super_height = NonZeroUsize::new(
-        usize::try_from(
-            props
-                .get_int("Super_height")
-                .map_err(|_| anyhow!(missing))?,
-        )
-        .map_err(|_| anyhow!(invalid))?,
-    )
-    .ok_or_else(|| anyhow!(invalid))?;
-    let super_hpad = usize::try_from(props.get_int("Super_hpad").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-    let super_vpad = usize::try_from(props.get_int("Super_vpad").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-    let super_pel = Subpel::try_from(props.get_int("Super_pel").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-    let super_mode_yuv = MVPlaneSet::from_bits(
-        u8::try_from(
-            props
-                .get_int("Super_modeyuv")
-                .map_err(|_| anyhow!(missing))?,
-        )
-        .map_err(|_| anyhow!(invalid))?,
-    )
-    .ok_or_else(|| anyhow!(invalid))?;
-    let super_levels = usize::try_from(
-        props
-            .get_int("Super_levels")
-            .map_err(|_| anyhow!(missing))?,
-    )
-    .map_err(|_| anyhow!(invalid))?;
-
-    Ok((
-        super_height,
-        super_hpad,
-        super_vpad,
-        super_pel,
-        super_mode_yuv,
-        super_levels,
-    ))
 }
 
 fn select_functions(
@@ -299,8 +250,13 @@ impl<'core> BlockFPS<'core> {
             "BlockFPS: mode must be between 0 and 8 (inclusive)."
         );
 
-        let (super_height, super_hpad, super_vpad, super_pel, super_mode_yuv, super_levels) =
-            read_block_fps_super_props(&super_clip)?;
+        let super_props = read_super_clip_props(&super_clip, "BlockFPS")?;
+        let super_height = super_props.height;
+        let super_hpad = super_props.hpad;
+        let super_vpad = super_props.vpad;
+        let super_pel = super_props.pel;
+        let super_mode_yuv = super_props.mode_yuv;
+        let super_levels = super_props.levels;
         let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "BlockFPS", "mvbw")?;
         let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "BlockFPS", "mvfw")?;
 
@@ -363,17 +319,15 @@ impl<'core> BlockFPS<'core> {
             Property::Constant(resolution) => resolution,
             Property::Variable => bail!("super clip from mv.Super must be constant"),
         };
-        let vectors_super_width = super_hpad
-            .checked_mul(2)
-            .and_then(|padding| super_resolution.width.checked_sub(padding))
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-
-        ensure!(
-            mvbw_data.height == super_height
-                && mvbw_data.width.get() == vectors_super_width
-                && mvbw_data.pel == super_pel,
-            "BlockFPS: wrong source or super clip frame size."
-        );
+        let super_geometry_props =
+            SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
+        validate_vector_super_geometry(
+            &mvbw_data,
+            &super_geometry_props,
+            super_resolution.width,
+            Some((resolution.width, resolution.height)),
+            "BlockFPS",
+        )?;
 
         let mut blk_x_padded = mvbw_data.blk_x.get();
         while blk_x_padded * (mvbw_data.blk_size_x.get() - mvbw_data.overlap_x)

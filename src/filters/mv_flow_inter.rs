@@ -18,7 +18,11 @@ use vapoursynth::{
 use crate::{
     PLUGIN_IDENTIFIER,
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData,
+        mv_analyse::PROP_VECTORS,
+        validation_common::{SuperClipProps, validate_vector_pair, validate_vector_super_geometry},
+    },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
     util::{
@@ -92,25 +96,13 @@ impl<'core> FlowInter<'core> {
         let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "FlowInter", "mvbw")?;
         let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "FlowInter", "mvfw")?;
 
-        mvbw_data.scale_thscd(&mut thscd1, &mut thscd2, "FlowInter")?;
-        mvbw_data.check_similarity(&mvfw_data, "FlowInter", "mvbw", "mvfw")?;
-
-        ensure!(
-            mvbw_data.delta_frame > 0 && mvfw_data.delta_frame > 0,
-            "FlowInter: cannot use motion vectors with absolute frame references."
-        );
-        ensure!(
-            mvbw_data.delta_frame == mvfw_data.delta_frame,
-            "FlowInter: mvbw and mvfw must be generated with the same delta."
-        );
-        ensure!(
-            mvbw_data.is_backward,
-            "FlowInter: mvbw must be generated with isb=True."
-        );
-        ensure!(
-            !mvfw_data.is_backward,
-            "FlowInter: mvfw must be generated with isb=False."
-        );
+        validate_vector_pair(
+            &mvbw_data,
+            &mvfw_data,
+            &mut thscd1,
+            &mut thscd2,
+            "FlowInter",
+        )?;
 
         let finest = if mvbw_data.pel == Subpel::Full {
             super_clip.clone()
@@ -143,17 +135,8 @@ impl<'core> FlowInter<'core> {
             Property::Constant(resolution) => resolution.width,
         };
 
-        let vectors_super_width = super_hpad
-            .checked_mul(2)
-            .and_then(|padding| super_width.checked_sub(padding))
-            .ok_or_else(|| anyhow!("FlowInter: wrong source or super clip frame size."))?;
-
-        ensure!(
-            mvbw_data.height == super_height
-                && mvbw_data.width.get() == vectors_super_width
-                && mvbw_data.pel == super_pel,
-            "FlowInter: wrong source or super clip frame size."
-        );
+        let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
+        validate_vector_super_geometry(&mvbw_data, &super_props, super_width, None, "FlowInter")?;
 
         let mut blk_x_padded = mvbw_data.blk_x.get();
         while blk_x_padded * (mvbw_data.blk_size_x.get() - mvbw_data.overlap_x)

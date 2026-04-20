@@ -18,7 +18,11 @@ use vapoursynth::{
 use crate::{
     PLUGIN_IDENTIFIER,
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData,
+        mv_analyse::PROP_VECTORS,
+        validation_common::{SuperClipProps, validate_vector_pair, validate_vector_super_geometry},
+    },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
     util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
@@ -156,25 +160,7 @@ impl<'core> FlowBlur<'core> {
         let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "FlowBlur", "mvbw")?;
         let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "FlowBlur", "mvfw")?;
 
-        mvbw_data.scale_thscd(&mut thscd1, &mut thscd2, "FlowBlur")?;
-        mvbw_data.check_similarity(&mvfw_data, "FlowBlur", "mvbw", "mvfw")?;
-
-        ensure!(
-            mvbw_data.delta_frame > 0 && mvfw_data.delta_frame > 0,
-            "FlowBlur: cannot use motion vectors with absolute frame references."
-        );
-        ensure!(
-            mvbw_data.delta_frame == mvfw_data.delta_frame,
-            "FlowBlur: mvbw and mvfw must be generated with the same delta."
-        );
-        ensure!(
-            mvbw_data.is_backward,
-            "FlowBlur: mvbw must be generated with isb=True."
-        );
-        ensure!(
-            !mvfw_data.is_backward,
-            "FlowBlur: mvfw must be generated with isb=False."
-        );
+        validate_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "FlowBlur")?;
 
         let info = clip.info();
         let format = info.format;
@@ -196,17 +182,8 @@ impl<'core> FlowBlur<'core> {
             Property::Constant(resolution) => resolution.width,
         };
 
-        let vectors_super_width = super_hpad
-            .checked_mul(2)
-            .and_then(|padding| super_width.checked_sub(padding))
-            .ok_or_else(|| anyhow!("FlowBlur: wrong source or super clip frame size."))?;
-
-        ensure!(
-            mvbw_data.height == super_height
-                && mvbw_data.width.get() == vectors_super_width
-                && mvbw_data.pel == super_pel,
-            "FlowBlur: wrong source or super clip frame size."
-        );
+        let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
+        validate_vector_super_geometry(&mvbw_data, &super_props, super_width, None, "FlowBlur")?;
 
         let finest = if mvbw_data.pel == Subpel::Full {
             super_clip

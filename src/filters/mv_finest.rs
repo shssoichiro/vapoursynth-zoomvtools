@@ -15,6 +15,7 @@ use vapoursynth::{
 };
 
 use crate::{
+    filters::validation_common::read_super_clip_props,
     mv_gof::MVGroupOfFrames,
     mv_plane::MVPlane,
     params::{MVPlaneSet, Subpel},
@@ -102,67 +103,21 @@ impl<'core> Finest<'core> {
             );
         }
 
-        let evil = match super_clip.get_frame(0) {
-            Ok(frame) => frame,
-            Err(e) => {
-                bail!("Finest: failed to retrieve first frame from super clip. Error message: {e}")
-            }
-        };
-
-        let super_props = evil.props();
-        let super_props_err = "Finest: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?";
-        let super_props_err2 = "Finest: parameters from super clip appear to be wrong.";
-
-        let height = NonZeroUsize::new(
-            usize::try_from(
-                super_props
-                    .get_int("Super_height")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_hpad = usize::try_from(
-            super_props
-                .get_int("Super_hpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_vpad = usize::try_from(
-            super_props
-                .get_int("Super_vpad")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_pel = Subpel::try_from(
-            super_props
-                .get_int("Super_pel")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
-        let super_mode_yuv = MVPlaneSet::from_bits(
-            u8::try_from(
-                super_props
-                    .get_int("Super_modeyuv")
-                    .map_err(|_| anyhow!(super_props_err))?,
-            )
-            .map_err(|_| anyhow!(super_props_err2))?,
-        )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
-        let super_levels = usize::try_from(
-            super_props
-                .get_int("Super_levels")
-                .map_err(|_| anyhow!(super_props_err))?,
-        )
-        .map_err(|_| anyhow!(super_props_err2))?;
+        let super_props = read_super_clip_props(&super_clip, "Finest")?;
+        let height = super_props.height;
+        let super_hpad = super_props.hpad;
+        let super_vpad = super_props.vpad;
+        let super_pel = super_props.pel;
+        let super_mode_yuv = super_props.mode_yuv;
+        let super_levels = super_props.levels;
 
         let width = NonZeroUsize::new(
             resolution
                 .width
                 .checked_sub(super_hpad * 2)
-                .ok_or_else(|| anyhow!(super_props_err2))?,
+                .ok_or_else(|| anyhow!("Finest: parameters from super clip appear to be wrong."))?,
         )
-        .ok_or_else(|| anyhow!(super_props_err2))?;
+        .ok_or_else(|| anyhow!("Finest: parameters from super clip appear to be wrong."))?;
 
         let x_ratio_uv = NonZeroU8::new(1 << format.sub_sampling_w())
             .expect("subsampling ratio should never be zero");

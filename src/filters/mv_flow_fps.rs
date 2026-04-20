@@ -25,6 +25,7 @@ use crate::{
             validate_fps_vector_pair,
         },
         mv_analyse::PROP_VECTORS,
+        validation_common::{SuperClipProps, validate_vector_super_geometry},
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
@@ -180,17 +181,14 @@ impl<'core> FlowFPS<'core> {
         };
         let super_width = super_resolution.width;
 
-        let vectors_super_width = super_hpad
-            .checked_mul(2)
-            .and_then(|padding| super_width.checked_sub(padding))
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-
-        ensure!(
-            mvbw_data.height == super_height
-                && mvbw_data.width.get() == vectors_super_width
-                && mvbw_data.pel == super_pel,
-            "FlowFPS: wrong source or super clip frame size."
-        );
+        let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
+        validate_vector_super_geometry(
+            &mvbw_data,
+            &super_props,
+            super_width,
+            Some((resolution.width, resolution.height)),
+            "FlowFPS",
+        )?;
 
         ensure!(
             mvbw_data.width.get() + mvbw_data.h_padding * 2 == super_width

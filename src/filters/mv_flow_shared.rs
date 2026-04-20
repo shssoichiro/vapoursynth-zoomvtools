@@ -3,11 +3,12 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use vapoursynth::node::Node;
 
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
+    filters::validation_common::read_super_clip_basic_props,
     params::Subpel,
     resize::SimpleResize,
     util::{get_dbg, get_dbg_mut},
@@ -22,39 +23,7 @@ pub(crate) fn read_flow_super_props<'core>(
     super_clip: &Node<'core>,
     filter_name: &str,
 ) -> Result<(NonZeroUsize, usize, Subpel)> {
-    let evil = super_clip.get_frame(0).map_err(|err| {
-        anyhow!(
-            "{filter_name}: failed to retrieve first frame from super clip. Error message: {err}"
-        )
-    })?;
-
-    let props = evil.props();
-    let missing = format!(
-        "{filter_name}: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?"
-    );
-    let invalid = format!("{filter_name}: parameters from super clip appear to be wrong.");
-
-    let super_height = NonZeroUsize::new(
-        usize::try_from(
-            props
-                .get_int("Super_height")
-                .map_err(|_| anyhow!(missing.clone()))?,
-        )
-        .map_err(|_| anyhow!(invalid.clone()))?,
-    )
-    .ok_or_else(|| anyhow!(invalid.clone()))?;
-
-    let super_hpad = usize::try_from(
-        props
-            .get_int("Super_hpad")
-            .map_err(|_| anyhow!(missing.clone()))?,
-    )
-    .map_err(|_| anyhow!(invalid.clone()))?;
-
-    let super_pel = Subpel::try_from(props.get_int("Super_pel").map_err(|_| anyhow!(missing))?)
-        .map_err(|_| anyhow!(invalid))?;
-
-    Ok((super_height, super_hpad, super_pel))
+    read_super_clip_basic_props(super_clip, filter_name)
 }
 
 pub(crate) fn make_vector_small_masks(
