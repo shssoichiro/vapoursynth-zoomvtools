@@ -28,12 +28,12 @@ tests/
 
 ## WHERE TO LOOK
 
-| Task | Location | Notes |
-|------|----------|-------|
-| Add e2e test | `e2e_*.rs` | Follow existing parameterized patterns |
-| Test clip generation | `common/script_gen.rs` | Blank, Gradient, Checkerboard, MovingBox, Noise |
-| Frame comparison | `common/comparison.rs` | Pixel-level tolerance, mean tolerance, max different pixels |
-| C MVTools check | `common/detection.rs` | `require_mvtools!` guard macro |
+| Task                 | Location               | Notes                                                       |
+| -------------------- | ---------------------- | ----------------------------------------------------------- |
+| Add e2e test         | `e2e_*.rs`             | Follow existing parameterized patterns                      |
+| Test clip generation | `common/script_gen.rs` | Blank, Gradient, Checkerboard, MovingBox, Noise             |
+| Frame comparison     | `common/comparison.rs` | Pixel-level tolerance, mean tolerance, max different pixels |
+| C MVTools check      | `common/detection.rs`  | `require_mvtools!` guard macro                              |
 
 ## CONVENTIONS
 
@@ -48,7 +48,7 @@ tests/
 
 - C MVTools `core.mv.Mask` rejects >8-bit clips. Mask e2e tests for P10/P16 may fail unless script normalizes.
 - Test video files required at `test_files/flower_8bit.mkv` and `test_files/flower_10bit.mkv`.
-- C MVTools `core.mv.BlockFPS` currently defaults `mode` to `3` when omitted (source-of-truth: `vapoursynth-mvtools/src/MVBlockFPS.c`), even though `USAGE.md` documents default `0`. Keep e2e default-param expectations aligned with C behavior.
+- C MVTools `core.mv.BlockFPS` currently defaults `mode` to `3` when omitted, even though `USAGE.md` documents default `0`. Keep e2e default-param expectations aligned with C behavior.
 
 ## ANTI-PATTERNS
 
