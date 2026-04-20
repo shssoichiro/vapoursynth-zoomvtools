@@ -458,7 +458,6 @@ impl<'core> Analyse<'core> {
         lambda_sad = (lambda_sad as usize * (blk_size_x * blk_size_y) / 64) as u32;
         bad_sad = bad_sad * (blk_size_x * blk_size_y) as u64 / 64;
 
-        // TODO: Why are we using this instead of just checking the variables directly?
         let mut motion_flags = MotionFlags::empty();
         if is_backward {
             motion_flags |= MotionFlags::IS_BACKWARD;

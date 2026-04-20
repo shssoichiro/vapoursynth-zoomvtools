@@ -65,7 +65,6 @@ pub(crate) struct PlaneOfBlocks<T: Pixel> {
     /// These avoid runtime block size dispatching on every function call.
     block_fns: BlockFunctions,
 
-    // TODO: We might want to move these away from this struct
     dct: Option<DctHelper>,
     dct_src: SmallVec<[T; MAX_BLOCK_SIZE]>,
     dct_ref: SmallVec<[T; MAX_BLOCK_SIZE]>,
@@ -352,7 +351,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             try_many,
         } = args;
 
-        // TODO: Do we really need to be setting all of these as fields on the struct?
         if (1..=4).contains(&DCT_MODE) {
             self.dct = Some(DctHelper::new(
                 self.blk_size_x,
@@ -437,7 +435,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let src_plane_y = plane_with_padding::<T>(src_frame_data, 0)?;
 
         // Functions using float must not be used here
-        // TODO: why?
         for blk_y in 0..self.blk_y.get() {
             #[cfg(feature = "tracing")]
             let _row_span =
@@ -783,7 +780,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let log_pel_old = (plane.pel as i32).ilog2();
 
         // Functions using float must not be used here
-        // TODO: why?
         for blk_y in 0..self.blk_y.get() {
             #[cfg(feature = "tracing")]
             let _block_span =

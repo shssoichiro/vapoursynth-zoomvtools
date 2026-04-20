@@ -127,7 +127,7 @@ unsafe fn reduce_quadratic_vertical_u8(
 
         let mut x = 0;
         // For now, just process pixel by pixel using the same algorithm as Rust
-        // TODO: Optimize with SIMD later once the algorithm is working correctly
+        // TODO: Optimize with SIMD later
 
         // Handle remaining pixels
         while x < dest_width_val {
