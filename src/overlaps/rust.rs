@@ -47,6 +47,7 @@ pub unsafe fn overlaps_u16<const WIDTH: usize, const HEIGHT: usize>(
     }
 }
 
+// PERF: Benchmarked to be faster than custom SIMD implementation.
 pub unsafe fn to_pixels_u16_to_u8(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
@@ -70,6 +71,7 @@ pub unsafe fn to_pixels_u16_to_u8(
     }
 }
 
+// PERF: Benchmarked to be faster than custom SIMD implementation.
 pub unsafe fn to_pixels_u32_to_u16(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,
