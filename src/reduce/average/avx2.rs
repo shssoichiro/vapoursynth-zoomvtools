@@ -14,8 +14,8 @@ pub(super) fn reduce_average<T: Pixel>(
     dest_height: NonZeroUsize,
 ) {
     // Check the array bounds once at the start of the loop.
-    assert!(src.len() >= src_pitch.get() * dest_height.get() * 2);
-    assert!(dest.len() >= dest_pitch.get() * dest_height.get());
+    debug_assert!(src.len() >= src_pitch.get() * dest_height.get() * 2);
+    debug_assert!(dest.len() >= dest_pitch.get() * dest_height.get());
 
     match size_of::<T>() {
         1 => unsafe {

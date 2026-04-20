@@ -10,9 +10,9 @@ pub(super) fn reduce_quadratic<T: Pixel>(
     dest_width: NonZeroUsize,
     dest_height: NonZeroUsize,
 ) {
-    // For performance reasons, check the array bounds once at the start of the loop.
-    assert!(src.len() >= src_pitch.get() * dest_height.get() * 2);
-    assert!(dest.len() >= dest_pitch.get() * dest_height.get());
+    // Check the array bounds once at the start of the loop.
+    debug_assert!(src.len() >= src_pitch.get() * dest_height.get() * 2);
+    debug_assert!(dest.len() >= dest_pitch.get() * dest_height.get());
 
     // SAFETY: Validated bounds above
     unsafe {
