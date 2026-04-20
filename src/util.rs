@@ -39,6 +39,7 @@ pub trait Pixel:
     + 'static
 {
     #[must_use]
+    #[allow(dead_code)]
     fn from_u16_or_max_value(value: u16) -> Self;
 
     #[must_use]
