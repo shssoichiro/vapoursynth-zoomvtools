@@ -1,0 +1,127 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+variables:
+  ARCHLINUX_IMAGE: "archlinux:base-devel"
+  CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
+  RUSTUP_HOME: "$CI_PROJECT_DIR/.rustup"
+  CARGO_TARGET_DIR: "$CI_PROJECT_DIR/target"
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: 1.95.0
+
+default:
+  image: "$ARCHLINUX_IMAGE"
+  interruptible: true
+
+stages:
+  - validate
+
+.rust-job:
+  stage: validate
+  before_script:
+    # Arch official images strip pacman's local signing key, so CI must initialize it first.
+    - pacman-key --init
+    - pacman -Sy --needed --noconfirm archlinux-keyring
+    - pacman -Syu --needed --noconfirm rustup cargo-llvm-cov fftw vapoursynth pkgconf curl
+    - rustup toolchain install $RUST_VERSION --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
+    - rustup default $RUST_VERSION
+    - rustc --version
+    - cargo --version
+
+.cache-push:
+  cache:
+    key:
+      files:
+        - Cargo.lock
+      prefix: $RUST_VERSION
+    paths:
+      - .cargo/registry/
+      - .cargo/git/
+      - .rustup/
+      - target/
+    policy: pull-push
+
+.cache-pull:
+  cache:
+    key:
+      files:
+        - Cargo.lock
+      prefix: $RUST_VERSION
+    paths:
+      - .cargo/registry/
+      - .cargo/git/
+      - .rustup/
+      - target/
+    policy: pull-push
+
+fmt:
+  extends:
+    - .rust-job
+    - .cache-pull
+  script:
+    - cargo fmt --check
+
+clippy-default:
+  extends:
+    - .rust-job
+    - .cache-push
+  script:
+    - cargo clippy -- -D warnings
+
+clippy-no-simd:
+  extends:
+    - .rust-job
+    - .cache-pull
+  script:
+    - cargo clippy --features no_simd -- -D warnings
+
+clippy-static-simd:
+  extends:
+    - .rust-job
+    - .cache-pull
+  script:
+    - cargo clippy --features static_simd -- -D warnings
+
+clippy-tests:
+  extends:
+    - .rust-job
+    - .cache-pull
+  script:
+    - cargo clippy --tests -- -D warnings
+
+bench-build:
+  extends:
+    - .rust-job
+    - .cache-pull
+  script:
+    - cargo bench --features bench --no-run
+
+coverage-codecov:
+  extends:
+    - .rust-job
+    - .cache-pull
+  script:
+    - cargo llvm-cov --codecov --output-path codecov.json --ignore-filename-regex tests\.rs
+    # GitLab secret required: add CODECOV_TOKEN under Settings > CI/CD > Variables.
+    # If merge request pipelines cannot see the token, either make it unprotected
+    # or enable protected-variable access for same-project MR pipelines.
+    - |
+      if [ -z "${CODECOV_TOKEN:-}" ]; then
+        printf '%s\n' 'CODECOV_TOKEN is not set. Add it in GitLab Settings > CI/CD > Variables.'
+        exit 1
+      fi
+    - curl https://keybase.io/codecovsecurity/pgp_keys.asc | gpg --no-default-keyring --keyring trustedkeys.gpg --import
+    - curl -Os https://cli.codecov.io/latest/linux/codecov
+    - curl -Os https://cli.codecov.io/latest/linux/codecov.SHA256SUM
+    - curl -Os https://cli.codecov.io/latest/linux/codecov.SHA256SUM.sig
+    - gpg --verify codecov.SHA256SUM.sig codecov.SHA256SUM
+    - chmod +x codecov
+    - ./codecov upload-process -t "$CODECOV_TOKEN"
+  artifacts:
+    when: always
+    paths:
+      - codecov.json
+    expire_in: 1 week
