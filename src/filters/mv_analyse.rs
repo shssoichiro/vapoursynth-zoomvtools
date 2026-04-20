@@ -888,7 +888,7 @@ impl<'core> Filter<'core> for Analyse<'core> {
 
             // positive fixed frame number
             let nref = -self.analysis_data.delta_frame;
-            assert!(nref >= 0);
+            debug_assert!(nref >= 0);
             let nref = nref as usize;
 
             if n < nref {

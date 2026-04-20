@@ -36,7 +36,7 @@ pub fn pad_reference_frame<T: Pixel>(
 ) {
     let pfoff = offset + vpad * ref_pitch.get() + hpad;
     let max_offset = offset + hpad + width.get() + (vpad + height.get()) * ref_pitch.get();
-    assert!(dest.len() >= max_offset + ref_pitch.get() * (vpad - 1) + hpad);
+    debug_assert!(dest.len() >= max_offset + ref_pitch.get() * (vpad - 1) + hpad);
 
     // SAFETY: bounds are checked above
     unsafe {
