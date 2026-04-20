@@ -48,10 +48,10 @@ bench-build:
 # Pre-commit action to verify code quality
 precommit:
     cargo fmt
-    cargo clippy
-    cargo clippy --features no_simd
-    cargo clippy --features static_simd
-    cargo clippy --tests
+    cargo clippy -- -D warnings
+    cargo clippy --features no_simd -- -D warnings
+    cargo clippy --features static_simd -- -D warnings
+    cargo clippy --tests -- -D warnings
     just e2e
     just bench-build
 
