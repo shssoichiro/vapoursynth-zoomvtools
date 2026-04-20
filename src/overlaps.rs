@@ -295,6 +295,7 @@ pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> O
     }
 }
 
+// TODO: C uses AVX2 ToPixels kernels in hot path
 pub type ToPixelsFn = unsafe fn(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,

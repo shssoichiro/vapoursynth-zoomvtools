@@ -755,7 +755,6 @@ impl<'core> BlockFPS<'core> {
                     self.mvbw_data.bits_per_sample.get(),
                 );
 
-                // TODO: C uses AVX2 overlap kernels in hot path
                 unsafe {
                     (self.functions.overlaps[PLANE])(
                         get_dbg_mut(
@@ -781,7 +780,6 @@ impl<'core> BlockFPS<'core> {
             mask_offset += mask_pitch * (blk_size_y - overlap_y);
         }
 
-        // TODO: C uses AVX2 ToPixels kernels in hot path
         unsafe {
             (self.functions.to_pixels)(
                 dst_plane.as_mut_ptr().cast(),

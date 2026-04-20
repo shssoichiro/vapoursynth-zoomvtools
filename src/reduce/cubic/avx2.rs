@@ -57,7 +57,7 @@ pub(super) fn reduce_cubic<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
-// TODO: Benchmark against C implementation
+// PERF: Benchmarked to be faster than C SIMD implementation.
 unsafe fn reduce_cubic_vertical_u8(
     dest: *mut u8,
     src: *const u8,
