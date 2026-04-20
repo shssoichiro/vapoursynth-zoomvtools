@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark zoomv (Rust) against mv (C) using hyperfine."""
+"""Benchmark zoomv (Rust) against mv (C) using poop."""
 
 import argparse
 import subprocess
@@ -544,7 +544,7 @@ FILTERS = {
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Benchmark zoomv (Rust) against mv (C) using hyperfine."
+        description="Benchmark zoomv (Rust) against mv (C) using poop."
     )
     parser.add_argument(
         "filter",
@@ -632,14 +632,8 @@ def main():
 
                 subprocess.run(
                     [
-                        "hyperfine",
-                        "-w",
-                        "1",
-                        "-n",
-                        f"C (mv.{filter_name})",
+                        "poop",
                         f"vspipe -o 0 -p {tmp.name} --",
-                        "-n",
-                        f"Rust (zoomv.{filter_name})",
                         f"vspipe -o 1 -p {tmp.name} --",
                     ],
                     check=True,
