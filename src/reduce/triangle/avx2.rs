@@ -173,32 +173,13 @@ unsafe fn reduce_triangle_horizontal_inplace_u8(
         let c = *dest.add(row_offset + 1) as u16;
         let src0 = ((b + c + 1) / 2) as u8;
 
-        // Process remaining pixels with triangle filter
-        let mut x = 1;
-        while x + 16 <= width_usize {
-            // Load 16 sets of 3 consecutive pixels (a, b, c)
-            let data_offset = row_offset + x * 2 - 1;
-
-            // We need to handle this carefully as we're reading overlapping data
-            // Load in chunks and process individually to avoid complex shuffles
-            for i in 0..16.min(width_usize - x) {
-                let pixel_offset = data_offset + i * 2;
-                let a = *dest.add(pixel_offset) as u16;
-                let b = *dest.add(pixel_offset + 1) as u16;
-                let c = *dest.add(pixel_offset + 2) as u16;
-                *dest.add(row_offset + x + i) = ((a + b * 2 + c + 2) / 4) as u8;
-            }
-            x += 16;
-        }
-
         // Handle remaining pixels
-        while x < width_usize {
+        for x in 1..width_usize {
             let pixel_offset = row_offset + x * 2 - 1;
             let a = *dest.add(pixel_offset) as u16;
             let b = *dest.add(pixel_offset + 1) as u16;
             let c = *dest.add(pixel_offset + 2) as u16;
             *dest.add(row_offset + x) = ((a + b * 2 + c + 2) / 4) as u8;
-            x += 1;
         }
 
         // Store the first pixel
@@ -323,28 +304,13 @@ unsafe fn reduce_triangle_horizontal_inplace_u16(
         let c = *dest.add(row_offset + 1) as u32;
         let src0 = ((b + c + 1) / 2) as u16;
 
-        // Process remaining pixels with triangle filter
-        let mut x = 1;
-        while x + 8 <= width_usize {
-            // Process 8 pixels at a time
-            for i in 0..8.min(width_usize - x) {
-                let pixel_offset = row_offset + (x + i) * 2 - 1;
-                let a = *dest.add(pixel_offset) as u32;
-                let b = *dest.add(pixel_offset + 1) as u32;
-                let c = *dest.add(pixel_offset + 2) as u32;
-                *dest.add(row_offset + x + i) = ((a + b * 2 + c + 2) / 4) as u16;
-            }
-            x += 8;
-        }
-
         // Handle remaining pixels
-        while x < width_usize {
+        for x in 1..width_usize {
             let pixel_offset = row_offset + x * 2 - 1;
             let a = *dest.add(pixel_offset) as u32;
             let b = *dest.add(pixel_offset + 1) as u32;
             let c = *dest.add(pixel_offset + 2) as u32;
             *dest.add(row_offset + x) = ((a + b * 2 + c + 2) / 4) as u16;
-            x += 1;
         }
 
         // Store the first pixel
