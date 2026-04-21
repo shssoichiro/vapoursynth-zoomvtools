@@ -6,7 +6,6 @@ use std::{
 
 use anyhow::Result;
 use bitflags::bitflags;
-use smallvec::SmallVec;
 use vapoursynth::frame::Frame;
 
 use crate::{
@@ -21,8 +20,6 @@ use crate::{
     },
 };
 
-// max block width * max block height
-const MAX_BLOCK_SIZE: usize = 128 * 128;
 // right now 5 should be enough (TSchniede)
 const MAX_PREDICTOR: usize = 5;
 
@@ -66,10 +63,10 @@ pub(crate) struct PlaneOfBlocks<T: Pixel> {
     block_fns: BlockFunctions,
 
     dct: Option<DctHelper>,
-    dct_src: SmallVec<[T; MAX_BLOCK_SIZE]>,
-    dct_ref: SmallVec<[T; MAX_BLOCK_SIZE]>,
+    dct_src: Box<[T]>,
+    dct_ref: Box<[T]>,
     src_pitch_temp: [NonZeroUsize; 3],
-    src_temp: [SmallVec<[T; MAX_BLOCK_SIZE]>; 3],
+    src_temp: [Box<[T]>; 3],
 
     // Stuff that's not initialized until MV search
     dct_mode: Option<DctMode>,
@@ -184,19 +181,21 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 .saturating_mul(unsafe { NonZeroUsize::new_unchecked(1 << bits_per_sample.get()) }),
             block_fns,
             dct: None,
-            dct_src: SmallVec::from_elem(T::zero(), blk_size_y.get() * dct_pitch.get()),
-            dct_ref: SmallVec::from_elem(T::zero(), blk_size_y.get() * dct_pitch.get()),
+            dct_src: vec![T::zero(); blk_size_y.get() * dct_pitch.get()].into_boxed_slice(),
+            dct_ref: vec![T::zero(); blk_size_y.get() * dct_pitch.get()].into_boxed_slice(),
             src_pitch_temp,
             src_temp: [
-                SmallVec::from_elem(T::zero(), blk_size_y.get() * src_pitch_temp[0].get()),
-                SmallVec::from_elem(
-                    T::zero(),
-                    blk_size_y.get() / y_ratio_uv.get() as usize * src_pitch_temp[1].get(),
-                ),
-                SmallVec::from_elem(
-                    T::zero(),
-                    blk_size_y.get() / y_ratio_uv.get() as usize * src_pitch_temp[2].get(),
-                ),
+                vec![T::zero(); blk_size_y.get() * src_pitch_temp[0].get()].into_boxed_slice(),
+                vec![
+                    T::zero();
+                    blk_size_y.get() / y_ratio_uv.get() as usize * src_pitch_temp[1].get()
+                ]
+                .into_boxed_slice(),
+                vec![
+                    T::zero();
+                    blk_size_y.get() / y_ratio_uv.get() as usize * src_pitch_temp[2].get()
+                ]
+                .into_boxed_slice(),
             ],
             // fields that get filled in during search
             dct_mode: Default::default(),
