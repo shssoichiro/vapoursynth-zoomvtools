@@ -7,6 +7,7 @@ use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
 use crate::util::Pixel;
+use crate::util::get_dbg_mut;
 
 #[cfg(test)]
 #[must_use]
@@ -348,6 +349,146 @@ pub(super) unsafe fn get_sad<T: Pixel>(
     }
 }
 
+#[target_feature(enable = "avx2")]
+unsafe fn combine_m128i(lo: __m128i, hi: __m128i) -> __m256i {
+    _mm256_inserti128_si256(_mm256_castsi128_si256(lo), hi, 1)
+}
+
+#[target_feature(enable = "avx2")]
+unsafe fn pack_u8_rows<const WIDTH: usize>(ptr: *const u8, pitch: usize, rows: usize) -> __m256i {
+    debug_assert!(rows > 0);
+    debug_assert!(rows <= 32 / WIDTH);
+
+    match WIDTH {
+        16 => {
+            let row0 = _mm_loadu_si128(ptr.cast::<__m128i>());
+            let row1 = if rows > 1 {
+                _mm_loadu_si128(ptr.add(pitch).cast::<__m128i>())
+            } else {
+                _mm_setzero_si128()
+            };
+            combine_m128i(row0, row1)
+        }
+        8 => {
+            let zero = _mm_setzero_si128();
+            let row0 = _mm_loadl_epi64(ptr.cast::<__m128i>());
+            let row1 = if rows > 1 {
+                _mm_loadl_epi64(ptr.add(pitch).cast::<__m128i>())
+            } else {
+                zero
+            };
+            let row2 = if rows > 2 {
+                _mm_loadl_epi64(ptr.add(pitch * 2).cast::<__m128i>())
+            } else {
+                zero
+            };
+            let row3 = if rows > 3 {
+                _mm_loadl_epi64(ptr.add(pitch * 3).cast::<__m128i>())
+            } else {
+                zero
+            };
+            combine_m128i(
+                _mm_unpacklo_epi64(row0, row1),
+                _mm_unpacklo_epi64(row2, row3),
+            )
+        }
+        4 => {
+            let row0 = (ptr as *const u32).read_unaligned() as i32;
+            let row1 = if rows > 1 {
+                (ptr.add(pitch) as *const u32).read_unaligned() as i32
+            } else {
+                0
+            };
+            let row2 = if rows > 2 {
+                (ptr.add(pitch * 2) as *const u32).read_unaligned() as i32
+            } else {
+                0
+            };
+            let row3 = if rows > 3 {
+                (ptr.add(pitch * 3) as *const u32).read_unaligned() as i32
+            } else {
+                0
+            };
+            let row4 = if rows > 4 {
+                (ptr.add(pitch * 4) as *const u32).read_unaligned() as i32
+            } else {
+                0
+            };
+            let row5 = if rows > 5 {
+                (ptr.add(pitch * 5) as *const u32).read_unaligned() as i32
+            } else {
+                0
+            };
+            let row6 = if rows > 6 {
+                (ptr.add(pitch * 6) as *const u32).read_unaligned() as i32
+            } else {
+                0
+            };
+            let row7 = if rows > 7 {
+                (ptr.add(pitch * 7) as *const u32).read_unaligned() as i32
+            } else {
+                0
+            };
+            combine_m128i(
+                _mm_setr_epi32(row0, row1, row2, row3),
+                _mm_setr_epi32(row4, row5, row6, row7),
+            )
+        }
+        2 => {
+            // Zero-fill unused rows so partial groups do not affect the total.
+            let mut packed = [0u16; 16];
+            for row in 0..rows {
+                *get_dbg_mut(&mut packed, row) =
+                    (ptr.add(row * pitch) as *const u16).read_unaligned();
+            }
+            _mm256_loadu_si256(packed.as_ptr().cast::<__m256i>())
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[target_feature(enable = "avx2")]
+unsafe fn pack_u16_rows<const WIDTH: usize>(ptr: *const u16, pitch: usize, rows: usize) -> __m256i {
+    debug_assert!(rows > 0);
+    debug_assert!(rows <= 16 / WIDTH);
+
+    match WIDTH {
+        4 => {
+            let zero = _mm_setzero_si128();
+            let row0 = _mm_loadl_epi64(ptr.cast::<__m128i>());
+            let row1 = if rows > 1 {
+                _mm_loadl_epi64(ptr.add(pitch).cast::<__m128i>())
+            } else {
+                zero
+            };
+            let row2 = if rows > 2 {
+                _mm_loadl_epi64(ptr.add(pitch * 2).cast::<__m128i>())
+            } else {
+                zero
+            };
+            let row3 = if rows > 3 {
+                _mm_loadl_epi64(ptr.add(pitch * 3).cast::<__m128i>())
+            } else {
+                zero
+            };
+            combine_m128i(
+                _mm_unpacklo_epi64(row0, row1),
+                _mm_unpacklo_epi64(row2, row3),
+            )
+        }
+        2 => {
+            // Zero-fill unused rows so partial groups do not affect the total.
+            let mut packed = [0u32; 8];
+            for row in 0..rows {
+                *get_dbg_mut(&mut packed, row) =
+                    (ptr.add(row * pitch) as *const u32).read_unaligned();
+            }
+            _mm256_loadu_si256(packed.as_ptr().cast::<__m256i>())
+        }
+        _ => unreachable!(),
+    }
+}
+
 /// Block-size-specific SAD for u8 pixels.
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
@@ -363,59 +504,131 @@ pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
     let ref_pitch = ref_pitch.get();
 
     let sum = if WIDTH >= 32 {
+        if WIDTH == 128 {
+            let mut acc0 = _mm256_setzero_si256();
+            let mut acc1 = _mm256_setzero_si256();
+            let mut acc2 = _mm256_setzero_si256();
+            let mut acc3 = _mm256_setzero_si256();
+
+            for j in 0..HEIGHT {
+                let src_row = src.add(j * src_pitch);
+                let ref_row = ref_.add(j * ref_pitch);
+
+                acc0 = _mm256_add_epi64(
+                    acc0,
+                    _mm256_sad_epu8(
+                        _mm256_loadu_si256(src_row.cast::<__m256i>()),
+                        _mm256_loadu_si256(ref_row.cast::<__m256i>()),
+                    ),
+                );
+                acc1 = _mm256_add_epi64(
+                    acc1,
+                    _mm256_sad_epu8(
+                        _mm256_loadu_si256(src_row.add(32).cast::<__m256i>()),
+                        _mm256_loadu_si256(ref_row.add(32).cast::<__m256i>()),
+                    ),
+                );
+                acc2 = _mm256_add_epi64(
+                    acc2,
+                    _mm256_sad_epu8(
+                        _mm256_loadu_si256(src_row.add(64).cast::<__m256i>()),
+                        _mm256_loadu_si256(ref_row.add(64).cast::<__m256i>()),
+                    ),
+                );
+                acc3 = _mm256_add_epi64(
+                    acc3,
+                    _mm256_sad_epu8(
+                        _mm256_loadu_si256(src_row.add(96).cast::<__m256i>()),
+                        _mm256_loadu_si256(ref_row.add(96).cast::<__m256i>()),
+                    ),
+                );
+            }
+
+            let acc256 =
+                _mm256_add_epi64(_mm256_add_epi64(acc0, acc1), _mm256_add_epi64(acc2, acc3));
+            let acc256_lo = _mm256_castsi256_si128(acc256);
+            let acc256_hi = _mm256_extracti128_si256(acc256, 1);
+            _mm_add_epi64(acc256_lo, acc256_hi)
+        } else if WIDTH == 64 {
+            let mut acc0 = _mm256_setzero_si256();
+            let mut acc1 = _mm256_setzero_si256();
+
+            for j in 0..HEIGHT {
+                let src_row = src.add(j * src_pitch);
+                let ref_row = ref_.add(j * ref_pitch);
+
+                acc0 = _mm256_add_epi64(
+                    acc0,
+                    _mm256_sad_epu8(
+                        _mm256_loadu_si256(src_row.cast::<__m256i>()),
+                        _mm256_loadu_si256(ref_row.cast::<__m256i>()),
+                    ),
+                );
+                acc1 = _mm256_add_epi64(
+                    acc1,
+                    _mm256_sad_epu8(
+                        _mm256_loadu_si256(src_row.add(32).cast::<__m256i>()),
+                        _mm256_loadu_si256(ref_row.add(32).cast::<__m256i>()),
+                    ),
+                );
+            }
+
+            let acc256 = _mm256_add_epi64(acc0, acc1);
+            let acc256_lo = _mm256_castsi256_si128(acc256);
+            let acc256_hi = _mm256_extracti128_si256(acc256, 1);
+            _mm_add_epi64(acc256_lo, acc256_hi)
+        } else {
+            let mut acc0 = _mm256_setzero_si256();
+            let mut acc1 = _mm256_setzero_si256();
+
+            for j in 0..HEIGHT {
+                let src_row = src.add(j * src_pitch);
+                let ref_row = ref_.add(j * ref_pitch);
+                let sad = _mm256_sad_epu8(
+                    _mm256_loadu_si256(src_row.cast::<__m256i>()),
+                    _mm256_loadu_si256(ref_row.cast::<__m256i>()),
+                );
+
+                if j % 2 == 0 {
+                    acc0 = _mm256_add_epi64(acc0, sad);
+                } else {
+                    acc1 = _mm256_add_epi64(acc1, sad);
+                }
+            }
+
+            let acc256 = _mm256_add_epi64(acc0, acc1);
+            let acc256_lo = _mm256_castsi256_si128(acc256);
+            let acc256_hi = _mm256_extracti128_si256(acc256, 1);
+            _mm_add_epi64(acc256_lo, acc256_hi)
+        }
+    } else {
+        let rows_per_vec = 32 / WIDTH;
+        let full_rows = HEIGHT / rows_per_vec * rows_per_vec;
         let mut acc256 = _mm256_setzero_si256();
 
-        for j in 0..HEIGHT {
-            let src_row = src.add(j * src_pitch);
-            let ref_row = ref_.add(j * ref_pitch);
-
-            for i in (0..WIDTH).step_by(32) {
-                let s = _mm256_loadu_si256(src_row.add(i) as *const __m256i);
-                let r = _mm256_loadu_si256(ref_row.add(i) as *const __m256i);
-                acc256 = _mm256_add_epi64(acc256, _mm256_sad_epu8(s, r));
-            }
+        for j in (0..full_rows).step_by(rows_per_vec) {
+            let s = pack_u8_rows::<WIDTH>(src.add(j * src_pitch), src_pitch, rows_per_vec);
+            let r = pack_u8_rows::<WIDTH>(ref_.add(j * ref_pitch), ref_pitch, rows_per_vec);
+            acc256 = _mm256_add_epi64(acc256, _mm256_sad_epu8(s, r));
         }
 
-        // Reduce acc256: add high and low 128-bit lanes
+        if full_rows != HEIGHT {
+            let s = pack_u8_rows::<WIDTH>(
+                src.add(full_rows * src_pitch),
+                src_pitch,
+                HEIGHT - full_rows,
+            );
+            let r = pack_u8_rows::<WIDTH>(
+                ref_.add(full_rows * ref_pitch),
+                ref_pitch,
+                HEIGHT - full_rows,
+            );
+            acc256 = _mm256_add_epi64(acc256, _mm256_sad_epu8(s, r));
+        }
+
         let acc256_lo = _mm256_castsi256_si128(acc256);
         let acc256_hi = _mm256_extracti128_si256(acc256, 1);
         _mm_add_epi64(acc256_lo, acc256_hi)
-    } else {
-        let mut acc128 = _mm_setzero_si128();
-
-        for j in 0..HEIGHT {
-            let src_row = src.add(j * src_pitch);
-            let ref_row = ref_.add(j * ref_pitch);
-
-            match WIDTH {
-                16 => {
-                    let s = _mm_loadu_si128(src_row as *const __m128i);
-                    let r = _mm_loadu_si128(ref_row as *const __m128i);
-                    acc128 = _mm_add_epi64(acc128, _mm_sad_epu8(s, r));
-                }
-                8 => {
-                    let s = _mm_loadl_epi64(src_row as *const __m128i);
-                    let r = _mm_loadl_epi64(ref_row as *const __m128i);
-                    acc128 = _mm_add_epi64(acc128, _mm_sad_epu8(s, r));
-                }
-                4 => {
-                    let s_bytes = (src_row as *const u32).read_unaligned();
-                    let r_bytes = (ref_row as *const u32).read_unaligned();
-                    let s = _mm_cvtsi32_si128(s_bytes as i32);
-                    let r = _mm_cvtsi32_si128(r_bytes as i32);
-                    acc128 = _mm_add_epi64(acc128, _mm_sad_epu8(s, r));
-                }
-                2 => {
-                    let s_bytes = (src_row as *const u16).read_unaligned();
-                    let r_bytes = (ref_row as *const u16).read_unaligned();
-                    let s = _mm_cvtsi32_si128(s_bytes as i32);
-                    let r = _mm_cvtsi32_si128(r_bytes as i32);
-                    acc128 = _mm_add_epi64(acc128, _mm_sad_epu8(s, r));
-                }
-                _ => unreachable!(),
-            }
-        }
-        acc128
     };
 
     // Reduce 2x u64 lanes to scalar
@@ -441,7 +654,8 @@ pub(crate) unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
     let ref_pitch = ref_pitch.get();
 
     let mut sum = if WIDTH >= 16 {
-        let mut acc256 = _mm256_setzero_si256();
+        let mut acc_lo = _mm256_setzero_si256();
+        let mut acc_hi = _mm256_setzero_si256();
         let zero256 = _mm256_setzero_si256();
 
         for j in 0..HEIGHT {
@@ -452,49 +666,73 @@ pub(crate) unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
                 let s = _mm256_loadu_si256(src_row.add(i) as *const __m256i);
                 let r = _mm256_loadu_si256(ref_row.add(i) as *const __m256i);
                 let abs_diff = _mm256_sub_epi16(_mm256_max_epu16(s, r), _mm256_min_epu16(s, r));
-                acc256 = _mm256_add_epi32(acc256, _mm256_unpacklo_epi16(abs_diff, zero256));
-                acc256 = _mm256_add_epi32(acc256, _mm256_unpackhi_epi16(abs_diff, zero256));
+                acc_lo = _mm256_add_epi32(acc_lo, _mm256_unpacklo_epi16(abs_diff, zero256));
+                acc_hi = _mm256_add_epi32(acc_hi, _mm256_unpackhi_epi16(abs_diff, zero256));
             }
         }
 
+        let acc256 = _mm256_add_epi32(acc_lo, acc_hi);
         // Reduce acc256: add high and low 128-bit lanes
         let acc256_lo = _mm256_castsi256_si128(acc256);
         let acc256_hi = _mm256_extracti128_si256(acc256, 1);
         _mm_add_epi32(acc256_lo, acc256_hi)
     } else {
-        let mut acc128 = _mm_setzero_si128();
-        let zero128 = _mm_setzero_si128();
+        match WIDTH {
+            8 => {
+                let mut acc128 = _mm_setzero_si128();
+                let zero128 = _mm_setzero_si128();
 
-        for j in 0..HEIGHT {
-            let src_row = src.add(j * src_pitch);
-            let ref_row = ref_.add(j * ref_pitch);
-
-            match WIDTH {
-                8 => {
+                for j in 0..HEIGHT {
+                    let src_row = src.add(j * src_pitch);
+                    let ref_row = ref_.add(j * ref_pitch);
                     let s = _mm_loadu_si128(src_row as *const __m128i);
                     let r = _mm_loadu_si128(ref_row as *const __m128i);
                     let abs_diff = _mm_or_si128(_mm_subs_epu16(s, r), _mm_subs_epu16(r, s));
                     acc128 = _mm_add_epi32(acc128, _mm_unpacklo_epi16(abs_diff, zero128));
                     acc128 = _mm_add_epi32(acc128, _mm_unpackhi_epi16(abs_diff, zero128));
                 }
-                4 => {
-                    let s = _mm_loadl_epi64(src_row as *const __m128i);
-                    let r = _mm_loadl_epi64(ref_row as *const __m128i);
-                    let abs_diff = _mm_or_si128(_mm_subs_epu16(s, r), _mm_subs_epu16(r, s));
-                    acc128 = _mm_add_epi32(acc128, _mm_unpacklo_epi16(abs_diff, zero128));
-                }
-                2 => {
-                    let s_bytes = (src_row as *const u32).read_unaligned();
-                    let r_bytes = (ref_row as *const u32).read_unaligned();
-                    let s = _mm_cvtsi32_si128(s_bytes as i32);
-                    let r = _mm_cvtsi32_si128(r_bytes as i32);
-                    let abs_diff = _mm_or_si128(_mm_subs_epu16(s, r), _mm_subs_epu16(r, s));
-                    acc128 = _mm_add_epi32(acc128, _mm_unpacklo_epi16(abs_diff, zero128));
-                }
-                _ => unreachable!(),
+
+                acc128
             }
+            4 | 2 => {
+                let rows_per_vec = 16 / WIDTH;
+                let full_rows = HEIGHT / rows_per_vec * rows_per_vec;
+                let mut acc_lo = _mm256_setzero_si256();
+                let mut acc_hi = _mm256_setzero_si256();
+                let zero256 = _mm256_setzero_si256();
+
+                for j in (0..full_rows).step_by(rows_per_vec) {
+                    let s = pack_u16_rows::<WIDTH>(src.add(j * src_pitch), src_pitch, rows_per_vec);
+                    let r =
+                        pack_u16_rows::<WIDTH>(ref_.add(j * ref_pitch), ref_pitch, rows_per_vec);
+                    let abs_diff = _mm256_sub_epi16(_mm256_max_epu16(s, r), _mm256_min_epu16(s, r));
+                    acc_lo = _mm256_add_epi32(acc_lo, _mm256_unpacklo_epi16(abs_diff, zero256));
+                    acc_hi = _mm256_add_epi32(acc_hi, _mm256_unpackhi_epi16(abs_diff, zero256));
+                }
+
+                if full_rows != HEIGHT {
+                    let s = pack_u16_rows::<WIDTH>(
+                        src.add(full_rows * src_pitch),
+                        src_pitch,
+                        HEIGHT - full_rows,
+                    );
+                    let r = pack_u16_rows::<WIDTH>(
+                        ref_.add(full_rows * ref_pitch),
+                        ref_pitch,
+                        HEIGHT - full_rows,
+                    );
+                    let abs_diff = _mm256_sub_epi16(_mm256_max_epu16(s, r), _mm256_min_epu16(s, r));
+                    acc_lo = _mm256_add_epi32(acc_lo, _mm256_unpacklo_epi16(abs_diff, zero256));
+                    acc_hi = _mm256_add_epi32(acc_hi, _mm256_unpackhi_epi16(abs_diff, zero256));
+                }
+
+                let acc256 = _mm256_add_epi32(acc_lo, acc_hi);
+                let acc256_lo = _mm256_castsi256_si128(acc256);
+                let acc256_hi = _mm256_extracti128_si256(acc256, 1);
+                _mm_add_epi32(acc256_lo, acc256_hi)
+            }
+            _ => unreachable!(),
         }
-        acc128
     };
 
     let mut m0 = _mm_srli_si128(sum, 8);
