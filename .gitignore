@@ -14,3 +14,6 @@ perf.data*
 *.profraw
 *.ffindex
 __pycache__
+.vsjet
+*.vpy
+*.data

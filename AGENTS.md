@@ -6,7 +6,7 @@
 
 ## OVERVIEW
 
-VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust, VapourSynth API, AVX2 SIMD. Edition 2024, MSRV 1.89.
+VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust, VapourSynth API, AVX2 SIMD. Edition 2024, MSRV 1.95.
 
 ## STRUCTURE
 
