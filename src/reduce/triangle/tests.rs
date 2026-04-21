@@ -726,6 +726,96 @@ macro_rules! create_tests {
                        "Both SIMD iterations should produce reasonable results: {} vs {}",
                        first_simd_sample, second_simd_sample);
             }
+
+            #[test]
+            fn [<test_reduce_triangle_u8_horizontal_simd_scalar_tail_ $module>]() {
+                // Width 18 hits one 16-pixel horizontal SIMD chunk plus scalar tail.
+                let mut src = Vec::new();
+                for col in 0..36u16 {
+                    let value = ((col * 7 + 11) % 220) + 10;
+                    src.push(u8::try_from(value).expect("value fits in u8"));
+                }
+                for col in 0..36u16 {
+                    let value = ((col * 3 + 71) % 200) + 20;
+                    src.push(u8::try_from(value).expect("value fits in u8"));
+                }
+
+                let mut dest = vec![0u8; 36];
+                let src_pitch = NonZeroUsize::new(36).unwrap();
+                let dest_pitch = NonZeroUsize::new(36).unwrap();
+                let dest_width = NonZeroUsize::new(18).unwrap();
+                let dest_height = NonZeroUsize::new(1).unwrap();
+
+                verify_asm!($module, reduce_triangle(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                let mut intermediate = vec![0u32; 36];
+                for x in 0..36usize {
+                    intermediate[x] = (u32::from(src[x]) + u32::from(src[36 + x]) + 1) / 2;
+                }
+
+                let mut expected = vec![0u8; 18];
+                expected[0] = ((intermediate[0] + intermediate[1] + 1) / 2) as u8;
+                for x in 1..18usize {
+                    expected[x] = ((intermediate[x * 2 - 1]
+                        + intermediate[x * 2] * 2
+                        + intermediate[x * 2 + 1]
+                        + 2)
+                        / 4) as u8;
+                }
+
+                assert_eq!(&dest[..18], expected.as_slice());
+            }
+
+            #[test]
+            fn [<test_reduce_triangle_u16_horizontal_simd_scalar_tail_ $module>]() {
+                // Width 10 hits one 8-pixel horizontal SIMD chunk plus scalar tail.
+                let mut src = Vec::new();
+                for col in 0..20u32 {
+                    src.push((col * 151 + 4_000) as u16);
+                }
+                for col in 0..20u32 {
+                    src.push((col * 97 + 19_000) as u16);
+                }
+
+                let mut dest = vec![0u16; 20];
+                let src_pitch = NonZeroUsize::new(20).unwrap();
+                let dest_pitch = NonZeroUsize::new(20).unwrap();
+                let dest_width = NonZeroUsize::new(10).unwrap();
+                let dest_height = NonZeroUsize::new(1).unwrap();
+
+                verify_asm!($module, reduce_triangle(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                let mut intermediate = vec![0u32; 20];
+                for x in 0..20usize {
+                    intermediate[x] = (u32::from(src[x]) + u32::from(src[20 + x]) + 1) / 2;
+                }
+
+                let mut expected = vec![0u16; 10];
+                expected[0] = ((intermediate[0] + intermediate[1] + 1) / 2) as u16;
+                for x in 1..10usize {
+                    expected[x] = ((intermediate[x * 2 - 1]
+                        + intermediate[x * 2] * 2
+                        + intermediate[x * 2 + 1]
+                        + 2)
+                        / 4) as u16;
+                }
+
+                assert_eq!(&dest[..10], expected.as_slice());
+            }
         }
     };
 }

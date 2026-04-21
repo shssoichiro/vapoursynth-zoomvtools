@@ -1,6 +1,6 @@
 #![allow(clippy::undocumented_unsafe_blocks)]
 
-use std::{arch::x86_64::*, num::NonZeroUsize};
+use std::{arch::x86_64::*, mem::size_of, num::NonZeroUsize};
 
 use crate::util::Pixel;
 
@@ -165,6 +165,10 @@ unsafe fn reduce_triangle_horizontal_inplace_u8(
     let height_usize = dest_height.get();
     let dest_pitch_usize = dest_pitch.get();
 
+    let w_ab = _mm256_set1_epi16(0x0201);
+    let w_c = _mm256_set1_epi16(0x0001);
+    let round16 = _mm256_set1_epi16(2);
+
     for y in 0..height_usize {
         let row_offset = y * dest_pitch_usize;
 
@@ -173,13 +177,34 @@ unsafe fn reduce_triangle_horizontal_inplace_u8(
         let c = *dest.add(row_offset + 1) as u16;
         let src0 = ((b + c + 1) / 2) as u8;
 
-        // Handle remaining pixels
-        for x in 1..width_usize {
+        let mut x = 1;
+
+        while x + 16 < width_usize {
+            let ab = _mm256_loadu_si256(dest.add(row_offset + x * 2 - 1) as *const __m256i);
+            let c0 = _mm256_loadu_si256(dest.add(row_offset + x * 2 + 1) as *const __m256i);
+
+            let term_ab = _mm256_maddubs_epi16(ab, w_ab);
+            let term_c = _mm256_maddubs_epi16(c0, w_c);
+            let sum = _mm256_add_epi16(_mm256_add_epi16(term_ab, term_c), round16);
+            let reduced = _mm256_srli_epi16(sum, 2);
+
+            let packed = _mm256_packus_epi16(reduced, reduced);
+            let reordered = _mm256_permute4x64_epi64(packed, 0b1101_1000);
+            _mm_storeu_si128(
+                dest.add(row_offset + x) as *mut __m128i,
+                _mm256_castsi256_si128(reordered),
+            );
+
+            x += 16;
+        }
+
+        while x < width_usize {
             let pixel_offset = row_offset + x * 2 - 1;
             let a = *dest.add(pixel_offset) as u16;
             let b = *dest.add(pixel_offset + 1) as u16;
             let c = *dest.add(pixel_offset + 2) as u16;
             *dest.add(row_offset + x) = ((a + b * 2 + c + 2) / 4) as u8;
+            x += 1;
         }
 
         // Store the first pixel
@@ -296,6 +321,11 @@ unsafe fn reduce_triangle_horizontal_inplace_u16(
     let height_usize = dest_height.get();
     let dest_pitch_usize = dest_pitch.get();
 
+    let sign_bit = _mm256_set1_epi16(i16::MIN);
+    let w_ab = _mm256_set1_epi32(0x0002_0001);
+    let w_c = _mm256_set1_epi32(0x0000_0001);
+    let round32 = _mm256_set1_epi32(131_074);
+
     for y in 0..height_usize {
         let row_offset = y * dest_pitch_usize;
 
@@ -304,13 +334,36 @@ unsafe fn reduce_triangle_horizontal_inplace_u16(
         let c = *dest.add(row_offset + 1) as u32;
         let src0 = ((b + c + 1) / 2) as u16;
 
-        // Handle remaining pixels
-        for x in 1..width_usize {
+        let mut x = 1;
+
+        while x + 8 < width_usize {
+            let ab = _mm256_loadu_si256(dest.add(row_offset + x * 2 - 1) as *const __m256i);
+            let c0 = _mm256_loadu_si256(dest.add(row_offset + x * 2 + 1) as *const __m256i);
+
+            let term_ab = _mm256_madd_epi16(_mm256_xor_si256(ab, sign_bit), w_ab);
+            let term_c = _mm256_madd_epi16(_mm256_xor_si256(c0, sign_bit), w_c);
+            let reduced = _mm256_srli_epi32(
+                _mm256_add_epi32(_mm256_add_epi32(term_ab, term_c), round32),
+                2,
+            );
+
+            let packed = _mm256_packus_epi32(reduced, reduced);
+            let reordered = _mm256_permute4x64_epi64(packed, 0b1101_1000);
+            _mm_storeu_si128(
+                dest.add(row_offset + x) as *mut __m128i,
+                _mm256_castsi256_si128(reordered),
+            );
+
+            x += 8;
+        }
+
+        while x < width_usize {
             let pixel_offset = row_offset + x * 2 - 1;
             let a = *dest.add(pixel_offset) as u32;
             let b = *dest.add(pixel_offset + 1) as u32;
             let c = *dest.add(pixel_offset + 2) as u32;
             *dest.add(row_offset + x) = ((a + b * 2 + c + 2) / 4) as u16;
+            x += 1;
         }
 
         // Store the first pixel

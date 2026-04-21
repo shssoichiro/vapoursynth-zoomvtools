@@ -767,6 +767,98 @@ macro_rules! create_tests {
                 };
                 assert!(diff2 < 10000, "Scalar fallback pixel 2 should have reasonable value relative to previous");
             }
+
+            #[test]
+            fn [<test_reduce_bilinear_u8_horizontal_simd_scalar_tail_ $module>]() {
+                // Width 19 hits one 16-pixel horizontal SIMD chunk plus one scalar middle pixel.
+                let mut src = Vec::new();
+                for col in 0..38u16 {
+                    let value = ((col * 5 + 17) % 200) + 20;
+                    src.push(u8::try_from(value).expect("value fits in u8"));
+                }
+                for col in 0..38u16 {
+                    let value = ((col * 9 + 43) % 180) + 30;
+                    src.push(u8::try_from(value).expect("value fits in u8"));
+                }
+
+                let mut dest = vec![0u8; 38];
+                let src_pitch = NonZeroUsize::new(38).unwrap();
+                let dest_pitch = NonZeroUsize::new(38).unwrap();
+                let dest_width = NonZeroUsize::new(19).unwrap();
+                let dest_height = NonZeroUsize::new(1).unwrap();
+
+                verify_asm!($module, reduce_bilinear(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                let mut intermediate = vec![0u32; 38];
+                for x in 0..38usize {
+                    intermediate[x] = (u32::from(src[x]) + u32::from(src[38 + x]) + 1) / 2;
+                }
+
+                let mut expected = vec![0u8; 19];
+                expected[0] = ((intermediate[0] + intermediate[1] + 1) / 2) as u8;
+                for x in 1..18usize {
+                    expected[x] = ((intermediate[x * 2 - 1]
+                        + (intermediate[x * 2] + intermediate[x * 2 + 1]) * 3
+                        + intermediate[x * 2 + 2]
+                        + 4)
+                        / 8) as u8;
+                }
+                expected[18] = ((intermediate[36] + intermediate[37] + 1) / 2) as u8;
+
+                assert_eq!(&dest[..19], expected.as_slice());
+            }
+
+            #[test]
+            fn [<test_reduce_bilinear_u16_horizontal_simd_scalar_tail_ $module>]() {
+                // Width 11 hits one 8-pixel horizontal SIMD chunk plus one scalar middle pixel.
+                let mut src = Vec::new();
+                for col in 0..22u32 {
+                    src.push((col * 123 + 1_000) as u16);
+                }
+                for col in 0..22u32 {
+                    src.push((col * 211 + 12_000) as u16);
+                }
+
+                let mut dest = vec![0u16; 22];
+                let src_pitch = NonZeroUsize::new(22).unwrap();
+                let dest_pitch = NonZeroUsize::new(22).unwrap();
+                let dest_width = NonZeroUsize::new(11).unwrap();
+                let dest_height = NonZeroUsize::new(1).unwrap();
+
+                verify_asm!($module, reduce_bilinear(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                let mut intermediate = vec![0u32; 22];
+                for x in 0..22usize {
+                    intermediate[x] = (u32::from(src[x]) + u32::from(src[22 + x]) + 1) / 2;
+                }
+
+                let mut expected = vec![0u16; 11];
+                expected[0] = ((intermediate[0] + intermediate[1] + 1) / 2) as u16;
+                for x in 1..10usize {
+                    expected[x] = ((intermediate[x * 2 - 1]
+                        + (intermediate[x * 2] + intermediate[x * 2 + 1]) * 3
+                        + intermediate[x * 2 + 2]
+                        + 4)
+                        / 8) as u16;
+                }
+                expected[10] = ((intermediate[20] + intermediate[21] + 1) / 2) as u16;
+
+                assert_eq!(&dest[..11], expected.as_slice());
+            }
         }
     };
 }

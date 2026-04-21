@@ -6,7 +6,7 @@ use std::arch::x86::*;
 use std::arch::x86_64::*;
 use std::{mem::size_of, num::NonZeroUsize};
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::Pixel;
 
 #[target_feature(enable = "avx2")]
 pub(super) fn reduce_bilinear<T: Pixel>(
@@ -232,6 +232,10 @@ unsafe fn reduce_bilinear_horizontal_inplace_u8(
     let dest_width = dest_width.get();
     let dest_height = dest_height.get();
 
+    let w_ab = _mm256_set1_epi16(0x0301);
+    let w_cd = _mm256_set1_epi16(0x0103);
+    let round16 = _mm256_set1_epi16(4);
+
     let mut dest_ptr = dest;
 
     for _y in 0..dest_height {
@@ -241,34 +245,30 @@ unsafe fn reduce_bilinear_horizontal_inplace_u8(
         let src0 = ((a + b + 1) / 2) as u8;
 
         // Middle of line: (a + (b + c) * 3 + d + 4) / 8
-        // Process in groups that fit AVX2 registers
+        let middle_end = dest_width - 1;
         let mut x = 1;
 
-        // We can process 16 output pixels at a time (64 input pixels)
-        while x + 16 < dest_width {
-            // Load 64 input pixels for 16 output pixels
-            // We need to load with proper alignment for shuffles
-            let mut results = [0u8; 16];
+        while x + 16 <= middle_end {
+            let ab = _mm256_loadu_si256(dest_ptr.add(x * 2 - 1) as *const __m256i);
+            let cd = _mm256_loadu_si256(dest_ptr.add(x * 2 + 1) as *const __m256i);
 
-            for i in 0..16 {
-                let idx = x + i;
-                let a = *dest_ptr.add(idx * 2 - 1) as u16;
-                let b = *dest_ptr.add(idx * 2) as u16;
-                let c = *dest_ptr.add(idx * 2 + 1) as u16;
-                let d = *dest_ptr.add(idx * 2 + 2) as u16;
-                *get_dbg_mut(&mut results, i) = ((a + (b + c) * 3 + d + 4) / 8) as u8;
-            }
+            let term_ab = _mm256_maddubs_epi16(ab, w_ab);
+            let term_cd = _mm256_maddubs_epi16(cd, w_cd);
+            let sum = _mm256_add_epi16(_mm256_add_epi16(term_ab, term_cd), round16);
+            let reduced = _mm256_srli_epi16(sum, 3);
 
-            // Store results
-            for i in 0..16 {
-                *dest_ptr.add(x + i) = *get_dbg(&results, i);
-            }
+            let packed = _mm256_packus_epi16(reduced, reduced);
+            let reordered = _mm256_permute4x64_epi64(packed, 0b1101_1000);
+            _mm_storeu_si128(
+                dest_ptr.add(x) as *mut __m128i,
+                _mm256_castsi256_si128(reordered),
+            );
 
             x += 16;
         }
 
         // Handle remaining middle pixels
-        while x < dest_width - 1 {
+        while x < middle_end {
             let a = *dest_ptr.add(x * 2 - 1) as u16;
             let b = *dest_ptr.add(x * 2) as u16;
             let c = *dest_ptr.add(x * 2 + 1) as u16;
@@ -463,6 +463,11 @@ unsafe fn reduce_bilinear_horizontal_inplace_u16(
     let dest_width = dest_width.get();
     let dest_height = dest_height.get();
 
+    let sign_bit = _mm256_set1_epi16(i16::MIN);
+    let w_ab = _mm256_set1_epi32(0x0003_0001);
+    let w_cd = _mm256_set1_epi32(0x0001_0003);
+    let round32 = _mm256_set1_epi32(262_148);
+
     let mut dest_ptr = dest;
 
     for _y in 0..dest_height {
@@ -472,31 +477,32 @@ unsafe fn reduce_bilinear_horizontal_inplace_u16(
         let src0 = ((a + b + 1) / 2) as u16;
 
         // Middle of line: (a + (b + c) * 3 + d + 4) / 8
+        let middle_end = dest_width - 1;
         let mut x = 1;
 
-        // Process 8 output pixels at a time (32 input pixels)
-        while x + 8 < dest_width {
-            let mut results = [0u16; 8];
+        while x + 8 <= middle_end {
+            let ab = _mm256_loadu_si256(dest_ptr.add(x * 2 - 1) as *const __m256i);
+            let cd = _mm256_loadu_si256(dest_ptr.add(x * 2 + 1) as *const __m256i);
 
-            for i in 0..8 {
-                let idx = x + i;
-                let a = *dest_ptr.add(idx * 2 - 1) as u32;
-                let b = *dest_ptr.add(idx * 2) as u32;
-                let c = *dest_ptr.add(idx * 2 + 1) as u32;
-                let d = *dest_ptr.add(idx * 2 + 2) as u32;
-                *get_dbg_mut(&mut results, i) = ((a + (b + c) * 3 + d + 4) / 8) as u16;
-            }
+            let term_ab = _mm256_madd_epi16(_mm256_xor_si256(ab, sign_bit), w_ab);
+            let term_cd = _mm256_madd_epi16(_mm256_xor_si256(cd, sign_bit), w_cd);
+            let reduced = _mm256_srli_epi32(
+                _mm256_add_epi32(_mm256_add_epi32(term_ab, term_cd), round32),
+                3,
+            );
 
-            // Store results
-            for i in 0..8 {
-                *dest_ptr.add(x + i) = *get_dbg(&results, i);
-            }
+            let packed = _mm256_packus_epi32(reduced, reduced);
+            let reordered = _mm256_permute4x64_epi64(packed, 0b1101_1000);
+            _mm_storeu_si128(
+                dest_ptr.add(x) as *mut __m128i,
+                _mm256_castsi256_si128(reordered),
+            );
 
             x += 8;
         }
 
         // Handle remaining middle pixels
-        while x < dest_width - 1 {
+        while x < middle_end {
             let a = *dest_ptr.add(x * 2 - 1) as u32;
             let b = *dest_ptr.add(x * 2) as u32;
             let c = *dest_ptr.add(x * 2 + 1) as u32;
