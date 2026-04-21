@@ -580,6 +580,30 @@ pub fn bench_refine_horizontal_wiener_16bit(c: &mut Criterion) {
     });
 }
 
+pub fn bench_refine_horizontal_wiener_10bit(c: &mut Criterion) {
+    c.bench_function("refine_horizontal_wiener 10-bit", |b| {
+        let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
+        let resolution = NonZeroUsize::new(256).unwrap();
+        let mut dest = vec![0u16; resolution.get() * resolution.get()];
+        let mut src = vec![0u16; resolution.get() * resolution.get()];
+
+        for p in src.iter_mut() {
+            *p = rng.random::<u16>() & 0x03FF;
+        }
+
+        b.iter(|| {
+            refine_horizontal_wiener(
+                black_box(&mut dest),
+                black_box(&src),
+                black_box(resolution),
+                black_box(resolution),
+                black_box(resolution),
+                black_box(NonZeroU8::new(10).unwrap()),
+            )
+        })
+    });
+}
+
 pub fn bench_refine_vertical_wiener_8bit(c: &mut Criterion) {
     c.bench_function("refine_vertical_wiener 8-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
@@ -628,6 +652,30 @@ pub fn bench_refine_vertical_wiener_16bit(c: &mut Criterion) {
     });
 }
 
+pub fn bench_refine_vertical_wiener_10bit(c: &mut Criterion) {
+    c.bench_function("refine_vertical_wiener 10-bit", |b| {
+        let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
+        let resolution = NonZeroUsize::new(256).unwrap();
+        let mut dest = vec![0u16; resolution.get() * resolution.get()];
+        let mut src = vec![0u16; resolution.get() * resolution.get()];
+
+        for p in src.iter_mut() {
+            *p = rng.random::<u16>() & 0x03FF;
+        }
+
+        b.iter(|| {
+            refine_vertical_wiener(
+                black_box(&mut dest),
+                black_box(&src),
+                black_box(resolution),
+                black_box(resolution),
+                black_box(resolution),
+                black_box(NonZeroU8::new(10).unwrap()),
+            )
+        })
+    });
+}
+
 criterion_group!(
     bench_refine_ext_pel2,
     bench_refine_ext_pel2_8bit,
@@ -661,8 +709,10 @@ criterion_group!(
 criterion_group!(
     bench_refine_wiener,
     bench_refine_horizontal_wiener_8bit,
+    bench_refine_horizontal_wiener_10bit,
     bench_refine_horizontal_wiener_16bit,
     bench_refine_vertical_wiener_8bit,
+    bench_refine_vertical_wiener_10bit,
     bench_refine_vertical_wiener_16bit
 );
 criterion_main!(

@@ -192,6 +192,55 @@ macro_rules! horizontal_tests {
             }
 
             #[test]
+            fn [<test_horizontal_wiener_u16_slow_path_16bit_boundary_ $module>]() {
+                let width = NonZeroUsize::new(8).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(16).unwrap();
+
+                let src: Vec<u16> = vec![
+                    0, 0, 65_535, 65_535, 0, 0, 65_535, 65_535,
+                ];
+                let mut dest = vec![0u16; 8];
+
+                verify_asm!($module, refine_horizontal_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], 0);
+                assert_eq!(dest[1], 32_768);
+                assert_eq!(dest[2], 65_535);
+                assert_eq!(dest[3], 32_768);
+                assert_eq!(dest[4], 0);
+                assert_eq!(dest[5], 32_768);
+                assert_eq!(dest[6], 65_535);
+                assert_eq!(dest[7], 65_535);
+            }
+
+            #[test]
+            fn [<test_horizontal_wiener_u16_fast_path_15bit_boundary_ $module>]() {
+                let width = NonZeroUsize::new(24).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(15).unwrap();
+
+                let src: Vec<u16> = vec![
+                    0, 0, 32_767, 32_767, 0, 0, 32_767, 32_767,
+                    0, 0, 32_767, 32_767, 0, 0, 32_767, 32_767,
+                    0, 0, 32_767, 32_767, 0, 0, 32_767, 32_767,
+                ];
+                let mut dest = vec![0u16; 24];
+
+                verify_asm!($module, refine_horizontal_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                let expected: [u16; 24] = [
+                    0, 16_384, 32_767, 16_384, 0, 16_384, 32_767, 16_384,
+                    0, 16_384, 32_767, 16_384, 0, 16_384, 32_767, 16_384,
+                    0, 16_384, 32_767, 16_384, 0, 16_384, 32_767, 32_767,
+                ];
+
+                assert_eq!(dest, expected);
+            }
+
+            #[test]
             fn [<test_horizontal_wiener_u8_large_simd_ $module>]() {
                 // Test large enough to trigger SIMD processing for u8 horizontal Wiener (64x1 -> processed with 32-pixel SIMD)
                 // This ensures we cover the u8 SIMD loop at lines 156-194: while i + 32 <= wiener_end
@@ -531,6 +580,42 @@ macro_rules! vertical_tests {
                 // Middle pixels should be Wiener filtered
                 assert!(dest[2] > 0 && dest[2] < 4095);
                 assert!(dest[3] > 0 && dest[3] < 4095);
+            }
+
+            #[test]
+            fn [<test_vertical_wiener_u16_slow_path_16bit_boundary_ $module>]() {
+                let width = NonZeroUsize::new(1).unwrap();
+                let height = NonZeroUsize::new(8).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(16).unwrap();
+
+                let src: Vec<u16> = vec![
+                    0, 0, 65_535, 65_535, 0, 0, 65_535, 65_535,
+                ];
+                let mut dest = vec![0u16; 8];
+
+                verify_asm!($module, refine_vertical_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                let expected: [u16; 8] = [0, 32_768, 65_535, 32_768, 0, 32_768, 65_535, 65_535];
+                assert_eq!(dest, expected);
+            }
+
+            #[test]
+            fn [<test_vertical_wiener_u16_fast_path_15bit_boundary_ $module>]() {
+                let width = NonZeroUsize::new(1).unwrap();
+                let height = NonZeroUsize::new(8).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(15).unwrap();
+
+                let src: Vec<u16> = vec![
+                    0, 0, 32_767, 32_767, 0, 0, 32_767, 32_767,
+                ];
+                let mut dest = vec![0u16; 8];
+
+                verify_asm!($module, refine_vertical_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                let expected: [u16; 8] = [0, 16_384, 32_767, 16_384, 0, 16_384, 32_767, 32_767];
+                assert_eq!(dest, expected);
             }
 
             #[test]
