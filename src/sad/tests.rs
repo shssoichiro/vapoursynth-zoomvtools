@@ -37,11 +37,25 @@ const SAD_SIZES: &[(usize, usize)] = &[
     (128, 128),
 ];
 
+fn should_run(module: &str) -> bool {
+    match module {
+        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        "avx512" => crate::util::has_avx512icl(),
+        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        "avx2" => crate::util::has_avx2(),
+        _ => true,
+    }
+}
+
 macro_rules! get_sad_tests {
     ($module:ident) => {
         paste! {
             #[test]
             fn [<sad_identical_u8_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 for &(w, h) in SAD_SIZES {
                     let width = NonZeroUsize::new(w).unwrap();
                     let height = NonZeroUsize::new(h).unwrap();
@@ -55,6 +69,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_identical_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 for &(w, h) in SAD_SIZES {
                     let width = NonZeroUsize::new(w).unwrap();
                     let height = NonZeroUsize::new(h).unwrap();
@@ -68,6 +86,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_uniform_diff_u8_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 for &(w, h) in SAD_SIZES {
                     let width = NonZeroUsize::new(w).unwrap();
                     let height = NonZeroUsize::new(h).unwrap();
@@ -81,6 +103,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_uniform_diff_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 for &(w, h) in SAD_SIZES {
                     let width = NonZeroUsize::new(w).unwrap();
                     let height = NonZeroUsize::new(h).unwrap();
@@ -94,6 +120,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_with_padding_u8_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 for &(w, h) in SAD_SIZES {
                     let padding = 16;
                     let pitch = w + padding;
@@ -116,6 +146,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_with_padding_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 for &(w, h) in SAD_SIZES {
                     let padding = 16;
                     let pitch = w + padding;
@@ -138,6 +172,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_zeros_u8_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 let w = 8;
                 let h = 8;
                 let src: Vec<u8> = vec![0u8; w * h];
@@ -151,6 +189,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_one_side_zero_u8_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 let w = 8;
                 let h = 8;
                 let src: Vec<u8> = vec![5u8; w * h];
@@ -164,6 +206,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_max_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 let w = 128;
                 let h = 128;
                 let src: Vec<u16> = vec![u16::MAX; w * h];
@@ -177,6 +223,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_sequential_u8_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // 4x4 block: src = [1..=16], ref = [16..=31]
                 // Each element differs by 15, so SAD = 15 * 16 = 240
                 let w = 4;
@@ -192,6 +242,10 @@ macro_rules! get_sad_tests {
 
             #[test]
             fn [<sad_sequential_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // 4x4 block: src = [1000..=1015], ref = [2000..=2015]
                 // Each element differs by 1000, so SAD = 1000 * 16 = 16000
                 let w = 4;
@@ -211,3 +265,5 @@ macro_rules! get_sad_tests {
 get_sad_tests!(rust);
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 get_sad_tests!(avx2);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+get_sad_tests!(avx512);
