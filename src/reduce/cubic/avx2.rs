@@ -271,6 +271,8 @@ unsafe fn reduce_cubic_vertical_u16(
     dest_width: NonZeroUsize,
     dest_height: NonZeroUsize,
 ) {
+    let zeroes = _mm256_setzero_si256();
+
     let dest_pitch = dest_pitch.get();
     let src_pitch = src_pitch.get();
     let dest_width = dest_width.get();
@@ -317,12 +319,12 @@ unsafe fn reduce_cubic_vertical_u16(
                 _mm256_loadu_si256(src.add(src_row_offset + x + src_pitch * 3) as *const __m256i);
 
             // Need to use 32-bit arithmetic to avoid overflow
-            let m0_lo = _mm256_unpacklo_epi16(m0, _mm256_setzero_si256());
-            let m1_lo = _mm256_unpacklo_epi16(m1, _mm256_setzero_si256());
-            let m2_lo = _mm256_unpacklo_epi16(m2, _mm256_setzero_si256());
-            let m3_lo = _mm256_unpacklo_epi16(m3, _mm256_setzero_si256());
-            let m4_lo = _mm256_unpacklo_epi16(m4, _mm256_setzero_si256());
-            let m5_lo = _mm256_unpacklo_epi16(m5, _mm256_setzero_si256());
+            let m0_lo = _mm256_unpacklo_epi16(m0, zeroes);
+            let m1_lo = _mm256_unpacklo_epi16(m1, zeroes);
+            let m2_lo = _mm256_unpacklo_epi16(m2, zeroes);
+            let m3_lo = _mm256_unpacklo_epi16(m3, zeroes);
+            let m4_lo = _mm256_unpacklo_epi16(m4, zeroes);
+            let m5_lo = _mm256_unpacklo_epi16(m5, zeroes);
 
             let term1_lo = _mm256_add_epi32(m0_lo, m5_lo);
             let term2_lo = _mm256_mullo_epi32(_mm256_add_epi32(m1_lo, m4_lo), _mm256_set1_epi32(5));
@@ -331,12 +333,12 @@ unsafe fn reduce_cubic_vertical_u16(
             let sum_lo = _mm256_add_epi32(_mm256_add_epi32(term1_lo, term2_lo), term3_lo);
             let result_lo = _mm256_srli_epi32(_mm256_add_epi32(sum_lo, _mm256_set1_epi32(16)), 5);
 
-            let m0_hi = _mm256_unpackhi_epi16(m0, _mm256_setzero_si256());
-            let m1_hi = _mm256_unpackhi_epi16(m1, _mm256_setzero_si256());
-            let m2_hi = _mm256_unpackhi_epi16(m2, _mm256_setzero_si256());
-            let m3_hi = _mm256_unpackhi_epi16(m3, _mm256_setzero_si256());
-            let m4_hi = _mm256_unpackhi_epi16(m4, _mm256_setzero_si256());
-            let m5_hi = _mm256_unpackhi_epi16(m5, _mm256_setzero_si256());
+            let m0_hi = _mm256_unpackhi_epi16(m0, zeroes);
+            let m1_hi = _mm256_unpackhi_epi16(m1, zeroes);
+            let m2_hi = _mm256_unpackhi_epi16(m2, zeroes);
+            let m3_hi = _mm256_unpackhi_epi16(m3, zeroes);
+            let m4_hi = _mm256_unpackhi_epi16(m4, zeroes);
+            let m5_hi = _mm256_unpackhi_epi16(m5, zeroes);
 
             let term1_hi = _mm256_add_epi32(m0_hi, m5_hi);
             let term2_hi = _mm256_mullo_epi32(_mm256_add_epi32(m1_hi, m4_hi), _mm256_set1_epi32(5));
