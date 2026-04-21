@@ -404,6 +404,12 @@ unsafe fn reduce_cubic_horizontal_inplace_u16(
     let dest_width = dest_width.get();
     let dest_height = dest_height.get();
 
+    let zero = _mm256_setzero_si256();
+    let mask_lo16 = _mm256_set1_epi32(0x0000_FFFF);
+    let weight_5 = _mm256_set1_epi32(5);
+    let weight_10 = _mm256_set1_epi32(10);
+    let bias_16 = _mm256_set1_epi32(16);
+
     let mut dest_ptr = dest;
 
     for _y in 0..dest_height {
@@ -412,8 +418,42 @@ unsafe fn reduce_cubic_horizontal_inplace_u16(
         let b = *dest_ptr.add(1) as u32;
         let src0 = ((a + b + 1) / 2) as u16;
 
-        // Middle of line
-        for x in 1..(dest_width - 1) {
+        let middle_end = dest_width - 1;
+        let mut x = 1;
+
+        while x + 8 <= middle_end {
+            let v01 = _mm256_loadu_si256(dest_ptr.add(x * 2 - 2) as *const __m256i);
+            let v23 = _mm256_loadu_si256(dest_ptr.add(x * 2) as *const __m256i);
+            let v45 = _mm256_loadu_si256(dest_ptr.add(x * 2 + 2) as *const __m256i);
+
+            let m0 = _mm256_and_si256(v01, mask_lo16);
+            let m1 = _mm256_srli_epi32(v01, 16);
+            let m2 = _mm256_and_si256(v23, mask_lo16);
+            let m3 = _mm256_srli_epi32(v23, 16);
+            let m4 = _mm256_and_si256(v45, mask_lo16);
+            let m5 = _mm256_srli_epi32(v45, 16);
+
+            let sum_05 = _mm256_add_epi32(m0, m5);
+            let sum_14 = _mm256_mullo_epi32(_mm256_add_epi32(m1, m4), weight_5);
+            let sum_23 = _mm256_mullo_epi32(_mm256_add_epi32(m2, m3), weight_10);
+            let result = _mm256_srli_epi32(
+                _mm256_add_epi32(
+                    _mm256_add_epi32(sum_05, sum_14),
+                    _mm256_add_epi32(sum_23, bias_16),
+                ),
+                5,
+            );
+
+            let packed = _mm256_packus_epi32(result, zero);
+            let lower_half = _mm256_castsi256_si128(packed);
+            let upper_half = _mm256_extracti128_si256(packed, 1);
+            let combined = _mm_unpacklo_epi64(lower_half, upper_half);
+            _mm_storeu_si128(dest_ptr.add(x) as *mut __m128i, combined);
+
+            x += 8;
+        }
+
+        while x < middle_end {
             let m0 = *dest_ptr.add(x * 2 - 2) as u32;
             let m1 = *dest_ptr.add(x * 2 - 1) as u32;
             let m2 = *dest_ptr.add(x * 2) as u32;
@@ -423,6 +463,7 @@ unsafe fn reduce_cubic_horizontal_inplace_u16(
 
             let result = (m0 + m5 + (m1 + m4) * 5 + (m2 + m3) * 10 + 16) >> 5;
             *dest_ptr.add(x) = result.min(65535) as u16;
+            x += 1;
         }
 
         *dest_ptr = src0;
