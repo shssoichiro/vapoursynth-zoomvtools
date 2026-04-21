@@ -271,12 +271,17 @@ unsafe fn reduce_cubic_vertical_u16(
     dest_width: NonZeroUsize,
     dest_height: NonZeroUsize,
 ) {
-    let zeroes = _mm256_setzero_si256();
-
     let dest_pitch = dest_pitch.get();
     let src_pitch = src_pitch.get();
     let dest_width = dest_width.get();
     let dest_height = dest_height.get();
+
+    let signed_bias = _mm256_set1_epi16(i16::MIN);
+    let w05 = _mm256_set1_epi32(0x0001_0001);
+    let w14 = _mm256_set1_epi32(0x0005_0005);
+    let w23 = _mm256_set1_epi32(0x000A_000A);
+    let unsigned_correction = _mm256_set1_epi32(32 * 32768);
+    let round16 = _mm256_set1_epi32(16);
 
     let mut dest_ptr = dest;
 
@@ -318,34 +323,38 @@ unsafe fn reduce_cubic_vertical_u16(
             let m5 =
                 _mm256_loadu_si256(src.add(src_row_offset + x + src_pitch * 3) as *const __m256i);
 
-            // Need to use 32-bit arithmetic to avoid overflow
-            let m0_lo = _mm256_unpacklo_epi16(m0, zeroes);
-            let m1_lo = _mm256_unpacklo_epi16(m1, zeroes);
-            let m2_lo = _mm256_unpacklo_epi16(m2, zeroes);
-            let m3_lo = _mm256_unpacklo_epi16(m3, zeroes);
-            let m4_lo = _mm256_unpacklo_epi16(m4, zeroes);
-            let m5_lo = _mm256_unpacklo_epi16(m5, zeroes);
+            // RATIONALE: Bias to signed range so `madd_epi16` can handle full u16 inputs.
+            let m0 = _mm256_xor_si256(m0, signed_bias);
+            let m1 = _mm256_xor_si256(m1, signed_bias);
+            let m2 = _mm256_xor_si256(m2, signed_bias);
+            let m3 = _mm256_xor_si256(m3, signed_bias);
+            let m4 = _mm256_xor_si256(m4, signed_bias);
+            let m5 = _mm256_xor_si256(m5, signed_bias);
 
-            let term1_lo = _mm256_add_epi32(m0_lo, m5_lo);
-            let term2_lo = _mm256_mullo_epi32(_mm256_add_epi32(m1_lo, m4_lo), _mm256_set1_epi32(5));
-            let term3_lo =
-                _mm256_mullo_epi32(_mm256_add_epi32(m2_lo, m3_lo), _mm256_set1_epi32(10));
-            let sum_lo = _mm256_add_epi32(_mm256_add_epi32(term1_lo, term2_lo), term3_lo);
-            let result_lo = _mm256_srli_epi32(_mm256_add_epi32(sum_lo, _mm256_set1_epi32(16)), 5);
+            let pair05_lo = _mm256_unpacklo_epi16(m0, m5);
+            let pair05_hi = _mm256_unpackhi_epi16(m0, m5);
+            let pair14_lo = _mm256_unpacklo_epi16(m1, m4);
+            let pair14_hi = _mm256_unpackhi_epi16(m1, m4);
+            let pair23_lo = _mm256_unpacklo_epi16(m2, m3);
+            let pair23_hi = _mm256_unpackhi_epi16(m2, m3);
 
-            let m0_hi = _mm256_unpackhi_epi16(m0, zeroes);
-            let m1_hi = _mm256_unpackhi_epi16(m1, zeroes);
-            let m2_hi = _mm256_unpackhi_epi16(m2, zeroes);
-            let m3_hi = _mm256_unpackhi_epi16(m3, zeroes);
-            let m4_hi = _mm256_unpackhi_epi16(m4, zeroes);
-            let m5_hi = _mm256_unpackhi_epi16(m5, zeroes);
+            let term05_lo = _mm256_madd_epi16(pair05_lo, w05);
+            let term05_hi = _mm256_madd_epi16(pair05_hi, w05);
+            let term14_lo = _mm256_madd_epi16(pair14_lo, w14);
+            let term14_hi = _mm256_madd_epi16(pair14_hi, w14);
+            let term23_lo = _mm256_madd_epi16(pair23_lo, w23);
+            let term23_hi = _mm256_madd_epi16(pair23_hi, w23);
 
-            let term1_hi = _mm256_add_epi32(m0_hi, m5_hi);
-            let term2_hi = _mm256_mullo_epi32(_mm256_add_epi32(m1_hi, m4_hi), _mm256_set1_epi32(5));
-            let term3_hi =
-                _mm256_mullo_epi32(_mm256_add_epi32(m2_hi, m3_hi), _mm256_set1_epi32(10));
-            let sum_hi = _mm256_add_epi32(_mm256_add_epi32(term1_hi, term2_hi), term3_hi);
-            let result_hi = _mm256_srli_epi32(_mm256_add_epi32(sum_hi, _mm256_set1_epi32(16)), 5);
+            let sum_lo = _mm256_add_epi32(
+                _mm256_add_epi32(_mm256_add_epi32(term05_lo, term14_lo), term23_lo),
+                unsigned_correction,
+            );
+            let sum_hi = _mm256_add_epi32(
+                _mm256_add_epi32(_mm256_add_epi32(term05_hi, term14_hi), term23_hi),
+                unsigned_correction,
+            );
+            let result_lo = _mm256_srli_epi32(_mm256_add_epi32(sum_lo, round16), 5);
+            let result_hi = _mm256_srli_epi32(_mm256_add_epi32(sum_hi, round16), 5);
 
             let result = _mm256_packus_epi32(result_lo, result_hi);
             _mm256_storeu_si256(dest_ptr.add(x) as *mut __m256i, result);

@@ -749,6 +749,43 @@ macro_rules! create_tests {
             }
 
             #[test]
+            fn [<test_reduce_cubic_u16_high_values_simd_middle_lines_ $module>]() {
+                // Keep middle taps above i16::MAX so SIMD path must preserve full u16 range,
+                // while edge rows stay below overflow range for the line-averaging path.
+                let mut src = Vec::new();
+
+                for row in 0..6u16 {
+                    for col in 0..32u16 {
+                        let base = match row {
+                            2 | 3 => 40000,
+                            _ => 1000,
+                        };
+                        src.push(base + row * 200 + col * 25);
+                    }
+                }
+
+                let mut dest = vec![0u16; 96];
+                let src_pitch = NonZeroUsize::new(32).unwrap();
+                let dest_pitch = NonZeroUsize::new(32).unwrap();
+                let dest_width = NonZeroUsize::new(16).unwrap();
+                let dest_height = NonZeroUsize::new(3).unwrap();
+
+                verify_asm!($module, reduce_cubic(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                let middle_row_start = 32;
+                assert_eq!(dest[middle_row_start], 25888);
+                assert_eq!(dest[middle_row_start + 7], 26238);
+                assert_eq!(dest[middle_row_start + 15], 26638);
+            }
+
+            #[test]
             fn [<test_reduce_cubic_u16_scalar_fallback_middle_lines_ $module>]() {
                 // Test to trigger scalar fallback in u16 middle lines processing (36x6 -> 18x3)
                 // This ensures we cover the scalar fallback loop at lines 364-375: while x < dest_width
