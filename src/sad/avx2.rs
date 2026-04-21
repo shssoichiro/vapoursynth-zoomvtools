@@ -478,12 +478,23 @@ unsafe fn pack_u16_rows<const WIDTH: usize>(ptr: *const u16, pitch: usize, rows:
         }
         2 => {
             // Zero-fill unused rows so partial groups do not affect the total.
-            let mut packed = [0u32; 8];
-            for row in 0..rows {
-                *get_dbg_mut(&mut packed, row) =
-                    (ptr.add(row * pitch) as *const u32).read_unaligned();
-            }
-            _mm256_loadu_si256(packed.as_ptr().cast::<__m256i>())
+            let load = |row: usize| -> i32 {
+                if row < rows {
+                    (ptr.add(row * pitch) as *const u32).read_unaligned() as i32
+                } else {
+                    0
+                }
+            };
+            _mm256_setr_epi32(
+                load(0),
+                load(1),
+                load(2),
+                load(3),
+                load(4),
+                load(5),
+                load(6),
+                load(7),
+            )
         }
         _ => unreachable!(),
     }
@@ -679,15 +690,33 @@ pub(crate) unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
     } else {
         match WIDTH {
             8 => {
-                let mut acc128 = _mm_setzero_si128();
-                let zero128 = _mm_setzero_si128();
+                let mut acc_lo = _mm256_setzero_si256();
+                let mut acc_hi = _mm256_setzero_si256();
+                let zero256 = _mm256_setzero_si256();
+                let full_rows = HEIGHT / 2 * 2;
 
-                for j in 0..HEIGHT {
-                    let src_row = src.add(j * src_pitch);
-                    let ref_row = ref_.add(j * ref_pitch);
-                    let s = _mm_loadu_si128(src_row as *const __m128i);
-                    let r = _mm_loadu_si128(ref_row as *const __m128i);
-                    let abs_diff = _mm_or_si128(_mm_subs_epu16(s, r), _mm_subs_epu16(r, s));
+                for j in (0..full_rows).step_by(2) {
+                    let src0 = _mm_loadu_si128(src.add(j * src_pitch) as *const __m128i);
+                    let src1 = _mm_loadu_si128(src.add((j + 1) * src_pitch) as *const __m128i);
+                    let ref0 = _mm_loadu_si128(ref_.add(j * ref_pitch) as *const __m128i);
+                    let ref1 = _mm_loadu_si128(ref_.add((j + 1) * ref_pitch) as *const __m128i);
+                    let s = combine_m128i(src0, src1);
+                    let r = combine_m128i(ref0, ref1);
+                    let abs_diff = _mm256_sub_epi16(_mm256_max_epu16(s, r), _mm256_min_epu16(s, r));
+                    acc_lo = _mm256_add_epi32(acc_lo, _mm256_unpacklo_epi16(abs_diff, zero256));
+                    acc_hi = _mm256_add_epi32(acc_hi, _mm256_unpackhi_epi16(abs_diff, zero256));
+                }
+
+                let acc256 = _mm256_add_epi32(acc_lo, acc_hi);
+                let acc256_lo = _mm256_castsi256_si128(acc256);
+                let acc256_hi = _mm256_extracti128_si256(acc256, 1);
+                let mut acc128 = _mm_add_epi32(acc256_lo, acc256_hi);
+
+                if full_rows != HEIGHT {
+                    let zero128 = _mm_setzero_si128();
+                    let s = _mm_loadu_si128(src.add(full_rows * src_pitch) as *const __m128i);
+                    let r = _mm_loadu_si128(ref_.add(full_rows * ref_pitch) as *const __m128i);
+                    let abs_diff = _mm_sub_epi16(_mm_max_epu16(s, r), _mm_min_epu16(s, r));
                     acc128 = _mm_add_epi32(acc128, _mm_unpacklo_epi16(abs_diff, zero128));
                     acc128 = _mm_add_epi32(acc128, _mm_unpackhi_epi16(abs_diff, zero128));
                 }
