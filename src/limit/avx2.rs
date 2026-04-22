@@ -3,6 +3,8 @@
 
 use std::{arch::x86_64::*, mem::size_of, num::NonZeroUsize};
 
+use crate::util::res_unwrap_dbg;
+
 #[target_feature(enable = "avx2")]
 // NOTE: Ported from C implementation
 pub(super) unsafe fn limit_changes_u8(
@@ -18,7 +20,7 @@ pub(super) unsafe fn limit_changes_u8(
     let height = height.get();
     let dest_stride = dest_stride_bytes.get();
     let src_stride = src_stride_bytes.get();
-    let limit = u8::try_from(limit).expect("limit must fit into u8");
+    let limit = res_unwrap_dbg(u8::try_from(limit));
 
     let limit256 = _mm256_set1_epi8(i8::from_ne_bytes([limit]));
     let limit128 = _mm_set1_epi8(i8::from_ne_bytes([limit]));

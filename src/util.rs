@@ -208,3 +208,23 @@ pub const fn opt_unwrap_dbg<T>(opt: Option<T>) -> T {
         }
     }
 }
+
+#[inline(always)]
+pub fn res_unwrap_dbg<T, E: std::fmt::Debug>(res: Result<T, E>) -> T {
+    cfg_select! {
+        debug_assertions => {
+            #[expect(clippy::unwrap_used)]
+            res.unwrap()
+        }
+        _ => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "this is a safe wrapper for this method"
+            )]
+            // SAFETY: checked in debug mode
+            unsafe {
+                res.unwrap_unchecked()
+            }
+        }
+    }
+}
