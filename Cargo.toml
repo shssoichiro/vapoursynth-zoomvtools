@@ -100,6 +100,8 @@ static_simd = []
 bench = []
 e2e = []
 tracing = ["dep:tracing", "dep:tracing-perfetto", "dep:tracing-subscriber"]
+# Features in testing that are not ready for production
+experimental = []
 
 [profile.release]
 lto = "thin"

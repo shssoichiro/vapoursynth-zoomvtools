@@ -42,14 +42,27 @@ pub fn refine_horizontal_wiener<T: Pixel>(
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
 
-    // TODO: 16-bit AVX-512 needs further optimization
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() && (size_of::<T>() == 1 || bits_per_sample.get() < 16) {
-        // SAFETY: We check for AVX-512 first
-        unsafe {
-            avx512::refine_horizontal_wiener(dest, src, pitch, width, height, bits_per_sample);
+    if crate::util::has_avx512icl() {
+        cfg_select! {
+            feature = "experimental" => {
+                // TODO: 16-bit AVX-512 needs further optimization
+                // SAFETY: We check for AVX-512 first
+                unsafe {
+                    avx512::refine_horizontal_wiener(dest, src, pitch, width, height, bits_per_sample);
+                }
+                return;
+            }
+            _ => {
+                if size_of::<T>() == 1 || bits_per_sample.get() < 16 {
+                    // SAFETY: We check for AVX-512 first
+                    unsafe {
+                        avx512::refine_horizontal_wiener(dest, src, pitch, width, height, bits_per_sample);
+                    }
+                    return;
+                }
+            }
         }
-        return;
     }
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
@@ -95,14 +108,27 @@ pub fn refine_vertical_wiener<T: Pixel>(
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
 
-    // TODO: 16-bit AVX-512 needs further optimization
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() && (size_of::<T>() == 1 || bits_per_sample.get() < 16) {
-        // SAFETY: We check for AVX-512 first
-        unsafe {
-            avx512::refine_vertical_wiener(dest, src, pitch, width, height, bits_per_sample);
+    if crate::util::has_avx512icl() {
+        cfg_select! {
+            feature = "experimental" => {
+                // TODO: 16-bit AVX-512 needs further optimization
+                // SAFETY: We check for AVX-512 first
+                unsafe {
+                    avx512::refine_vertical_wiener(dest, src, pitch, width, height, bits_per_sample);
+                }
+                return;
+            }
+            _ => {
+                if size_of::<T>() == 1 || bits_per_sample.get() < 16 {
+                    // SAFETY: We check for AVX-512 first
+                    unsafe {
+                        avx512::refine_vertical_wiener(dest, src, pitch, width, height, bits_per_sample);
+                    }
+                    return;
+                }
+            }
         }
-        return;
     }
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]

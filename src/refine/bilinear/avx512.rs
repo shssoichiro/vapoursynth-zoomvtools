@@ -42,6 +42,7 @@ pub(super) fn refine_horizontal_bilinear<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[cfg(any(test, feature = "experimental"))]
 pub(super) fn refine_vertical_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -196,6 +197,7 @@ unsafe fn refine_horizontal_bilinear_u16(
 }
 
 #[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[cfg(any(test, feature = "experimental"))]
 unsafe fn refine_vertical_bilinear_u8(
     mut src: *const u8,
     mut dest: *mut u8,
@@ -243,6 +245,7 @@ unsafe fn refine_vertical_bilinear_u8(
 }
 
 #[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[cfg(any(test, feature = "experimental"))]
 unsafe fn refine_vertical_bilinear_u16(
     src: *const u16,
     dest: *mut u16,
