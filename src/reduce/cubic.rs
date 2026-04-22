@@ -39,6 +39,8 @@ pub fn reduce_cubic<T: Pixel>(
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
         unsafe {
+            // PERF: 75% faster than scalar on test machine for 8-bit
+            // PERF: 60% faster than scalar on test machine for 10-bit
             avx2::reduce_cubic(dest, src, dest_pitch, src_pitch, dest_width, dest_height);
         }
         return;

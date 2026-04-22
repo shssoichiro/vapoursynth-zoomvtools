@@ -27,6 +27,8 @@ pub fn select_degrain<T: Pixel, const RADIUS: usize>(
 ) -> DegrainFn {
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
+        // PERF: 75-90% faster than scalar on test machine
+        // depending on block size
         return select_degrain_avx2::<T, RADIUS>(width, height);
     }
 

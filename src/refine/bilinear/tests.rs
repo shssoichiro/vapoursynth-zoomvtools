@@ -4,17 +4,8 @@
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
+use crate::tests::should_run;
 use pastey::paste;
-
-fn should_run(module: &str) -> bool {
-    match module {
-        #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-        "avx512" => crate::util::has_avx512icl(),
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-        "avx2" => crate::util::has_avx2(),
-        _ => true,
-    }
-}
 
 macro_rules! horizontal_tests {
     ($module:ident) => {

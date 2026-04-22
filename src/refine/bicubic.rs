@@ -42,29 +42,21 @@ pub fn refine_horizontal_bicubic<T: Pixel>(
 
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512icl() {
-        cfg_select! {
-            feature = "experimental" => {
-                // TODO: HBD AVX-512 needs further optimization
-                // SAFETY: We check for AVX-512 first
-                unsafe {
-                    avx512::refine_horizontal_bicubic(dest, src, pitch, width, height, bits_per_sample);
-                }
-                return;
-            }
-            _ => {
-                if size_of::<T>() == 1  {
-                    // SAFETY: We check for AVX-512 first
-                    unsafe {
-                        avx512::refine_horizontal_bicubic(dest, src, pitch, width, height, bits_per_sample);
-                    }
-                    return;
-                }
-            }
+        // PERF: 3-5% faster than AVX2 for 8-bit
+        // PERF: 5-10% faster than AVX2 for 9-15-bit
+        // PERF: Equivalent to AVX2 for 16-bit
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_horizontal_bicubic(dest, src, pitch, width, height, bits_per_sample);
         }
+        return;
     }
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
+        // PERF: 85% faster than scalar for 8-bit
+        // PERF: 70% faster than scalar for 9-15-bit
+        // PERF: 60% faster than scalar for 16-bit
         // SAFETY: We check for AVX2 first
         unsafe {
             avx2::refine_horizontal_bicubic(dest, src, pitch, width, height, bits_per_sample);
@@ -109,7 +101,6 @@ pub fn refine_vertical_bicubic<T: Pixel>(
     if crate::util::has_avx512icl() {
         cfg_select! {
             feature = "experimental" => {
-                // TODO: HBD AVX-512 needs further optimization
                 // SAFETY: We check for AVX-512 first
                 unsafe {
                     avx512::refine_vertical_bicubic(dest, src, pitch, width, height, bits_per_sample);
@@ -117,7 +108,10 @@ pub fn refine_vertical_bicubic<T: Pixel>(
                 return;
             }
             _ => {
-                if size_of::<T>() == 1  {
+                // PERF: 3-5% faster than AVX2 for 8-bit
+                // PERF: 5-10% faster than AVX2 for 9-15-bit
+                // TODO: 10% slower than AVX2 for 16-bit
+                if size_of::<T>() == 1 || bits_per_sample.get() < 16 {
                     // SAFETY: We check for AVX-512 first
                     unsafe {
                         avx512::refine_vertical_bicubic(dest, src, pitch, width, height, bits_per_sample);
@@ -130,6 +124,9 @@ pub fn refine_vertical_bicubic<T: Pixel>(
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
+        // PERF: 80% faster than scalar for 8-bit
+        // PERF: 45% faster than scalar for 9-15-bit
+        // PERF: 20% faster than scalar for 16-bit
         // SAFETY: We check for AVX2 first
         unsafe {
             avx2::refine_vertical_bicubic(dest, src, pitch, width, height, bits_per_sample);

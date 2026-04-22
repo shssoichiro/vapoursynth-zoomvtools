@@ -39,7 +39,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
     if crate::util::has_avx512icl() {
         cfg_select! {
             feature = "experimental" => {
-                // TODO: HBD AVX-512 needs further optimization
+                // TODO: 10% slower than scalar on test machine for 10-bit
                 // SAFETY: We check for AVX-512 first
                 unsafe {
                     avx512::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
@@ -48,6 +48,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
             }
             _ => {
                 if size_of::<T>() == 1  {
+                    // PERF: Equivalent to AVX2 on test machine
                     // SAFETY: We check for AVX-512 first
                     unsafe {
                         avx512::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
@@ -60,11 +61,26 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
-        // SAFETY: We check for AVX2 first
-        unsafe {
-            avx2::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+        cfg_select! {
+            feature = "experimental" => {
+                // TODO: 0-5% slower than scalar on test machine for 10-bit
+                // SAFETY: We check for AVX2 first
+                unsafe {
+                    avx2::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+                }
+                return;
+            }
+            _ => {
+                if size_of::<T>() == 1  {
+                    // PERF: 30-45% faster than scalar on test machine for 8-bit
+                    // SAFETY: We check for AVX2 first
+                    unsafe {
+                        avx2::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+                    }
+                    return;
+                }
+            }
         }
-        return;
     }
 
     rust::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
@@ -98,7 +114,8 @@ pub fn refine_vertical_bilinear<T: Pixel>(
     if crate::util::has_avx512icl() {
         cfg_select! {
             feature = "experimental" => {
-                // TODO: AVX-512 needs further optimization
+                // TODO: 40% slower than scalar on test machine for 8-bit
+                // TODO: 15% slower than scalar on test machine for 10-bit
                 // SAFETY: We check for AVX-512 first
                 unsafe {
                     avx512::refine_vertical_bilinear(dest, src, pitch, width, height, _bits_per_sample);
@@ -111,11 +128,26 @@ pub fn refine_vertical_bilinear<T: Pixel>(
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
-        // SAFETY: We check for AVX2 first
-        unsafe {
-            avx2::refine_vertical_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+        cfg_select! {
+            feature = "experimental" => {
+                // TODO: 5% slower than scalar on test machine for 10-bit
+                // SAFETY: We check for AVX2 first
+                unsafe {
+                    avx2::refine_vertical_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+                }
+                return;
+            }
+            _ => {
+                if size_of::<T>() == 1  {
+                    // PERF: Equivalent to scalar on test machine for 8-bit
+                    // SAFETY: We check for AVX2 first
+                    unsafe {
+                        avx2::refine_vertical_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+                    }
+                    return;
+                }
+            }
         }
-        return;
     }
 
     rust::refine_vertical_bilinear(dest, src, pitch, width, height, _bits_per_sample);
@@ -145,23 +177,44 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
-    // TODO: AVX-512 needs further optimization
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if false {
-        // SAFETY: We check for AVX-512 first
-        unsafe {
-            avx512::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+    if crate::util::has_avx512icl() {
+        cfg_select! {
+            feature = "experimental" => {
+                // TODO: 40% slower than scalar for 8-bit
+                // SAFETY: We check for AVX-512 first
+                unsafe {
+                    avx512::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+                }
+                return;
+            }
+             _ => {
+                if size_of::<T>() == 2  {
+                    // PERF: 0-%% faster than AVX2 on test machine for 10-bit
+                    // SAFETY: We check for AVX-512 first
+                    unsafe {
+                        avx512::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+                    }
+                    return;
+                }
+            }
         }
-        return;
     }
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
-        // SAFETY: We check for AVX2 first
-        unsafe {
-            avx2::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+        cfg_select! {
+            feature = "experimental" => {
+                // TODO: 50-90% slower than scalar for 8-bit
+                // TODO: 20-40% slower than scalar for 10-bit
+                // SAFETY: We check for AVX2 first
+                unsafe {
+                    avx2::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+                }
+                return;
+            }
+            _ => {}
         }
-        return;
     }
 
     rust::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);

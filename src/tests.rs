@@ -72,3 +72,13 @@ macro_rules! verify_asm {
         }
     }};
 }
+
+pub fn should_run(module: &str) -> bool {
+    match module {
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+        "avx2" => crate::util::has_avx2(),
+        #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+        "avx512" => crate::util::has_avx512icl(),
+        _ => true,
+    }
+}

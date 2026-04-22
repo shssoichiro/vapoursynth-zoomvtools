@@ -1,11 +1,14 @@
 #![allow(clippy::undocumented_unsafe_blocks)]
 #![allow(unsafe_op_in_unsafe_fn)]
 
+#[cfg(any(test, feature = "experimental"))]
 use std::{arch::x86_64::*, mem::size_of, num::NonZeroUsize};
 
+#[cfg(any(test, feature = "experimental"))]
 use crate::util::res_unwrap_dbg;
 
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "experimental"))]
 // NOTE: Ported from C implementation
 pub(super) unsafe fn limit_changes_u8(
     dest: *mut u8,
@@ -66,6 +69,7 @@ pub(super) unsafe fn limit_changes_u8(
 }
 
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "experimental"))]
 // NOTE: Custom implementation. No C implementation exists.
 pub(super) unsafe fn limit_changes_u16(
     dest: *mut u8,

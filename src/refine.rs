@@ -63,7 +63,6 @@ impl MVPlane {
             p3 += offset;
         }
 
-        #[warn(clippy::indexing_slicing, reason = "hot loop, use get_dbg")]
         for _h in 0..self.height.get() {
             for w in 0..self.width.get() {
                 *get_dbg_mut(dest, p1 + w) = *get_dbg(src_2x, (w << 1) + 1);
@@ -134,7 +133,6 @@ impl MVPlane {
             }
         }
 
-        #[warn(clippy::indexing_slicing, reason = "hot loop, use get_dbg")]
         for _h in 0..self.height.get() {
             for w in 0..self.width.get() {
                 *get_dbg_mut(dest, pp[1] + w) = *get_dbg(src_2x, (w << 2) + 1);

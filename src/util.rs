@@ -210,6 +210,7 @@ pub const fn opt_unwrap_dbg<T>(opt: Option<T>) -> T {
 }
 
 #[inline(always)]
+#[cfg(any(test, feature = "experimental"))]
 pub fn res_unwrap_dbg<T, E: std::fmt::Debug>(res: Result<T, E>) -> T {
     cfg_select! {
         debug_assertions => {

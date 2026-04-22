@@ -70,10 +70,12 @@ impl SimpleResize {
 
         #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         if crate::util::has_avx2() {
+            // PERF: 5-15% faster than scalar on test machine
             resize_fn = avx2::simple_resize_u8;
         }
         #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         if crate::util::has_avx2() {
+            // PERF: 40-90% faster than scalar on test machine
             resize_i16_fn = avx2::simple_resize_i16;
         }
 

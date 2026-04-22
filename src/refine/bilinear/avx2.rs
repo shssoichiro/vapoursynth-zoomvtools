@@ -72,6 +72,7 @@ pub(super) fn refine_vertical_bilinear<T: Pixel>(
 }
 
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "experimental"))]
 pub(super) fn refine_diagonal_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -267,6 +268,7 @@ unsafe fn refine_vertical_bilinear_u16(
 
 #[target_feature(enable = "avx2")]
 #[inline]
+#[cfg(any(test, feature = "experimental", feature = "avx512"))]
 pub(super) unsafe fn apply_diagonal_bilinear_u8_avx2(
     a: __m256i,
     b: __m256i,
@@ -285,6 +287,7 @@ pub(super) unsafe fn apply_diagonal_bilinear_u8_avx2(
 
 #[target_feature(enable = "avx2")]
 #[inline]
+#[cfg(any(test, feature = "experimental", feature = "avx512"))]
 pub(super) unsafe fn apply_diagonal_bilinear_u16_avx2(
     a: __m256i,
     b: __m256i,
@@ -302,6 +305,7 @@ pub(super) unsafe fn apply_diagonal_bilinear_u16_avx2(
 }
 
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "experimental"))]
 // NOTE: Custom implementation. C implementation is buggy.
 unsafe fn refine_diagonal_bilinear_u8(
     src: *const u8,
@@ -367,6 +371,7 @@ unsafe fn refine_diagonal_bilinear_u8(
 }
 
 #[target_feature(enable = "avx2")]
+#[cfg(any(test, feature = "experimental"))]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_diagonal_bilinear_u16(
     src: *const u16,

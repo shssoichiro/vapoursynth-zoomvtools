@@ -5,6 +5,7 @@
 
 use std::num::NonZeroUsize;
 
+use crate::tests::should_run;
 use pastey::paste;
 
 const SAD_SIZES: &[(usize, usize)] = &[
@@ -36,16 +37,6 @@ const SAD_SIZES: &[(usize, usize)] = &[
     (128, 64),
     (128, 128),
 ];
-
-fn should_run(module: &str) -> bool {
-    match module {
-        #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-        "avx512" => crate::util::has_avx512icl(),
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-        "avx2" => crate::util::has_avx2(),
-        _ => true,
-    }
-}
 
 macro_rules! get_sad_tests {
     ($module:ident) => {

@@ -46,7 +46,6 @@ pub fn refine_horizontal_wiener<T: Pixel>(
     if crate::util::has_avx512icl() {
         cfg_select! {
             feature = "experimental" => {
-                // TODO: 16-bit AVX-512 needs further optimization
                 // SAFETY: We check for AVX-512 first
                 unsafe {
                     avx512::refine_horizontal_wiener(dest, src, pitch, width, height, bits_per_sample);
@@ -54,6 +53,9 @@ pub fn refine_horizontal_wiener<T: Pixel>(
                 return;
             }
             _ => {
+                // PERF: 3% faster than AVX2 for 8-bit
+                // PERF: 5% faster than AVX2 for 9-15-bit
+                // TODO: 2-5% slower than AVX2 for 16-bit
                 if size_of::<T>() == 1 || bits_per_sample.get() < 16 {
                     // SAFETY: We check for AVX-512 first
                     unsafe {
@@ -67,6 +69,9 @@ pub fn refine_horizontal_wiener<T: Pixel>(
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
+        // PERF: 80% faster than scalar for 8-bit
+        // PERF: 60% faster than scalar for 9-15-bit
+        // PERF: 50% faster than scalar for 16-bit
         // SAFETY: We check for AVX2 first
         unsafe {
             avx2::refine_horizontal_wiener(dest, src, pitch, width, height, bits_per_sample);
@@ -112,7 +117,6 @@ pub fn refine_vertical_wiener<T: Pixel>(
     if crate::util::has_avx512icl() {
         cfg_select! {
             feature = "experimental" => {
-                // TODO: 16-bit AVX-512 needs further optimization
                 // SAFETY: We check for AVX-512 first
                 unsafe {
                     avx512::refine_vertical_wiener(dest, src, pitch, width, height, bits_per_sample);
@@ -120,6 +124,9 @@ pub fn refine_vertical_wiener<T: Pixel>(
                 return;
             }
             _ => {
+                // PERF: 3% faster than AVX2 for 8-bit
+                // PERF: 10% faster than AVX2 for 9-15-bit
+                // TODO: 10% slower than AVX2 for 16-bit
                 if size_of::<T>() == 1 || bits_per_sample.get() < 16 {
                     // SAFETY: We check for AVX-512 first
                     unsafe {
@@ -133,6 +140,9 @@ pub fn refine_vertical_wiener<T: Pixel>(
 
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
+        // PERF: 75% faster than scalar for 8-bit
+        // PERF: 40% faster than scalar for 9-15-bit
+        // PERF: 20% faster than scalar for 16-bit
         // SAFETY: We check for AVX2 first
         unsafe {
             avx2::refine_vertical_wiener(dest, src, pitch, width, height, bits_per_sample);

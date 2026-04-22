@@ -21,10 +21,12 @@ pub type LimitChangesFn = unsafe fn(
 
 #[must_use]
 pub fn select_limit_changes<T: Pixel>() -> LimitChangesFn {
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2", feature = "experimental"))]
     if crate::util::has_avx2() {
         return match std::mem::size_of::<T>() {
+            // TODO: 10% slower than scalar on test machine
             1 => avx2::limit_changes_u8,
+            // TODO: 10% slower than scalar on test machine
             2 => avx2::limit_changes_u16,
             _ => unreachable!(),
         };
