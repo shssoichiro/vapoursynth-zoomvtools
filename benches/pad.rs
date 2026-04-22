@@ -64,8 +64,8 @@ pub fn bench_pad_reference_frame_16bit(c: &mut Criterion) {
 }
 
 criterion_group!(
-    bench_pad_reference_frame,
+    benches,
     bench_pad_reference_frame_8bit,
     bench_pad_reference_frame_16bit
 );
-criterion_main!(bench_pad_reference_frame);
+criterion_main!(benches);

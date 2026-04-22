@@ -61,5 +61,5 @@ pub fn bench_average2_16bit(c: &mut Criterion) {
     });
 }
 
-criterion_group!(bench_average2, bench_average2_8bit, bench_average2_16bit);
-criterion_main!(bench_average2);
+criterion_group!(benches, bench_average2_8bit, bench_average2_16bit);
+criterion_main!(benches);

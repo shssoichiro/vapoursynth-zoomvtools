@@ -69,9 +69,5 @@ pub fn bench_limit_changes_16bit(c: &mut Criterion) {
     });
 }
 
-criterion_group!(
-    bench_limit_changes,
-    bench_limit_changes_8bit,
-    bench_limit_changes_16bit
-);
-criterion_main!(bench_limit_changes);
+criterion_group!(benches, bench_limit_changes_8bit, bench_limit_changes_16bit);
+criterion_main!(benches);

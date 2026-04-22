@@ -106,10 +106,10 @@ pub fn bench_vs_bitblt_16bit_different_stride(c: &mut Criterion) {
 }
 
 criterion_group!(
-    bench_vs_bitblt,
+    benches,
     bench_vs_bitblt_8bit_same_stride,
     bench_vs_bitblt_8bit_different_stride,
     bench_vs_bitblt_16bit_same_stride,
     bench_vs_bitblt_16bit_different_stride
 );
-criterion_main!(bench_vs_bitblt);
+criterion_main!(benches);

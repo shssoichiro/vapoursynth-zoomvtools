@@ -83,9 +83,5 @@ pub fn bench_simple_resize_i16(c: &mut Criterion) {
     });
 }
 
-criterion_group!(
-    bench_simple_resize,
-    bench_simple_resize_8bit,
-    bench_simple_resize_i16
-);
-criterion_main!(bench_simple_resize);
+criterion_group!(benches, bench_simple_resize_8bit, bench_simple_resize_i16);
+criterion_main!(benches);
