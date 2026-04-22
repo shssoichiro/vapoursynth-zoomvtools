@@ -1,5 +1,7 @@
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 mod avx2;
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+mod avx512;
 mod rust;
 
 #[cfg(test)]
@@ -39,6 +41,16 @@ pub fn refine_horizontal_wiener<T: Pixel>(
         bits_per_sample.get() as usize > (size_of::<T>() - 1) * 8
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
+
+    // TODO: 16-bit AVX-512 needs further optimization
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    if crate::util::has_avx512icl() && (size_of::<T>() == 1 || bits_per_sample.get() < 16) {
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_horizontal_wiener(dest, src, pitch, width, height, bits_per_sample);
+        }
+        return;
+    }
 
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
@@ -82,6 +94,16 @@ pub fn refine_vertical_wiener<T: Pixel>(
         bits_per_sample.get() as usize > (size_of::<T>() - 1) * 8
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
+
+    // TODO: 16-bit AVX-512 needs further optimization
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    if crate::util::has_avx512icl() && (size_of::<T>() == 1 || bits_per_sample.get() < 16) {
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_vertical_wiener(dest, src, pitch, width, height, bits_per_sample);
+        }
+        return;
+    }
 
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {

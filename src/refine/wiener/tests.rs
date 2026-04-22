@@ -6,11 +6,28 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use pastey::paste;
 
+fn should_run(module: &str) -> bool {
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    match module {
+        "avx2" => crate::util::has_avx2(),
+        "avx512" => crate::util::has_avx512icl(),
+        _ => true,
+    }
+
+    #[cfg(not(all(target_arch = "x86_64", not(feature = "no_simd"))))]
+    {
+        module == "rust"
+    }
+}
+
 macro_rules! horizontal_tests {
     ($module:ident) => {
         paste! {
             #[test]
             fn [<test_horizontal_wiener_u8_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test basic horizontal Wiener filtering with u8 pixels
                 let width = NonZeroUsize::new(8).unwrap();
                 let height = NonZeroUsize::new(1).unwrap();
@@ -38,6 +55,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_u16_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test basic horizontal Wiener filtering with u16 pixels
                 let width = NonZeroUsize::new(8).unwrap();
                 let height = NonZeroUsize::new(1).unwrap();
@@ -64,6 +84,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_multirow_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test horizontal Wiener with multiple rows
                 let width = NonZeroUsize::new(6).unwrap();
                 let height = NonZeroUsize::new(3).unwrap();
@@ -93,6 +116,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_minimum_width_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with minimum width where Wiener filter can be applied
                 let width = NonZeroUsize::new(6).unwrap(); // Minimum for Wiener core (needs i-2 to i+3)
                 let height = NonZeroUsize::new(1).unwrap();
@@ -112,6 +138,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_wiener_with_different_pitch_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with pitch different from width (common in real scenarios)
                 let width = NonZeroUsize::new(4).unwrap();
                 let height = NonZeroUsize::new(2).unwrap();
@@ -135,6 +164,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_uniform_values_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with uniform input values - should produce uniform output
                 let width = NonZeroUsize::new(8).unwrap();
                 let height = NonZeroUsize::new(1).unwrap();
@@ -154,6 +186,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_wiener_pixel_clamping_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test that output is properly clamped to pixel range
                 let width = NonZeroUsize::new(8).unwrap();
                 let height = NonZeroUsize::new(1).unwrap();
@@ -173,6 +208,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_wiener_16bit_pixel_clamping_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test pixel clamping for 16-bit values
                 let width = NonZeroUsize::new(8).unwrap();
                 let height = NonZeroUsize::new(1).unwrap();
@@ -193,6 +231,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_u16_slow_path_16bit_boundary_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 let width = NonZeroUsize::new(8).unwrap();
                 let height = NonZeroUsize::new(1).unwrap();
                 let pitch = width;
@@ -217,6 +258,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_u16_fast_path_15bit_boundary_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 let width = NonZeroUsize::new(24).unwrap();
                 let height = NonZeroUsize::new(1).unwrap();
                 let pitch = width;
@@ -241,7 +285,61 @@ macro_rules! horizontal_tests {
             }
 
             #[test]
+            fn [<test_horizontal_wiener_u16_fast_path_10bit_zmm_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let width = NonZeroUsize::new(48).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(10).unwrap();
+
+                let src: Vec<u16> = (0..48)
+                    .map(|i| ((i * 37 + (i % 5) * 19) % 1024) as u16)
+                    .collect();
+                let mut dest = vec![0u16; 48];
+
+                verify_asm!($module, refine_horizontal_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], ((src[0] as u32 + src[1] as u32 + 1) / 2) as u16);
+                assert_eq!(dest[47], src[47]);
+            }
+
+            #[test]
+            fn [<test_horizontal_wiener_u16_exact_path_16bit_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let width = NonZeroUsize::new(32).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(16).unwrap();
+
+                let src: Vec<u16> = (0..32)
+                    .map(|i| match i % 6 {
+                        0 => 0,
+                        1 => 65_535,
+                        2 => 8_000,
+                        3 => 52_000,
+                        4 => 12_345,
+                        _ => 60_000,
+                    })
+                    .collect();
+                let mut dest = vec![0u16; 32];
+
+                verify_asm!($module, refine_horizontal_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], ((src[0] as u32 + src[1] as u32 + 1) / 2) as u16);
+                assert_eq!(dest[31], src[31]);
+            }
+
+            #[test]
             fn [<test_horizontal_wiener_u8_large_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test large enough to trigger SIMD processing for u8 horizontal Wiener (64x1 -> processed with 32-pixel SIMD)
                 // This ensures we cover the u8 SIMD loop at lines 156-194: while i + 32 <= wiener_end
                 // wiener_start = 2, wiener_end = width - 4 = 60, so 60 - 2 = 58 >= 32 (triggers SIMD)
@@ -330,6 +428,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_u16_large_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test large enough to trigger SIMD processing for u16 horizontal Wiener (32x1 -> processed with 16-pixel SIMD)
                 // This ensures we cover the u16 SIMD loop at lines 268-306: while i + 16 <= wiener_end
                 // wiener_start = 2, wiener_end = width - 4 = 28, so 28 - 2 = 26 >= 16 (triggers SIMD)
@@ -424,6 +525,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_narrow_width_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with narrow width to trigger the else branch in wiener_end calculation (lines 147-153)
                 // When width < 4, wiener_end = wiener_start, so no Wiener filtering is applied
                 let width = NonZeroUsize::new(3).unwrap(); // width < 4 triggers the else branch
@@ -453,6 +557,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_minimal_width_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with width=2 (even narrower) to further verify the edge case
                 let width = NonZeroUsize::new(2).unwrap(); // width < 4 triggers the else branch
                 let height = NonZeroUsize::new(1).unwrap();
@@ -475,6 +582,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_u16_narrow_width_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with narrow width to trigger the else branch in u16 wiener_end calculation (lines 259-265)
                 // When width < 4, wiener_end = wiener_start, so no Wiener filtering is applied
                 let width = NonZeroUsize::new(3).unwrap(); // width < 4 triggers the else branch
@@ -504,6 +614,9 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_wiener_u16_minimal_width_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with width=2 (even narrower) for u16 to further verify the edge case
                 let width = NonZeroUsize::new(2).unwrap(); // width < 4 triggers the else branch
                 let height = NonZeroUsize::new(1).unwrap();
@@ -532,6 +645,9 @@ macro_rules! vertical_tests {
         paste! {
             #[test]
             fn [<test_vertical_wiener_u8_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test basic vertical Wiener filtering with u8 pixels
                 let width = NonZeroUsize::new(1).unwrap();
                 let height = NonZeroUsize::new(8).unwrap();
@@ -558,6 +674,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_u16_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test basic vertical Wiener filtering with u16 pixels
                 let width = NonZeroUsize::new(1).unwrap();
                 let height = NonZeroUsize::new(8).unwrap();
@@ -584,6 +703,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_u16_slow_path_16bit_boundary_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 let width = NonZeroUsize::new(1).unwrap();
                 let height = NonZeroUsize::new(8).unwrap();
                 let pitch = width;
@@ -602,6 +724,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_u16_fast_path_15bit_boundary_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 let width = NonZeroUsize::new(1).unwrap();
                 let height = NonZeroUsize::new(8).unwrap();
                 let pitch = width;
@@ -620,6 +745,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_multicolumn_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test vertical Wiener with multiple columns
                 let width = NonZeroUsize::new(3).unwrap();
                 let height = NonZeroUsize::new(6).unwrap();
@@ -656,6 +784,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_minimum_height_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with minimum height where Wiener filter can be applied
                 let width = NonZeroUsize::new(1).unwrap();
                 let height = NonZeroUsize::new(6).unwrap(); // Minimum for Wiener core
@@ -675,6 +806,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_uniform_values_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test with uniform input values - should produce uniform output
                 let width = NonZeroUsize::new(1).unwrap();
                 let height = NonZeroUsize::new(8).unwrap();
@@ -694,6 +828,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_u8_large_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test large enough to trigger SIMD processing for u8 vertical Wiener bilinear interpolation (64x6 -> processed with 32-pixel SIMD)
                 // This ensures we cover the u8 SIMD loop at lines 362-380: while i + 32 <= width.get()
                 // This loop processes bilinear interpolation for first/last rows using SIMD
@@ -779,6 +916,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_u8_large_simd_middle_rows_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test large enough to trigger SIMD processing for u8 vertical Wiener full kernel (64x8 -> processed with 32-pixel SIMD)
                 // This ensures we cover the u8 SIMD loop at lines 396-437: while i + 32 <= width.get()
                 // This loop processes the full 6-tap Wiener filter for middle rows using SIMD
@@ -898,6 +1038,9 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_wiener_u16_large_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test large enough to trigger SIMD processing for u16 vertical Wiener bilinear interpolation (32x6 -> processed with 16-pixel SIMD)
                 // This ensures we cover the u16 SIMD loop at lines 518-536: while i + 16 <= width.get()
                 // This loop processes bilinear interpolation for first/last rows using SIMD for u16 data
@@ -997,7 +1140,76 @@ macro_rules! vertical_tests {
             }
 
             #[test]
+            fn [<test_vertical_wiener_u16_fast_path_10bit_middle_rows_zmm_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let width = NonZeroUsize::new(32).unwrap();
+                let height = NonZeroUsize::new(8).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(10).unwrap();
+
+                let mut src = Vec::new();
+                for row in 0..8u16 {
+                    for col in 0..32u16 {
+                        src.push(((row * 97 + col * 23 + (col % 3) * 11) % 1024) as u16);
+                    }
+                }
+                let mut dest = vec![0u16; 256];
+
+                verify_asm!($module, refine_vertical_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                for i in 0..32usize {
+                    let expected = ((src[i] as u32 + src[i + 32] as u32 + 1) / 2) as u16;
+                    assert_eq!(dest[i], expected);
+                }
+                for i in 0..32usize {
+                    assert_eq!(dest[i + 224], src[i + 224]);
+                }
+            }
+
+            #[test]
+            fn [<test_vertical_wiener_u16_exact_path_16bit_middle_rows_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let width = NonZeroUsize::new(16).unwrap();
+                let height = NonZeroUsize::new(8).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(16).unwrap();
+
+                let mut src = Vec::new();
+                for row in 0..8u16 {
+                    for col in 0..16u16 {
+                        src.push(match (row + col) % 5 {
+                            0 => 0,
+                            1 => 65_535,
+                            2 => 9_001,
+                            3 => 48_000,
+                            _ => 31_337,
+                        });
+                    }
+                }
+                let mut dest = vec![0u16; 128];
+
+                verify_asm!($module, refine_vertical_wiener(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                for i in 0..16usize {
+                    let expected = ((src[i] as u32 + src[i + 16] as u32 + 1) / 2) as u16;
+                    assert_eq!(dest[i], expected);
+                }
+                for i in 0..16usize {
+                    assert_eq!(dest[i + 112], src[i + 112]);
+                }
+            }
+
+            #[test]
             fn [<test_vertical_wiener_u16_large_simd_middle_rows_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
                 // Test large enough to trigger SIMD processing for u16 vertical Wiener full kernel (32x8 -> processed with 16-pixel SIMD)
                 // This ensures we cover the u16 SIMD loop at lines 551-592: while i + 16 <= width.get()
                 // This loop processes the full 6-tap Wiener filter for middle rows using SIMD for u16 data
@@ -1164,3 +1376,7 @@ vertical_tests!(rust);
 horizontal_tests!(avx2);
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 vertical_tests!(avx2);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+horizontal_tests!(avx512);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+vertical_tests!(avx512);

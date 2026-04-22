@@ -6,11 +6,29 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use pastey::paste;
 
+fn should_run(module: &str) -> bool {
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    match module {
+        "avx2" => crate::util::has_avx2(),
+        "avx512" => crate::util::has_avx512icl(),
+        _ => true,
+    }
+
+    #[cfg(not(all(target_arch = "x86_64", not(feature = "no_simd"))))]
+    {
+        module == "rust"
+    }
+}
+
 macro_rules! horizontal_tests {
     ($module:ident) => {
         paste! {
             #[test]
             fn [<test_horizontal_bicubic_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with u8 pixels
                 let src = vec![10u8, 20, 30, 40, 50, 60];
                 let mut dest = vec![0u8; 6];
@@ -42,6 +60,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_bicubic_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with u16 pixels and 16-bit precision
                 let src = vec![100u16, 200, 300, 400, 500, 600];
                 let mut dest = vec![0u16; 6];
@@ -67,6 +89,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_bicubic_edge_cases_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test minimum width (4 pixels) for bicubic
                 let src = vec![10u8, 20, 30, 40];
                 let mut dest = vec![0u8; 4];
@@ -85,6 +111,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_bicubic_clamping_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test pixel value clamping for 8-bit
                 let src = vec![0u8, 255, 255, 0, 255, 0];
                 let mut dest = vec![0u8; 6];
@@ -105,6 +135,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_multiple_rows_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with multiple rows to ensure offset calculation is correct
                 let src = vec![
                     10u8, 20, 30, 40, // row 0
@@ -129,6 +163,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_bicubic_formula_verification_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Verify that the bicubic formula produces expected results for known inputs
                 let src = vec![0u8, 64, 128, 192, 255];
                 let mut dest = vec![0u8; 5];
@@ -147,6 +185,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_max_value_input_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with maximum values
                 let src = vec![255u8; 6];
                 let mut dest = vec![0u8; 6];
@@ -166,6 +208,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_bicubic_symmetry_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test that bicubic interpolation maintains reasonable behavior for symmetric
                 // input
                 let src = vec![100u8, 150, 200, 150, 100];
@@ -187,6 +233,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_zero_input_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with all zeros
                 let src = vec![0u8; 6];
                 let mut dest = vec![255u8; 6]; // Fill with non-zero to ensure it gets overwritten
@@ -203,6 +253,117 @@ macro_rules! horizontal_tests {
                     assert_eq!(pixel, 0);
                 }
             }
+
+            #[test]
+            fn [<test_horizontal_bicubic_u8_large_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let src: Vec<u8> = (0..96).map(|i| ((i * 3) % 251) as u8).collect();
+                let mut dest = vec![0u8; 96];
+                let pitch = NonZeroUsize::new(96).unwrap();
+                let width = NonZeroUsize::new(96).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let bits_per_sample = NonZeroU8::new(8).unwrap();
+
+                verify_asm!($module, refine_horizontal_bicubic(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], ((src[0] as u16 + src[1] as u16 + 1) / 2) as u8);
+                assert_eq!(dest[95], src[95]);
+            }
+
+            #[test]
+            fn [<test_horizontal_bicubic_u16_fast_large_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let src: Vec<u16> = (0..64).map(|i| ((i * 53) % 4096) as u16).collect();
+                let mut dest = vec![0u16; 64];
+                let pitch = NonZeroUsize::new(64).unwrap();
+                let width = NonZeroUsize::new(64).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let bits_per_sample = NonZeroU8::new(12).unwrap();
+
+                verify_asm!($module, refine_horizontal_bicubic(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], ((src[0] as u32 + src[1] as u32 + 1) / 2) as u16);
+                assert_eq!(dest[63], src[63]);
+            }
+
+            #[test]
+            fn [<test_horizontal_bicubic_u16_fast_10bit_zmm_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let src: Vec<u16> = (0..48).map(|i| ((i * 41 + (i % 7) * 13) % 1024) as u16).collect();
+                let mut dest = vec![0u16; 48];
+                let pitch = NonZeroUsize::new(48).unwrap();
+                let width = NonZeroUsize::new(48).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let bits_per_sample = NonZeroU8::new(10).unwrap();
+
+                verify_asm!($module, refine_horizontal_bicubic(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], ((src[0] as u32 + src[1] as u32 + 1) / 2) as u16);
+                assert_eq!(dest[47], src[47]);
+            }
+
+            #[test]
+            fn [<test_horizontal_bicubic_u16_exact_large_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let src: Vec<u16> = (0..40)
+                    .map(|i| match i % 4 {
+                        0 => 0,
+                        1 => 65_535,
+                        2 => 65_535,
+                        _ => 0,
+                    })
+                    .collect();
+                let mut dest = vec![0u16; 40];
+                let pitch = NonZeroUsize::new(40).unwrap();
+                let width = NonZeroUsize::new(40).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let bits_per_sample = NonZeroU8::new(16).unwrap();
+
+                verify_asm!($module, refine_horizontal_bicubic(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], ((src[0] as u32 + src[1] as u32 + 1) / 2) as u16);
+                assert_eq!(dest[39], src[39]);
+            }
+
+            #[test]
+            fn [<test_horizontal_bicubic_u16_exact_16bit_zmm_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let src: Vec<u16> = (0..48)
+                    .map(|i| match i % 5 {
+                        0 => 0,
+                        1 => 65_535,
+                        2 => 11_111,
+                        3 => 54_321,
+                        _ => 22_222,
+                    })
+                    .collect();
+                let mut dest = vec![0u16; 48];
+                let pitch = NonZeroUsize::new(48).unwrap();
+                let width = NonZeroUsize::new(48).unwrap();
+                let height = NonZeroUsize::new(1).unwrap();
+                let bits_per_sample = NonZeroU8::new(16).unwrap();
+
+                verify_asm!($module, refine_horizontal_bicubic(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                assert_eq!(dest[0], ((src[0] as u32 + src[1] as u32 + 1) / 2) as u16);
+                assert_eq!(dest[47], src[47]);
+            }
+
         }
     };
 }
@@ -212,6 +373,10 @@ macro_rules! vertical_tests {
         paste! {
             #[test]
             fn [<test_vertical_bicubic_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with 2x4 image (2 width, 4 height)
                 let src = vec![
                     10u8, 20, // row 0
@@ -244,6 +409,10 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_bicubic_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with 2x4 image (2 width, 4 height)
                 let src = vec![
                     10u16, 20, // row 0
@@ -276,6 +445,10 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_bicubic_multiple_columns_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test vertical bicubic with multiple columns
                 let src = vec![
                     10u8, 20, 30, // row 0
@@ -304,6 +477,10 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_bicubic_large_height_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with height = 6 to exercise the middle bicubic loop
                 // The loop `for _j in 1..(height.get() - 3)` executes when height > 4
                 let src = vec![
@@ -348,6 +525,10 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_vertical_bicubic_u16_large_height_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with height = 6 and u16 data to exercise the middle bicubic loop (lines 281-294)
                 // The loop `for j in 1..(height_val - 3)` executes when height > 4
                 // With height=6, this gives j=1,2 (two iterations of the middle rows loop)
@@ -406,6 +587,73 @@ macro_rules! vertical_tests {
                 assert_eq!(dest[10], 1100);
                 assert_eq!(dest[11], 1200);
             }
+
+            #[test]
+            fn [<test_vertical_bicubic_u16_fast_10bit_zmm_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let width = NonZeroUsize::new(32).unwrap();
+                let height = NonZeroUsize::new(8).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(10).unwrap();
+
+                let mut src = Vec::new();
+                for row in 0..8u16 {
+                    for col in 0..32u16 {
+                        src.push(((row * 71 + col * 29 + (row % 3) * 17) % 1024) as u16);
+                    }
+                }
+                let mut dest = vec![0u16; 256];
+
+                verify_asm!($module, refine_vertical_bicubic(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                for i in 0..32usize {
+                    let expected = ((src[i] as u32 + src[i + 32] as u32 + 1) / 2) as u16;
+                    assert_eq!(dest[i], expected);
+                }
+                for i in 0..32usize {
+                    assert_eq!(dest[i + 224], src[i + 224]);
+                }
+            }
+
+            #[test]
+            fn [<test_vertical_bicubic_u16_exact_16bit_simd_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
+                let width = NonZeroUsize::new(16).unwrap();
+                let height = NonZeroUsize::new(8).unwrap();
+                let pitch = width;
+                let bits_per_sample = NonZeroU8::new(16).unwrap();
+
+                let mut src = Vec::new();
+                for row in 0..8u16 {
+                    for col in 0..16u16 {
+                        src.push(match (row * 2 + col) % 6 {
+                            0 => 0,
+                            1 => 65_535,
+                            2 => 7_777,
+                            3 => 42_424,
+                            4 => 12_345,
+                            _ => 58_000,
+                        });
+                    }
+                }
+                let mut dest = vec![0u16; 128];
+
+                verify_asm!($module, refine_vertical_bicubic(&mut dest, &src, pitch, width, height, bits_per_sample));
+
+                for i in 0..16usize {
+                    let expected = ((src[i] as u32 + src[i + 16] as u32 + 1) / 2) as u16;
+                    assert_eq!(dest[i], expected);
+                }
+                for i in 0..16usize {
+                    assert_eq!(dest[i + 112], src[i + 112]);
+                }
+            }
         }
     };
 }
@@ -417,3 +665,7 @@ vertical_tests!(rust);
 horizontal_tests!(avx2);
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 vertical_tests!(avx2);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+horizontal_tests!(avx512);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+vertical_tests!(avx512);

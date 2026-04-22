@@ -1,5 +1,7 @@
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 mod avx2;
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+mod avx512;
 mod rust;
 
 #[cfg(test)]
@@ -33,6 +35,16 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    // TODO: HBD AVX-512 needs further optimization
+    if crate::util::has_avx512icl() && size_of::<T>() == 1 {
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+        }
+        return;
+    }
+
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
@@ -69,6 +81,16 @@ pub fn refine_vertical_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
+    // TODO: AVX-512 needs further optimization
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    if false {
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_vertical_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+        }
+        return;
+    }
+
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
@@ -105,6 +127,16 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
+    // TODO: AVX-512 needs further optimization
+    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    if false {
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+        }
+        return;
+    }
+
     #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first

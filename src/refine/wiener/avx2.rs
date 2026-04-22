@@ -577,7 +577,8 @@ unsafe fn refine_vertical_wiener_u16(
 }
 
 #[target_feature(enable = "avx2")]
-unsafe fn apply_wiener_kernel_u8_fast(
+#[inline]
+pub(super) unsafe fn apply_wiener_kernel_u8_fast(
     m0_bytes: __m256i,
     m1_bytes: __m256i,
     m2_bytes: __m256i,
@@ -622,7 +623,8 @@ unsafe fn apply_wiener_kernel_u8_fast(
 }
 
 #[target_feature(enable = "avx2")]
-unsafe fn apply_wiener_kernel_u16_fast(
+#[inline]
+pub(super) unsafe fn apply_wiener_kernel_u16_fast(
     m0: __m256i,
     m1: __m256i,
     m2: __m256i,
@@ -669,7 +671,8 @@ unsafe fn apply_wiener_kernel_u16_fast(
 // Helper function to apply Wiener kernel for u16 (working with i32 intermediates)
 #[target_feature(enable = "avx2")]
 // NOTE: Custom implementation. No C implementation exists.
-unsafe fn apply_wiener_kernel_u16(
+#[inline]
+pub(super) unsafe fn apply_wiener_kernel_u16(
     m0: __m256i,
     m1: __m256i,
     m2: __m256i,

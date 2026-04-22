@@ -6,13 +6,25 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use pastey::paste;
 
-use super::*;
+fn should_run(module: &str) -> bool {
+    match module {
+        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        "avx512" => crate::util::has_avx512icl(),
+        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        "avx2" => crate::util::has_avx2(),
+        _ => true,
+    }
+}
 
 macro_rules! horizontal_tests {
     ($module:ident) => {
         paste! {
             #[test]
             fn [<test_refine_horizontal_bilinear_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with a simple 3x2 pattern
                 let src = vec![10u8, 20, 30, 40, 50, 60];
                 let mut dest = vec![0u8; 6];
@@ -34,6 +46,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_refine_horizontal_bilinear_single_column_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with single column (edge case)
                 let src = vec![10u8, 20];
                 let mut dest = vec![0u8; 2];
@@ -50,6 +66,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_refine_horizontal_bilinear_rounding_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test proper rounding behavior with odd sums
                 let src = vec![1u8, 2, 3, 4];
                 let mut dest = vec![0u8; 4];
@@ -68,6 +88,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_consistent_pitch_handling_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test that functions correctly handle pitch different from width
                 let src = vec![
                     10u8, 20, 99, // 99 is padding
@@ -90,6 +114,10 @@ macro_rules! horizontal_tests {
 
             #[test]
             fn [<test_horizontal_mathematical_properties_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test that interpolation preserves certain mathematical properties
                 let src = vec![0u8, 100, 0, 50, 50, 0, 0, 0, 0];
                 let mut dest = vec![0u8; 9];
@@ -112,6 +140,10 @@ macro_rules! vertical_tests {
         paste! {
             #[test]
             fn [<test_refine_vertical_bilinear_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with a simple 2x3 pattern
                 let src = vec![10u8, 20, 30, 40, 50, 60];
                 let mut dest = vec![0u8; 6];
@@ -134,6 +166,10 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_refine_vertical_bilinear_single_row_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with single row (edge case)
                 let src = vec![10u8, 20];
                 let mut dest = vec![0u8; 2];
@@ -150,6 +186,10 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_refine_vertical_bilinear_rounding_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test proper rounding behavior with odd sums
                 let src = vec![1u8, 2, 4, 5];
                 let mut dest = vec![0u8; 4];
@@ -169,6 +209,10 @@ macro_rules! vertical_tests {
 
             #[test]
             fn [<test_functions_with_u16_pixels_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test all functions work with u16 pixels
                 let src_u16 = vec![100u16, 200, 300, 400, 500, 600];
                 let mut dest_u16 = vec![0u16; 6];
@@ -177,7 +221,7 @@ macro_rules! vertical_tests {
                 let height = NonZeroUsize::new(2).unwrap();
                 let bits = NonZeroU8::new(16).unwrap();
 
-                refine_horizontal_bilinear(&mut dest_u16, &src_u16, pitch, width, height, bits);
+                verify_asm!($module, refine_horizontal_bilinear(&mut dest_u16, &src_u16, pitch, width, height, bits));
 
                 assert_eq!(dest_u16[0], 150); // (100 + 200).div_ceil(2) = 150
                 assert_eq!(dest_u16[1], 250); // (200 + 300).div_ceil(2) = 250
@@ -185,7 +229,7 @@ macro_rules! vertical_tests {
 
                 // Test vertical with same data
                 dest_u16.fill(0);
-                refine_vertical_bilinear(&mut dest_u16, &src_u16, pitch, width, height, bits);
+                verify_asm!($module, refine_vertical_bilinear(&mut dest_u16, &src_u16, pitch, width, height, bits));
 
                 assert_eq!(dest_u16[0], 250); // (100 + 400).div_ceil(2) = 250
                 assert_eq!(dest_u16[1], 350); // (200 + 500).div_ceil(2) = 350
@@ -200,6 +244,10 @@ macro_rules! diagonal_tests {
         paste! {
             #[test]
             fn [<test_refine_diagonal_bilinear_basic_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with a simple 2x2 pattern, need extra padding for diagonal access
                 // The function accesses [i+1] and [i+pitch+1], so we need padding
                 let src = vec![
@@ -230,6 +278,10 @@ macro_rules! diagonal_tests {
 
             #[test]
             fn [<test_refine_diagonal_bilinear_u16_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with a simple 2x2 pattern, need extra padding for diagonal access
                 // The function accesses [i+1] and [i+pitch+1], so we need padding
                 let src = vec![
@@ -260,6 +312,10 @@ macro_rules! diagonal_tests {
 
             #[test]
             fn [<test_refine_diagonal_bilinear_single_pixel_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with single pixel - need padding for diagonal access
                 let src = vec![
                     42u8, 0, // Need padding for [i+1] access
@@ -280,6 +336,10 @@ macro_rules! diagonal_tests {
 
             #[test]
             fn [<test_refine_diagonal_bilinear_rounding_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test proper rounding behavior with diagonal interpolation
                 let src = vec![1u8, 2, 0, 3, 4, 0, 0, 0, 0];
                 let mut dest = vec![0u8; 9];
@@ -296,6 +356,10 @@ macro_rules! diagonal_tests {
 
             #[test]
             fn [<test_large_values_no_overflow_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with values near the edge of ranges to ensure no overflow
                 let src = vec![254u8, 255, 200, 253, 252, 200, 200, 200, 200];
                 let mut dest = vec![0u8; 9];
@@ -315,6 +379,10 @@ macro_rules! diagonal_tests {
 
             #[test]
             fn [<test_diagonal_mathematical_properties_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test that interpolation preserves certain mathematical properties
                 let src = vec![0u8, 100, 0, 50, 50, 0, 0, 0, 0];
                 let mut dest = vec![0u8; 9];
@@ -338,6 +406,10 @@ macro_rules! simd_coverage_tests {
         paste! {
             #[test]
             fn [<test_large_input_simd_horizontal_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test large inputs to ensure SIMD paths are taken (32+ u8 pixels)
                 let mut src = vec![0u8; 35 * 3]; // 35 width, 3 height, needs extra for diagonal access
                 let mut dest = vec![0u8; 35 * 3];
@@ -371,6 +443,10 @@ macro_rules! simd_coverage_tests {
 
             #[test]
             fn [<test_large_input_simd_vertical_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test large inputs to ensure SIMD paths are taken
                 let mut src = vec![0u8; 33 * 5]; // 33 width, 5 height
                 let mut dest = vec![0u8; 33 * 5];
@@ -406,6 +482,10 @@ macro_rules! simd_coverage_tests {
 
             #[test]
             fn [<test_large_input_u16_horizontal_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test large u16 inputs to ensure SIMD paths are taken (16+ u16 pixels)
                 let mut src = vec![0u16; 18 * 2]; // 18 width, 2 height
                 let mut dest = vec![0u16; 18 * 2];
@@ -422,7 +502,7 @@ macro_rules! simd_coverage_tests {
                 let height = NonZeroUsize::new(2).unwrap();
                 let bits = NonZeroU8::new(16).unwrap();
 
-                refine_horizontal_bilinear(&mut dest, &src, pitch, width, height, bits);
+                verify_asm!($module, refine_horizontal_bilinear(&mut dest, &src, pitch, width, height, bits));
 
                 // Verify SIMD and scalar results are consistent
                 for j in 0..2 {
@@ -439,6 +519,10 @@ macro_rules! simd_coverage_tests {
 
             #[test]
             fn [<test_large_input_u16_vertical_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test large inputs to ensure SIMD paths are taken
                 let mut src = vec![0u16; 33 * 5]; // 33 width, 5 height
                 let mut dest = vec![0u16; 33 * 5];
@@ -474,6 +558,10 @@ macro_rules! simd_coverage_tests {
 
             #[test]
             fn [<test_misaligned_memory_access_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with non-aligned memory access patterns
                 let src = vec![10u8, 20, 30, 5, 15, 25, 35, 8, 18, 28, 38];
                 let mut dest = vec![0u8; 11];
@@ -495,6 +583,10 @@ macro_rules! simd_coverage_tests {
 
             #[test]
             fn [<test_extreme_values_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test with extreme values to ensure no overflow/underflow
                 let src = vec![0u8, 255, 128, 1, 254, 127];
                 let mut dest = vec![0u8; 6];
@@ -515,6 +607,10 @@ macro_rules! simd_coverage_tests {
 
             #[test]
             fn [<test_diagonal_large_input_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test diagonal with larger input to exercise SIMD paths if any
                 let mut src = vec![0u8; 6 * 6]; // 5x5 image with padding
                 let mut dest = vec![0u8; 6 * 6];
@@ -553,6 +649,10 @@ macro_rules! simd_coverage_tests {
 
             #[test]
             fn [<test_pitch_greater_than_width_coverage_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test extensive pitch vs width differences
                 let src = vec![
                     10u8, 20, 30, 99, 99, 99, // Row 0 with padding
@@ -588,6 +688,10 @@ macro_rules! edge_case_tests {
         paste! {
             #[test]
             fn [<test_single_pixel_all_functions_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test all functions with minimal 1x1 input + required padding
                 let src = vec![42u8, 0, 0, 0]; // Single pixel with padding for diagonal
                 let mut dest = vec![0u8; 4];
@@ -608,6 +712,10 @@ macro_rules! edge_case_tests {
 
             #[test]
             fn [<test_very_wide_single_row_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test horizontal with very wide single row (triggers SIMD)
                 let mut src = vec![0u8; 64];
                 let mut dest = vec![0u8; 64];
@@ -634,6 +742,10 @@ macro_rules! edge_case_tests {
 
             #[test]
             fn [<test_very_tall_single_column_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test vertical with very tall single column
                 let mut src = vec![0u8; 64];
                 let mut dest = vec![0u8; 64];
@@ -660,6 +772,10 @@ macro_rules! edge_case_tests {
 
             #[test]
             fn [<test_consistency_across_functions_ $module>]() {
+                if !should_run(stringify!($module)) {
+                    return;
+                }
+
                 // Test that the three functions produce consistent results on same input
                 let src = vec![
                     10u8, 20, 30, 0,
@@ -720,3 +836,14 @@ diagonal_tests!(avx2);
 simd_coverage_tests!(avx2);
 #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
 edge_case_tests!(avx2);
+
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+horizontal_tests!(avx512);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+vertical_tests!(avx512);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+diagonal_tests!(avx512);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+simd_coverage_tests!(avx512);
+#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+edge_case_tests!(avx512);

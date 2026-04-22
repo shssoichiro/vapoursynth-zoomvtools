@@ -266,6 +266,42 @@ unsafe fn refine_vertical_bilinear_u16(
 }
 
 #[target_feature(enable = "avx2")]
+#[inline]
+pub(super) unsafe fn apply_diagonal_bilinear_u8_avx2(
+    a: __m256i,
+    b: __m256i,
+    c: __m256i,
+    d: __m256i,
+    two: __m256i,
+) -> __m128i {
+    let sum_ab = _mm256_add_epi16(a, b);
+    let sum_cd = _mm256_add_epi16(c, d);
+    let sum = _mm256_add_epi16(_mm256_add_epi16(sum_ab, sum_cd), two);
+    let result = _mm256_srli_epi16(sum, 2);
+    let packed = _mm256_packus_epi16(result, result);
+    let packed = _mm256_permute4x64_epi64(packed, 0b11_01_10_00);
+    _mm256_castsi256_si128(packed)
+}
+
+#[target_feature(enable = "avx2")]
+#[inline]
+pub(super) unsafe fn apply_diagonal_bilinear_u16_avx2(
+    a: __m256i,
+    b: __m256i,
+    c: __m256i,
+    d: __m256i,
+    two: __m256i,
+) -> __m128i {
+    let sum_ab = _mm256_add_epi32(a, b);
+    let sum_cd = _mm256_add_epi32(c, d);
+    let sum = _mm256_add_epi32(_mm256_add_epi32(sum_ab, sum_cd), two);
+    let result = _mm256_srli_epi32(sum, 2);
+    let packed = _mm256_packus_epi32(result, result);
+    let packed = _mm256_permute4x64_epi64(packed, 0b11_01_10_00);
+    _mm256_castsi256_si128(packed)
+}
+
+#[target_feature(enable = "avx2")]
 // NOTE: Custom implementation. C implementation is buggy.
 unsafe fn refine_diagonal_bilinear_u8(
     src: *const u8,
@@ -278,36 +314,53 @@ unsafe fn refine_diagonal_bilinear_u8(
     let width = width.get();
     let height = height.get();
 
+    let two = _mm256_set1_epi16(2);
     let mut offset = 0;
 
     for _j in 0..height {
-        // Main loop for each row
-        for i in 0..width {
-            let a = *src.add(offset + i) as u16;
-            let b = *src.add(offset + i + 1) as u16;
-            let c = *src.add(offset + i + pitch) as u16;
-            let d = *src.add(offset + i + pitch + 1) as u16;
+        let mut i = 0;
 
-            *dest.add(offset + i) = ((a + b + c + d + 2) / 4) as u8;
+        while i + 16 < width {
+            let a = _mm_loadu_si128(src.add(offset + i).cast::<__m128i>());
+            let b = _mm_loadu_si128(src.add(offset + i + 1).cast::<__m128i>());
+            let c = _mm_loadu_si128(src.add(offset + pitch + i).cast::<__m128i>());
+            let d = _mm_loadu_si128(src.add(offset + pitch + i + 1).cast::<__m128i>());
+
+            let result = apply_diagonal_bilinear_u8_avx2(
+                _mm256_cvtepu8_epi16(a),
+                _mm256_cvtepu8_epi16(b),
+                _mm256_cvtepu8_epi16(c),
+                _mm256_cvtepu8_epi16(d),
+                two,
+            );
+            _mm_storeu_si128(dest.add(offset + i).cast::<__m128i>(), result);
+            i += 16;
         }
 
-        // Handle last column separately (2-tap vertical)
+        while i + 1 < width {
+            let a = *src.add(offset + i) as u16;
+            let b = *src.add(offset + i + 1) as u16;
+            let c = *src.add(offset + pitch + i) as u16;
+            let d = *src.add(offset + pitch + i + 1) as u16;
+            *dest.add(offset + i) = ((a + b + c + d + 2) >> 2) as u8;
+            i += 1;
+        }
+
         if width > 0 {
             let a = *src.add(offset + width - 1) as u16;
             let b = *src.add(offset + width - 1 + pitch) as u16;
-            *dest.add(offset + width - 1) = ((a + b + 1) / 2) as u8;
+            *dest.add(offset + width - 1) = ((a + b + 1) >> 1) as u8;
         }
 
         offset += pitch;
     }
 
-    // Handle last row separately (2-tap horizontal)
-    for i in 0..width - 1 {
+    for i in 0..width.saturating_sub(1) {
         let a = *src.add(offset + i) as u16;
         let b = *src.add(offset + i + 1) as u16;
-        *dest.add(offset + i) = ((a + b + 1) / 2) as u8;
+        *dest.add(offset + i) = ((a + b + 1) >> 1) as u8;
     }
-    // Last pixel - copy directly
+
     if width > 0 {
         *dest.add(offset + width - 1) = *src.add(offset + width - 1);
     }
@@ -326,36 +379,53 @@ unsafe fn refine_diagonal_bilinear_u16(
     let width = width.get();
     let height = height.get();
 
+    let two = _mm256_set1_epi32(2);
     let mut offset = 0;
 
     for _j in 0..height {
-        // Main loop for each row
-        for i in 0..width {
-            let a = *src.add(offset + i) as u32;
-            let b = *src.add(offset + i + 1) as u32;
-            let c = *src.add(offset + i + pitch) as u32;
-            let d = *src.add(offset + i + pitch + 1) as u32;
+        let mut i = 0;
 
-            *dest.add(offset + i) = ((a + b + c + d + 2) / 4) as u16;
+        while i + 8 < width {
+            let a = _mm_loadu_si128(src.add(offset + i).cast::<__m128i>());
+            let b = _mm_loadu_si128(src.add(offset + i + 1).cast::<__m128i>());
+            let c = _mm_loadu_si128(src.add(offset + pitch + i).cast::<__m128i>());
+            let d = _mm_loadu_si128(src.add(offset + pitch + i + 1).cast::<__m128i>());
+
+            let result = apply_diagonal_bilinear_u16_avx2(
+                _mm256_cvtepu16_epi32(a),
+                _mm256_cvtepu16_epi32(b),
+                _mm256_cvtepu16_epi32(c),
+                _mm256_cvtepu16_epi32(d),
+                two,
+            );
+            _mm_storeu_si128(dest.add(offset + i).cast::<__m128i>(), result);
+            i += 8;
         }
 
-        // Handle last column separately (2-tap vertical)
+        while i + 1 < width {
+            let a = *src.add(offset + i) as u32;
+            let b = *src.add(offset + i + 1) as u32;
+            let c = *src.add(offset + pitch + i) as u32;
+            let d = *src.add(offset + pitch + i + 1) as u32;
+            *dest.add(offset + i) = ((a + b + c + d + 2) >> 2) as u16;
+            i += 1;
+        }
+
         if width > 0 {
             let a = *src.add(offset + width - 1) as u32;
             let b = *src.add(offset + width - 1 + pitch) as u32;
-            *dest.add(offset + width - 1) = ((a + b + 1) / 2) as u16;
+            *dest.add(offset + width - 1) = ((a + b + 1) >> 1) as u16;
         }
 
         offset += pitch;
     }
 
-    // Handle last row separately (2-tap horizontal)
-    for i in 0..width - 1 {
+    for i in 0..width.saturating_sub(1) {
         let a = *src.add(offset + i) as u32;
         let b = *src.add(offset + i + 1) as u32;
-        *dest.add(offset + i) = ((a + b + 1) / 2) as u16;
+        *dest.add(offset + i) = ((a + b + 1) >> 1) as u16;
     }
-    // Last pixel - copy directly
+
     if width > 0 {
         *dest.add(offset + width - 1) = *src.add(offset + width - 1);
     }
