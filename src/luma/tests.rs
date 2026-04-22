@@ -138,5 +138,5 @@ macro_rules! luma_sum_tests {
 }
 
 luma_sum_tests!(rust);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 luma_sum_tests!(avx2);

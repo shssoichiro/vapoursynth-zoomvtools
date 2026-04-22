@@ -1,6 +1,6 @@
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 mod avx512;
 mod rust;
 
@@ -41,7 +41,7 @@ pub fn refine_horizontal_bicubic<T: Pixel>(
     );
 
     // TODO: HBD AVX-512 needs further optimization
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512icl() && size_of::<T>() == 1 {
         // SAFETY: We check for AVX-512 first
         unsafe {
@@ -50,7 +50,7 @@ pub fn refine_horizontal_bicubic<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
         unsafe {
@@ -93,7 +93,7 @@ pub fn refine_vertical_bicubic<T: Pixel>(
     );
 
     // TODO: HBD AVX-512 needs further optimization
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512icl() && size_of::<T>() == 1 {
         // SAFETY: We check for AVX-512 first
         unsafe {
@@ -102,7 +102,7 @@ pub fn refine_vertical_bicubic<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
         unsafe {

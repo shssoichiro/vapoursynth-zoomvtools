@@ -26,7 +26,7 @@ src/refine/
 
 ## CONVENTIONS (REFINE-SPECIFIC)
 
-- Each method directory: `rust.rs` + `avx2.rs` + `avx512.rs` + `tests.rs`.
+- Each method directory: `rust.rs` + `avx2.rs` + `avx512.rs` + `tests.rs`; AVX2 compiles with `avx2`, AVX-512 with `avx512`.
 - Called from `MVPlane::refine()` as sub-pixel interpolation backend.
 - `SubpelMethod` values: `Bilinear = 0`, `Bicubic = 1`, `Wiener = 2`. Never change numeric values.
 - Output window counts fixed by pel factor: `pel2` = 3 windows, `pel4` = 15 windows.
@@ -36,7 +36,7 @@ src/refine/
 - Shared per-iteration AVX2 kernels live in `avx2.rs` as `#[target_feature(enable = "avx2")] #[inline] pub(super) unsafe fn` helpers, reused by both AVX2 entries and AVX-512 Phase-2 tails. Trivial single-intrinsic cases stay inline at call sites.
 - Current shared helpers: `apply_diagonal_bilinear_u{8,16}_avx2`, `apply_bicubic_kernel_{u8,u16_fast,u16_exact}_avx2`, `apply_wiener_kernel_{u8_fast,u16_fast,u16}`.
 - All AVX-512 functions use `#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]`.
-- Test generator macros cover `rust`, `avx2`, and `avx512` backends. Each `tests.rs` exposes `should_run(module)` to gate SIMD backends on CPU support.
+- Test generator macros cover `rust`, `avx2`, and `avx512` backends. Each `tests.rs` exposes `should_run(module)` and compiles SIMD backends behind matching Cargo features.
 
 ## ANTI-PATTERNS (REFINE)
 

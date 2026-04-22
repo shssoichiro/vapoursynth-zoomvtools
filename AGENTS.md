@@ -80,7 +80,7 @@ vapoursynth-zoomvtools/
 | `LinkedList`                    | DENIED      | `VecDeque`                        |
 | Direct indexing `arr[i]`        | WARN        | `get_dbg(arr, i)`                 |
 | `parameterized` inside `paste!` | FORBIDDEN   | Use `for` loops over const arrays |
-| `no_simd` in production         | DISCOURAGED | Testing only                      |
+| `--no-default-features` in production | DISCOURAGED | Testing only                 |
 | `slice::get_unchecked`          | DENIED      | `get_dbg`                         |
 | `slice::get_unchecked_mut`      | DENIED      | `get_dbg_mut`                     |
 
@@ -119,9 +119,12 @@ python scripts/benchmark.py super
 
 - `bench` - Expose internals for Criterion benchmarks
 - `e2e` - End-to-end tests vs C MVTools
-- `no_simd` - Disable SIMD (testing only)
+- `avx2` - Compile AVX2 backends (default)
+- `avx512` - Compile AVX-512 backends and imply `avx2` (default)
 - `static_simd` - Compile-time SIMD selection
 - `tracing` - Perfetto trace support
+
+`--no-default-features` disables all SIMD backends and is only intended for testing.
 
 ## NOTES
 
@@ -139,7 +142,7 @@ python scripts/benchmark.py super
 
 **Precommit requires sudo:** `just precommit` runs `just e2e` which calls `just install-debug`, using `sudo cp` to install the plugin to `/usr/lib/vapoursynth/`.
 
-**`opt` parameter:** The C plugin has an `opt` parameter to its functions. The Rust plugin does not use this, instead automatically choosing the best available implementation based on auto-detected CPU flags, and allowing disabling SIMD via a Cargo feature. It exists in the Rust `src/lib.rs` only for compatibility reasons.
+**`opt` parameter:** The C plugin has an `opt` parameter to its functions. The Rust plugin does not use this, instead automatically choosing the best available implementation based on auto-detected CPU flags, and allowing scalar-only builds via `--no-default-features`. It exists in the Rust `src/lib.rs` only for compatibility reasons.
 
 **FlowBlur parity behavior:** `FlowBlur` frame scheduling must request backward vectors from `mvbw` at `n - delta` and forward vectors from `mvfw` at `n + delta`, and only when both offsets stay in range. Runtime fallback must return source frame when either direction is unusable (scene change) or ref offsets are out of range, matching C `MVFlowBlur.c`.
 

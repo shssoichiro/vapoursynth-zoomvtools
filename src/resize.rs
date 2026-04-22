@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
 mod rust;
 
@@ -11,7 +11,7 @@ use std::{
 };
 
 use crate::params::Subpel;
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 use crate::util::get_dbg_mut;
 
 pub(crate) const SIMPLE_RESIZE_WEIGHT_SHIFT: i32 = 14;
@@ -34,7 +34,7 @@ pub struct SimpleResize {
     vertical_offsets: Box<[usize]>,
     vertical_weights: Box<[i32]>,
     horizontal_offsets: Box<[usize]>,
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     horizontal_offsets_avx2: Box<[i32]>,
     horizontal_weights: Box<[i32]>,
 
@@ -54,30 +54,30 @@ impl SimpleResize {
         pel: Subpel,
     ) -> Self {
         let (vertical_offsets, vertical_weights) = Self::init_tables(dest_height, src_height);
-        #[allow(unused_mut, reason = "not mutated for no_simd")]
+        #[allow(unused_mut, reason = "not mutated without avx2")]
         let (horizontal_offsets, mut horizontal_weights) = Self::init_tables(dest_width, src_width);
 
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         let horizontal_offsets_avx2 = horizontal_offsets
             .iter()
             .map(|&offset| i32::try_from(offset).expect("resize offset fits in i32"))
             .collect();
 
-        #[allow(unused_mut, reason = "not mutated for no_simd")]
+        #[allow(unused_mut, reason = "not mutated without avx2")]
         let mut resize_fn = rust::simple_resize::<u8> as SimpleResizeFn;
-        #[allow(unused_mut, reason = "not mutated for no_simd")]
+        #[allow(unused_mut, reason = "not mutated without avx2")]
         let mut resize_i16_fn = rust::simple_resize::<i16> as SimpleResizeFn;
 
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         if crate::util::has_avx2() {
             resize_fn = avx2::simple_resize_u8;
         }
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         if crate::util::has_avx2() {
             resize_i16_fn = avx2::simple_resize_i16;
         }
 
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         if crate::util::has_avx2() {
             // scale weights for avx2 implementations
             for i in 0..dest_width.get() {
@@ -98,7 +98,7 @@ impl SimpleResize {
             vertical_offsets,
             vertical_weights,
             horizontal_offsets,
-            #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+            #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
             horizontal_offsets_avx2,
             horizontal_weights,
             resize_u8_fn: resize_fn,

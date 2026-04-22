@@ -2,11 +2,11 @@
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 use std::mem::size_of;
 use std::num::{NonZeroU8, NonZeroUsize};
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 const OVERLAP_SIZES: &[(usize, usize)] = &[
     (2, 2),
     (2, 4),
@@ -41,7 +41,7 @@ fn nz(value: usize) -> NonZeroUsize {
     NonZeroUsize::new(value).expect("test value must be non-zero")
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 fn build_u8_src(width: usize, height: usize, stride: usize) -> Vec<u8> {
     let mut src = vec![0_u8; stride * height];
     for y in 0..height {
@@ -52,7 +52,7 @@ fn build_u8_src(width: usize, height: usize, stride: usize) -> Vec<u8> {
     src
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 fn build_u16_src(width: usize, height: usize, stride: usize) -> Vec<u16> {
     let mut src = vec![0_u16; stride * height];
     for y in 0..height {
@@ -63,7 +63,7 @@ fn build_u16_src(width: usize, height: usize, stride: usize) -> Vec<u16> {
     src
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 fn build_window(width: usize, height: usize, stride: usize) -> Vec<u16> {
     let mut window = vec![0_u16; stride * height];
     for y in 0..height {
@@ -74,7 +74,7 @@ fn build_window(width: usize, height: usize, stride: usize) -> Vec<u16> {
     window
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 macro_rules! dispatch_overlaps_u8 {
     (
         $module:ident,
@@ -363,7 +363,7 @@ macro_rules! dispatch_overlaps_u8 {
     };
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 macro_rules! dispatch_overlaps_u16 {
     (
         $module:ident,
@@ -706,7 +706,7 @@ fn overlaps_u16_uses_byte_strides() {
     assert_eq!(dest[5], 400);
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 #[test]
 fn overlaps_u8_avx2_matches_rust_all_sizes() {
     use super::{avx2::overlaps_u8 as avx2_overlaps_u8, rust::overlaps_u8 as rust_overlaps_u8};
@@ -751,7 +751,7 @@ fn overlaps_u8_avx2_matches_rust_all_sizes() {
     }
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 #[test]
 fn overlaps_u16_avx2_matches_rust_all_sizes() {
     use super::{avx2::overlaps_u16 as avx2_overlaps_u16, rust::overlaps_u16 as rust_overlaps_u16};

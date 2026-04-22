@@ -8,9 +8,9 @@ use pastey::paste;
 
 fn should_run(module: &str) -> bool {
     match module {
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
         "avx512" => crate::util::has_avx512icl(),
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         "avx2" => crate::util::has_avx2(),
         _ => true,
     }
@@ -826,24 +826,24 @@ diagonal_tests!(rust);
 simd_coverage_tests!(rust);
 edge_case_tests!(rust);
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 horizontal_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 vertical_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 diagonal_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 simd_coverage_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 edge_case_tests!(avx2);
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 horizontal_tests!(avx512);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 vertical_tests!(avx512);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 diagonal_tests!(avx512);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 simd_coverage_tests!(avx512);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 edge_case_tests!(avx512);

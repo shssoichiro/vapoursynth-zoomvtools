@@ -1,15 +1,15 @@
-#[cfg(not(feature = "static_simd"))]
+#[cfg(all(feature = "avx2", not(feature = "static_simd")))]
 cpufeatures::new!(cpuid_avx2, "avx2");
 
-#[cfg(not(feature = "static_simd"))]
+#[cfg(all(feature = "avx2", not(feature = "static_simd")))]
 pub use cpuid_avx2::get as has_avx2;
 
-#[cfg(feature = "static_simd")]
+#[cfg(all(feature = "avx2", feature = "static_simd"))]
 pub const fn has_avx2() -> bool {
     cfg!(target_feature = "avx2")
 }
 
-#[cfg(not(feature = "static_simd"))]
+#[cfg(all(feature = "avx512", not(feature = "static_simd")))]
 cpufeatures::new!(
     cpuid_avx512icl,
     "avx512f",
@@ -20,10 +20,10 @@ cpufeatures::new!(
     "avx512ifma"
 );
 
-#[cfg(not(feature = "static_simd"))]
+#[cfg(all(feature = "avx512", not(feature = "static_simd")))]
 pub use cpuid_avx512icl::get as has_avx512icl;
 
-#[cfg(feature = "static_simd")]
+#[cfg(all(feature = "avx512", feature = "static_simd"))]
 pub const fn has_avx512icl() -> bool {
     cfg!(all(
         target_feature = "avx512f",

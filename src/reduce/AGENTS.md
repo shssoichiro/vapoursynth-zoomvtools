@@ -31,7 +31,7 @@ src/reduce/
 ## CONVENTIONS (REDUCE-SPECIFIC)
 
 - Two-pass flow: vertical pass then horizontal pass. Never mix H+V math in one pass.
-- Each filter directory: `rust.rs`, `avx2.rs`, `tests.rs`.
+- Each filter directory: `rust.rs`, `avx2.rs`, `tests.rs`; `avx2.rs` compiles only with `avx2` feature.
 - Kernel coefficients documented in each `rust.rs`.
 - Entry point consumed by `MVPlane::reduce_to()`.
 - Scalar and AVX2 paths must produce equivalent per-pass results.

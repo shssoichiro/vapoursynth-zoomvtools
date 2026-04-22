@@ -1,6 +1,6 @@
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 mod avx512;
 mod rust;
 
@@ -35,7 +35,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     // TODO: HBD AVX-512 needs further optimization
     if crate::util::has_avx512icl() && size_of::<T>() == 1 {
         // SAFETY: We check for AVX-512 first
@@ -45,7 +45,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
         unsafe {
@@ -82,7 +82,7 @@ pub fn refine_vertical_bilinear<T: Pixel>(
     _bits_per_sample: NonZeroU8,
 ) {
     // TODO: AVX-512 needs further optimization
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if false {
         // SAFETY: We check for AVX-512 first
         unsafe {
@@ -91,7 +91,7 @@ pub fn refine_vertical_bilinear<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
         unsafe {
@@ -128,7 +128,7 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
     _bits_per_sample: NonZeroU8,
 ) {
     // TODO: AVX-512 needs further optimization
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if false {
         // SAFETY: We check for AVX-512 first
         unsafe {
@@ -137,7 +137,7 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         // SAFETY: We check for AVX2 first
         unsafe {

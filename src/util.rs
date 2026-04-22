@@ -1,5 +1,5 @@
 mod block_functions;
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod cpu;
 mod fps;
 mod mask;
@@ -12,7 +12,7 @@ use std::{fmt::Display, num::NonZeroUsize, slice::SliceIndex};
 
 pub use block_functions::*;
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 pub use cpu::*;
 pub use fps::*;
 pub use mask::*;

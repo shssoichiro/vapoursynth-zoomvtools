@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
 mod rust;
 
@@ -25,7 +25,7 @@ pub fn select_degrain<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
     height: NonZeroUsize,
 ) -> DegrainFn {
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         return select_degrain_avx2::<T, RADIUS>(width, height);
     }
@@ -70,7 +70,7 @@ fn select_degrain_rust<T: Pixel, const RADIUS: usize>(
     }
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 #[must_use]
 pub(super) fn select_degrain_avx2<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
@@ -83,7 +83,7 @@ pub(super) fn select_degrain_avx2<T: Pixel, const RADIUS: usize>(
     }
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 #[must_use]
 fn select_degrain_avx2_u8<const RADIUS: usize>(
     width: NonZeroUsize,
@@ -121,7 +121,7 @@ fn select_degrain_avx2_u8<const RADIUS: usize>(
     }
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 #[must_use]
 fn select_degrain_avx2_u16<const RADIUS: usize>(
     width: NonZeroUsize,

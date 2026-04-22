@@ -91,14 +91,14 @@ rand = "0.10.1"
 rand_xoshiro = "0.8.0"
 
 [features]
+default = ["avx2", "avx512"]
+avx2 = []
+avx512 = ["avx2"]
 # Statically compile the best SIMD variant supported by the current system
 # instead of using runtime CPU detection
 static_simd = []
 bench = []
 e2e = []
-# This feature is ONLY for testing and benchmarking.
-# If you use it in production it will make me sad.
-no_simd = []
 tracing = ["dep:tracing", "dep:tracing-perfetto", "dep:tracing-subscriber"]
 
 [profile.release]

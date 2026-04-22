@@ -7,14 +7,14 @@ use std::num::{NonZeroU8, NonZeroUsize};
 use pastey::paste;
 
 fn should_run(module: &str) -> bool {
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     match module {
         "avx2" => crate::util::has_avx2(),
         "avx512" => crate::util::has_avx512icl(),
         _ => true,
     }
 
-    #[cfg(not(all(target_arch = "x86_64", not(feature = "no_simd"))))]
+    #[cfg(not(all(target_arch = "x86_64", feature = "avx2")))]
     {
         module == "rust"
     }
@@ -1372,11 +1372,11 @@ macro_rules! vertical_tests {
 horizontal_tests!(rust);
 vertical_tests!(rust);
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 horizontal_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 vertical_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 horizontal_tests!(avx512);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 vertical_tests!(avx512);

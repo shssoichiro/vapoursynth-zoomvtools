@@ -49,7 +49,8 @@ bench-build:
 precommit:
     cargo fmt
     cargo clippy -- -D warnings
-    cargo clippy --features no_simd -- -D warnings
+    cargo clippy --no-default-features -- -D warnings
+    cargo clippy --no-default-features --features avx2 -- -D warnings
     cargo clippy --features static_simd -- -D warnings
     cargo clippy --tests -- -D warnings
     just e2e

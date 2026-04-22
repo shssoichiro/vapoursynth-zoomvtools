@@ -22,14 +22,15 @@ src/sad/
 | Area          | File       | Notes                                                       |
 | ------------- | ---------- | ----------------------------------------------------------- |
 | Scalar SAD    | `rust.rs`  | Baseline reference implementation                           |
-| AVX2 SAD      | `avx2.rs`  | SIMD-optimized, guarded by `#[cfg(target_arch = "x86_64")]` |
-| AVX-512 SAD   | `avx512.rs` | Preferred on `has_avx512icl()`, falls back to AVX2 for small blocks |
+| AVX2 SAD      | `avx2.rs`  | SIMD-optimized, compiled with `avx2` feature |
+| AVX-512 SAD   | `avx512.rs` | Compiled with `avx512` feature; preferred on `has_avx512icl()`, falls back to AVX2 for small blocks |
 | Test coverage | `tests.rs` | `get_sad_tests!` macro generates tests for both backends    |
 | Dispatch      | `sad.rs`   | `#[cfg]` + runtime CPU feature check                        |
 
 ## CONVENTIONS
 
 - Follows standard `rust.rs` + `avx2.rs` + `avx512.rs` + `tests.rs` pattern.
+- `avx2` feature gates AVX2 backend compilation; `avx512` feature gates AVX-512 compilation and implies `avx2`.
 - Dispatch via `#[cfg]` and checking `crate::util::has_avx512icl()` before `has_avx2()` at runtime.
 - AVX-512 thresholds: u8 widths below 32 and u16 widths below 16 pass through to AVX2 via const-generic dispatch.
 - Test generator `get_sad_tests!($module)` produces tests for `rust`, `avx2`, and `avx512` backends.

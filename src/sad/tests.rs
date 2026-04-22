@@ -39,9 +39,9 @@ const SAD_SIZES: &[(usize, usize)] = &[
 
 fn should_run(module: &str) -> bool {
     match module {
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
         "avx512" => crate::util::has_avx512icl(),
-        #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         "avx2" => crate::util::has_avx2(),
         _ => true,
     }
@@ -263,7 +263,7 @@ macro_rules! get_sad_tests {
 }
 
 get_sad_tests!(rust);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 get_sad_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 get_sad_tests!(avx512);

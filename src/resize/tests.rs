@@ -49,6 +49,7 @@ fn build_rust_resizer(
         pel,
     );
 
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         for weight in &mut resizer.horizontal_weights {
             *weight >>= 16;
@@ -78,7 +79,7 @@ fn build_i16_src(width: usize, height: usize, stride: usize, pel: i16) -> Vec<i1
     src
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 #[test]
 fn simple_resize_u8_avx2_matches_rust_varied_shapes() {
     let cases = [
@@ -142,7 +143,7 @@ fn simple_resize_u8_avx2_matches_rust_varied_shapes() {
     }
 }
 
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 #[test]
 fn simple_resize_i16_avx2_matches_rust_varied_shapes() {
     let cases = [

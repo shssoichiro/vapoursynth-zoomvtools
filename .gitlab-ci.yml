@@ -71,12 +71,19 @@ clippy-default:
   script:
     - cargo clippy -- -D warnings
 
-clippy-no-simd:
+clippy-no-default-features:
   extends:
     - .rust-job
     - .cache-pull
   script:
-    - cargo clippy --features no_simd -- -D warnings
+    - cargo clippy --no-default-features -- -D warnings
+
+clippy-avx2-only:
+  extends:
+    - .rust-job
+    - .cache-pull
+  script:
+    - cargo clippy --no-default-features --features avx2 -- -D warnings
 
 clippy-static-simd:
   extends:

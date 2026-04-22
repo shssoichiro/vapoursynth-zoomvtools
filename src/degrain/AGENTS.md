@@ -21,13 +21,14 @@ src/degrain/
 | Area | File | Notes |
 |------|------|-------|
 | Scalar degrain | `rust.rs` | Weighted averaging, `T::from(sum >> 8).expect("fits in T")` |
-| AVX2 degrain | `avx2.rs` | SIMD-optimized weighted accumulation |
+| AVX2 degrain | `avx2.rs` | SIMD-optimized weighted accumulation, compiled with `avx2` feature |
 | Test coverage | `tests.rs` | `degrain_tests!` macro for both backends |
 | Filter entry | `src/filters/mv_degrain.rs` | Generic `<RADIUS>` struct, Degrain1-6 registrations |
 
 ## CONVENTIONS
 
 - Generic over pixel type `T: Pixel`.
+- `avx2` feature gates SIMD degrain compilation; `--no-default-features` exercises scalar-only build.
 - `select_degrain::<T, RADIUS>(w, h)` requires `RADIUS * 2` refs, strides, and weights.
 - Strides are byte-based: `width * size_of::<T>()`.
 - Output conversion: `T::from(sum >> 8).expect("fits in T")` — weights must avoid overflow.

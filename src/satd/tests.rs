@@ -152,5 +152,5 @@ macro_rules! get_satd_tests {
 }
 
 get_satd_tests!(rust);
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 get_satd_tests!(avx2);

@@ -21,13 +21,14 @@ src/satd/
 | Area          | File       | Notes                                                     |
 | ------------- | ---------- | --------------------------------------------------------- |
 | Scalar SATD   | `rust.rs`  | Baseline reference with Hadamard transform                |
-| AVX2 SATD     | `avx2.rs`  | SIMD-optimized Hadamard + SAD                             |
+| AVX2 SATD     | `avx2.rs`  | SIMD-optimized Hadamard + SAD, compiled with `avx2` feature |
 | Test coverage | `tests.rs` | `get_satd_tests!` macro generates tests for both backends |
 | Dispatch      | `satd.rs`  | `#[cfg]` + runtime CPU feature check                      |
 
 ## CONVENTIONS
 
 - Standard `rust.rs` + `avx2.rs` + `tests.rs` pattern.
+- `avx2` feature gates AVX2 backend compilation; `--no-default-features` keeps scalar-only coverage.
 - Hadamard transform must produce identical results in scalar and AVX2 paths.
 - Test generator `get_satd_tests!($module)` covers both backends.
 - Both `u8` and `u16` pixel types tested.

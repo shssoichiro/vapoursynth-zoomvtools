@@ -20,7 +20,7 @@ pub use mv_analyse::{Analyse, MVAnalysisData};
 pub use mv_block_fps::BlockFPS;
 pub use mv_compensate::Compensate;
 pub use mv_degrain::Degrain;
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 pub use mv_degrain::MAX_REFS_SIZE;
 pub use mv_finest::Finest;
 pub use mv_flow::Flow;

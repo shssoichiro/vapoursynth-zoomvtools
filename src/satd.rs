@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
 mod rust;
 
@@ -23,7 +23,7 @@ pub type SatdFn = unsafe fn(
 /// Panics if the block size is not supported.
 #[must_use]
 pub fn select_satd<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SatdFn {
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         return match (size_of::<T>(), width.get(), height.get()) {
             (1, 4, 4) => avx2::get_satd_u8::<4, 4>,

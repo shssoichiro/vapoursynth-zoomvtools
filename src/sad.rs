@@ -1,6 +1,6 @@
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
-#[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
 mod avx512;
 mod rust;
 
@@ -25,7 +25,7 @@ pub type SadFn = unsafe fn(
 /// Panics if the block size is not supported.
 #[must_use]
 pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn {
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512icl() {
         return match (size_of::<T>(), width.get(), height.get()) {
             (1, 2, 2) => avx512::get_sad_u8::<2, 2>,
@@ -86,7 +86,7 @@ pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn 
         };
     }
 
-    #[cfg(all(target_arch = "x86_64", not(feature = "no_simd")))]
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
         return match (size_of::<T>(), width.get(), height.get()) {
             (1, 2, 2) => avx2::get_sad_u8::<2, 2>,
