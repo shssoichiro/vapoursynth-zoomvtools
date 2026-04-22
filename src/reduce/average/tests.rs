@@ -380,6 +380,47 @@ macro_rules! create_tests {
             }
 
             #[test]
+            fn [<test_reduce_average_u8_main_simd_loop_ $module>]() {
+                // Hit widened 32-pixel AVX2 loop directly (64x2 -> 32x1).
+                let mut src = Vec::new();
+
+                for i in 0..64u8 {
+                    src.push(i);
+                }
+
+                for i in 64..128u8 {
+                    src.push(i);
+                }
+
+                let mut dest = vec![0u8; 32];
+                let src_pitch = NonZeroUsize::new(64).unwrap();
+                let dest_pitch = NonZeroUsize::new(32).unwrap();
+                let dest_width = NonZeroUsize::new(32).unwrap();
+                let dest_height = NonZeroUsize::new(1).unwrap();
+
+                verify_asm!($module, reduce_average(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                for i in 0..32usize {
+                    let x = i * 2;
+                    let top_left = src[x] as u16;
+                    let top_right = src[x + 1] as u16;
+                    let bottom_left = src[64 + x] as u16;
+                    let bottom_right = src[64 + x + 1] as u16;
+
+                    let expected =
+                        ((top_left + top_right + bottom_left + bottom_right + 2) / 4) as u8;
+                    assert_eq!(dest[i], expected, "Mismatch at position {}", i);
+                }
+            }
+
+            #[test]
             fn [<test_reduce_average_u16_large_simd_ $module>]() {
                 // Test large enough to trigger SIMD processing for u16 (16x2 -> 8x1)
                 // This ensures we cover the u16 SIMD loop in AVX2 implementation
@@ -419,6 +460,47 @@ macro_rules! create_tests {
                     let bottom_right = src[16 + x + 1] as u32;
 
                     let expected = ((top_left + top_right + bottom_left + bottom_right + 2) / 4) as u16;
+                    assert_eq!(dest[i], expected, "Mismatch at position {}", i);
+                }
+            }
+
+            #[test]
+            fn [<test_reduce_average_u16_main_simd_loop_ $module>]() {
+                // Hit widened 16-pixel AVX2 loop directly (32x2 -> 16x1).
+                let mut src = Vec::new();
+
+                for i in 0..32u16 {
+                    src.push(58_000 + i * 200);
+                }
+
+                for i in 0..32u16 {
+                    src.push(52_000 + i * 300);
+                }
+
+                let mut dest = vec![0u16; 16];
+                let src_pitch = NonZeroUsize::new(32).unwrap();
+                let dest_pitch = NonZeroUsize::new(16).unwrap();
+                let dest_width = NonZeroUsize::new(16).unwrap();
+                let dest_height = NonZeroUsize::new(1).unwrap();
+
+                verify_asm!($module, reduce_average(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                for i in 0..16usize {
+                    let x = i * 2;
+                    let top_left = src[x] as u32;
+                    let top_right = src[x + 1] as u32;
+                    let bottom_left = src[32 + x] as u32;
+                    let bottom_right = src[32 + x + 1] as u32;
+
+                    let expected =
+                        ((top_left + top_right + bottom_left + bottom_right + 2) / 4) as u16;
                     assert_eq!(dest[i], expected, "Mismatch at position {}", i);
                 }
             }

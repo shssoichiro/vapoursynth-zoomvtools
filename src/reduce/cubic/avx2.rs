@@ -199,6 +199,8 @@ unsafe fn reduce_cubic_horizontal_inplace_u8(
     let w23 = _mm256_set1_epi16(0x0A0A);
     let w45 = _mm256_set1_epi16(0x0105);
     let round16 = _mm256_set1_epi16(16);
+    const SIMD_WIDTH: usize = 32;
+    const FALLBACK_SIMD_WIDTH: usize = 16;
 
     let mut dest_ptr = dest;
 
@@ -211,7 +213,34 @@ unsafe fn reduce_cubic_horizontal_inplace_u8(
         let middle_end = dest_width - 1;
         let mut x = 1;
 
-        while x + 16 <= middle_end {
+        while x + SIMD_WIDTH <= middle_end {
+            let p01_lo = _mm256_loadu_si256(dest_ptr.add(x * 2 - 2) as *const __m256i);
+            let p01_hi = _mm256_loadu_si256(dest_ptr.add(x * 2 + 30) as *const __m256i);
+            let p23_lo = _mm256_loadu_si256(dest_ptr.add(x * 2) as *const __m256i);
+            let p23_hi = _mm256_loadu_si256(dest_ptr.add(x * 2 + 32) as *const __m256i);
+            let p45_lo = _mm256_loadu_si256(dest_ptr.add(x * 2 + 2) as *const __m256i);
+            let p45_hi = _mm256_loadu_si256(dest_ptr.add(x * 2 + 34) as *const __m256i);
+
+            let term01_lo = _mm256_maddubs_epi16(p01_lo, w01);
+            let term01_hi = _mm256_maddubs_epi16(p01_hi, w01);
+            let term23_lo = _mm256_maddubs_epi16(p23_lo, w23);
+            let term23_hi = _mm256_maddubs_epi16(p23_hi, w23);
+            let term45_lo = _mm256_maddubs_epi16(p45_lo, w45);
+            let term45_hi = _mm256_maddubs_epi16(p45_hi, w45);
+
+            let sum_lo = _mm256_add_epi16(_mm256_add_epi16(term01_lo, term23_lo), term45_lo);
+            let sum_hi = _mm256_add_epi16(_mm256_add_epi16(term01_hi, term23_hi), term45_hi);
+            let reduced_lo = _mm256_srli_epi16(_mm256_add_epi16(sum_lo, round16), 5);
+            let reduced_hi = _mm256_srli_epi16(_mm256_add_epi16(sum_hi, round16), 5);
+            let packed = _mm256_packus_epi16(reduced_lo, reduced_hi);
+            let reordered = _mm256_permute4x64_epi64(packed, 0b11_01_10_00);
+
+            _mm256_storeu_si256(dest_ptr.add(x) as *mut __m256i, reordered);
+
+            x += SIMD_WIDTH;
+        }
+
+        if x + FALLBACK_SIMD_WIDTH <= middle_end {
             let p01 = _mm256_loadu_si256(dest_ptr.add(x * 2 - 2) as *const __m256i);
             let p23 = _mm256_loadu_si256(dest_ptr.add(x * 2) as *const __m256i);
             let p45 = _mm256_loadu_si256(dest_ptr.add(x * 2 + 2) as *const __m256i);
@@ -230,7 +259,7 @@ unsafe fn reduce_cubic_horizontal_inplace_u8(
                 _mm256_castsi256_si128(reordered),
             );
 
-            x += 16;
+            x += FALLBACK_SIMD_WIDTH;
         }
 
         // Middle of line

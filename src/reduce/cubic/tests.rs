@@ -577,6 +577,62 @@ macro_rules! create_tests {
             }
 
             #[test]
+            fn [<test_reduce_cubic_u8_main_horizontal_simd_loop_ $module>]() {
+                // Hit widened 32-pixel horizontal AVX2 loop directly (68x2 -> 34x1).
+                let mut src = Vec::new();
+
+                for i in 0..68u8 {
+                    src.push(i);
+                }
+
+                for i in 68..136u8 {
+                    src.push(i);
+                }
+
+                let mut dest = vec![0u8; 68];
+                let src_pitch = NonZeroUsize::new(68).unwrap();
+                let dest_pitch = NonZeroUsize::new(68).unwrap();
+                let dest_width = NonZeroUsize::new(34).unwrap();
+                let dest_height = NonZeroUsize::new(1).unwrap();
+
+                verify_asm!($module, reduce_cubic(
+                    &mut dest,
+                    &src,
+                    dest_pitch,
+                    src_pitch,
+                    dest_width,
+                    dest_height,
+                ));
+
+                let mut intermediate = vec![0u16; 68];
+                for i in 0..68usize {
+                    let a = src[i] as u16;
+                    let b = src[68 + i] as u16;
+                    intermediate[i] = (a + b + 1) / 2;
+                }
+
+                for i in 0..34usize {
+                    let expected = if i == 0 {
+                        ((intermediate[0] + intermediate[1] + 1) / 2) as u8
+                    } else if i == 33 {
+                        ((intermediate[66] + intermediate[67] + 1) / 2) as u8
+                    } else {
+                        let x = i * 2;
+                        let m0 = intermediate[x - 2];
+                        let m1 = intermediate[x - 1];
+                        let m2 = intermediate[x];
+                        let m3 = intermediate[x + 1];
+                        let m4 = intermediate[x + 2];
+                        let m5 = intermediate[x + 3];
+                        let result = (m0 + m5 + (m1 + m4) * 5 + (m2 + m3) * 10 + 16) >> 5;
+                        result.min(255) as u8
+                    };
+
+                    assert_eq!(dest[i], expected, "Mismatch at position {}", i);
+                }
+            }
+
+            #[test]
             fn [<test_reduce_cubic_u8_scalar_fallback_middle_lines_ $module>]() {
                 // Test scalar tail after SIMD in u8 middle lines (38x6 -> 19x3)
                 // Vertical pass uses SIMD + scalar tail, horizontal pass uses
