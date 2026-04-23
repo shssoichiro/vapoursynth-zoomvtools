@@ -18,3 +18,4 @@ __pycache__
 *.vpy
 *.data
 *.data.old
+simd_compare.html
