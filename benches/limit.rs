@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng};
 use rand_xoshiro::Xoshiro128StarStar;
 use vapoursynth_zoomvtools::limit::select_limit_changes;
 
-pub fn bench_limit_changes_8bit(c: &mut Criterion) {
+fn bench_limit_changes_8bit(c: &mut Criterion) {
     c.bench_function("limit_changes 8-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();
@@ -37,7 +37,7 @@ pub fn bench_limit_changes_8bit(c: &mut Criterion) {
     });
 }
 
-pub fn bench_limit_changes_16bit(c: &mut Criterion) {
+fn bench_limit_changes_16bit(c: &mut Criterion) {
     c.bench_function("limit_changes 16-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();

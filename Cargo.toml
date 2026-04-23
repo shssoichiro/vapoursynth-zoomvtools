@@ -20,7 +20,27 @@ required-features = ["bench"]
 
 [[bench]]
 harness = false
-name = "reduce"
+name = "reduce_average"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "reduce_bilinear"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "reduce_cubic"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "reduce_quadratic"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "reduce_triangle"
 required-features = ["bench"]
 
 [[bench]]
@@ -30,12 +50,27 @@ required-features = ["bench"]
 
 [[bench]]
 harness = false
-name = "refine"
+name = "refine_ext"
 required-features = ["bench"]
 
 [[bench]]
 harness = false
-name = "util"
+name = "refine_bilinear"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "refine_bicubic"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "refine_wiener"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "bitblt"
 required-features = ["bench"]
 
 [[bench]]
@@ -51,6 +86,11 @@ required-features = ["bench"]
 [[bench]]
 harness = false
 name = "overlaps"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
+name = "to_pixels"
 required-features = ["bench"]
 
 [[bench]]

@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng};
 use rand_xoshiro::Xoshiro128StarStar;
 use vapoursynth_zoomvtools::pad::pad_reference_frame;
 
-pub fn bench_pad_reference_frame_8bit(c: &mut Criterion) {
+fn bench_pad_reference_frame_8bit(c: &mut Criterion) {
     c.bench_function("pad_reference_frame 8-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();
@@ -34,7 +34,7 @@ pub fn bench_pad_reference_frame_8bit(c: &mut Criterion) {
     });
 }
 
-pub fn bench_pad_reference_frame_16bit(c: &mut Criterion) {
+fn bench_pad_reference_frame_16bit(c: &mut Criterion) {
     c.bench_function("pad_reference_frame 16-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();

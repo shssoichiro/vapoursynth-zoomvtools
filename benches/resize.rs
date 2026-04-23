@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng};
 use rand_xoshiro::Xoshiro128StarStar;
 use vapoursynth_zoomvtools::{params::Subpel, resize::SimpleResize};
 
-pub fn bench_simple_resize_8bit(c: &mut Criterion) {
+fn bench_simple_resize_8bit(c: &mut Criterion) {
     c.bench_function("simple_resize 8-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let src_width = NonZeroUsize::new(128).unwrap();
@@ -44,7 +44,7 @@ pub fn bench_simple_resize_8bit(c: &mut Criterion) {
     });
 }
 
-pub fn bench_simple_resize_i16(c: &mut Criterion) {
+fn bench_simple_resize_i16(c: &mut Criterion) {
     c.bench_function("simple_resize 16-bit", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let src_width = NonZeroUsize::new(128).unwrap();

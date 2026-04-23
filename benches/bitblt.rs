@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng};
 use rand_xoshiro::Xoshiro128StarStar;
 use vapoursynth_zoomvtools::util::vs_bitblt;
 
-pub fn bench_vs_bitblt_8bit_same_stride(c: &mut Criterion) {
+fn bench_vs_bitblt_8bit_same_stride(c: &mut Criterion) {
     c.bench_function("vs_bitblt 8-bit same stride", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();
@@ -30,7 +30,7 @@ pub fn bench_vs_bitblt_8bit_same_stride(c: &mut Criterion) {
     });
 }
 
-pub fn bench_vs_bitblt_8bit_different_stride(c: &mut Criterion) {
+fn bench_vs_bitblt_8bit_different_stride(c: &mut Criterion) {
     c.bench_function("vs_bitblt 8-bit different stride", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();
@@ -55,7 +55,7 @@ pub fn bench_vs_bitblt_8bit_different_stride(c: &mut Criterion) {
     });
 }
 
-pub fn bench_vs_bitblt_16bit_same_stride(c: &mut Criterion) {
+fn bench_vs_bitblt_16bit_same_stride(c: &mut Criterion) {
     c.bench_function("vs_bitblt 16-bit same stride", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();
@@ -80,7 +80,7 @@ pub fn bench_vs_bitblt_16bit_same_stride(c: &mut Criterion) {
     });
 }
 
-pub fn bench_vs_bitblt_16bit_different_stride(c: &mut Criterion) {
+fn bench_vs_bitblt_16bit_different_stride(c: &mut Criterion) {
     c.bench_function("vs_bitblt 16-bit different stride", |b| {
         let mut rng = Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes");
         let resolution = NonZeroUsize::new(256).unwrap();
