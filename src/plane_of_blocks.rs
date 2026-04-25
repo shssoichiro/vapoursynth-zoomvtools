@@ -971,8 +971,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                                 self.dct_pitch,
                             )?;
                     }
-                    if DCT_MODE >= 3 {
-                        // most use it and it should be fast anyway
+                    if matches!(DCT_MODE, 3 | 4 | 7 | 8 | 10) {
+                        // RATIONALE: Only adaptive luma-gated modes compare per-block source/ref sums.
                         // SAFETY: dispatch decided via safe lookup table
                         self.src_luma = unsafe {
                             (self.block_fns.luma_sum)(
@@ -1364,9 +1364,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             )?;
         }
 
-        if DCT_MODE >= 3 {
-            // most use it and it should be fast anyway
-            // TODO: Do we only need this for modes 3 and 4?
+        if matches!(DCT_MODE, 3 | 4 | 7 | 8 | 10) {
+            // RATIONALE: Only adaptive luma-gated modes compare per-block source/ref sums.
             // SAFETY: dispatch decided via safe lookup table
             self.src_luma = unsafe {
                 (self.block_fns.luma_sum)(src_planes[0].as_ptr().cast(), self.src_pitch[0])
