@@ -19,6 +19,7 @@ benches/
 ├── luma.rs       # Luma sum benchmarks
 ├── limit.rs      # Limit operation benchmarks
 ├── overlaps.rs   # Overlap handling benchmarks
+├── dct.rs        # DctHelper conversion benchmarks
 ├── sad.rs        # SAD kernel benchmarks
 ├── satd.rs       # SATD kernel benchmarks
 └── degrain.rs    # Degrain benchmarks
@@ -30,6 +31,7 @@ Plus Python hyperfine scripts at `scripts/benchmark.py` for wall-clock compariso
 
 | Benchmark | File | Notes |
 |-----------|------|-------|
+| DCT | `dct.rs` | `DctHelper::pixels_to_float_src` / `float_src_to_pixels`, u8/u16, 4x4 to 128x128, 8/10/16 bpp |
 | SAD/SATD | `sad.rs`, `satd.rs` | u8/u16, multiple block sizes (4x4 to 32x32) |
 | Degrain | `degrain.rs` | Generic `<RADIUS>`, see degrain benchmark gotchas in root AGENTS.md |
 | Reduce/Refine | `reduce.rs`, `refine.rs` | Pyramid and sub-pixel performance |

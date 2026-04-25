@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
@@ -69,7 +72,7 @@ impl DctHelper {
         Ok(())
     }
 
-    fn pixels_to_float_src<T: Pixel>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
+    pub fn pixels_to_float_src<T: Pixel>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
         for j in 0..(self.size_y.get()) {
             let f_src = get_dbg_mut(
                 get_dbg_mut(&mut self.src, j * self.size_x.get()..),
@@ -85,7 +88,7 @@ impl DctHelper {
         }
     }
 
-    fn float_src_to_pixels<T: Pixel>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
+    pub fn float_src_to_pixels<T: Pixel>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
         let sqrt_2_div_2: f32 = (2f32).sqrt() / 2.0;
         let real_data = &self.src_dct;
 
@@ -120,5 +123,10 @@ impl DctHelper {
             0,
             pixel_max,
         )));
+    }
+
+    #[cfg(feature = "bench")]
+    pub fn src_dct_mut(&mut self) -> &mut [f32] {
+        &mut self.src_dct
     }
 }

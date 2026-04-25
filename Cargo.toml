@@ -108,6 +108,11 @@ harness = false
 name = "degrain"
 required-features = ["bench"]
 
+[[bench]]
+harness = false
+name = "dct"
+required-features = ["bench"]
+
 [dependencies]
 anyhow = "1.0.98"
 bitflags = "2.9.1"
