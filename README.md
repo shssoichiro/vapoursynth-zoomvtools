@@ -76,6 +76,26 @@ ZOOMV_PERFETTO_TRACE=/tmp/zoomvtools.pftrace vspipe script.vpy --
 Open `/tmp/zoomvtools.pftrace` in https://ui.perfetto.dev. If `ZOOMV_PERFETTO_TRACE` is unset,
 the feature stays effectively no-op at runtime.
 
+## Coz Profiling
+
+Coz causal profiling is available behind optional `coz` cargo feature.
+
+```bash
+# Build debug-info-enabled binary with Coz tracepoints
+cargo build --profile relwithdebug --features coz
+
+# Install Coz-enabled plugin so vspipe loads target/relwithdebug build
+sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
+
+# Example: run VapourSynth script under Coz
+coz run --- vspipe script.vpy --
+```
+
+Coz currently targets frame latency in `Analyse` and `Recalculate`, plus plane completion
+throughput in `PlaneOfBlocks`. Coz works on Linux and needs DWARF debug info for useful
+reports. Repository already provides `relwithdebug` cargo profile, so prefer that profile
+instead of changing default release settings.
+
 ## AI Disclosure
 
 AI tooling has been used to assist in some aspects such as documentation, testing, and debugging. The filter code has been manually ported from the C plugin by a human.

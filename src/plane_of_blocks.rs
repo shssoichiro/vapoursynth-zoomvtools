@@ -588,6 +588,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             *mean_luma_change = (self.sum_luma_change / self.blk_count.get() as i64) as i32;
         }
 
+        crate::trace_support::progress("zoomv.plane_of_blocks.search_mvs.plane_done");
         Ok(())
     }
 
@@ -1094,6 +1095,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             }
         }
 
+        crate::trace_support::progress("zoomv.plane_of_blocks.recalculate_mvs.plane_done");
         Ok(())
     }
 
