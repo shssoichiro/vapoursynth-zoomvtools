@@ -21,45 +21,42 @@ Zoomy MV tools, written in Rust.
   - [x] Similar performance to C
 - [x] Analyse
   - [x] Equivalent output to C
-  - [ ] Similar performance to C
-    - [ ] SAD (about 10% slower)
-    - [x] SATD
-    - [ ] DCT (twice as slow)
+  - [x] Similar performance to C
 - [x] Recalculate
   - [x] Equivalent output to C
-  - [ ] Similar performance to C (intrinsically related to Analyse performance)
+  - [ ] Similar performance to C (~3% slower)
 - [x] Compensate
   - [x] Equivalent output to C
-  - [ ] Similar performance to C (benchmarks are dependent on Analyse performance)
+  - [ ] Similar performance to C (mostly equivalent, overlap path is ~3% slower)
 - [x] Degrain1-6
   - [x] Equivalent output to C
-  - [ ] Similar performance to C (benchmarks are dependent on Analyse performance)
+  - [x] Similar performance to C
 - [x] Mask
   - [x] Equivalent output to C
-  - [ ] Similar performance to C (benchmarks are dependent on Analyse performance)
+  - [ ] Similar performance to C (~3% slower)
 - [x] Finest
   - [x] Equivalent output to C
-  - [ ] Similar performance to C (going to delay performance analysis for the rest of these until everything is working first)
+  - [ ] Similar performance to C (10-25% slower)
 - [x] Flow
   - [x] Equivalent output to C
-  - [ ] Similar performance to C
+  - [ ] Similar performance to C (~3% slower)
 - [x] FlowBlur
   - [x] Equivalent output to C
-  - [ ] Similar performance to C
+  - [ ] Similar performance to C (~3% slower)
 - [x] FlowInter
   - [x] Equivalent output to C
-  - [ ] Similar performance to C
+  - [ ] Similar performance to C (~2% slower)
 - [x] FlowFPS
   - [x] Equivalent output to C
-  - [ ] Similar performance to C
+  - [x] Similar performance to C
 - [x] BlockFPS
   - [x] Equivalent output to C
-  - [ ] Similar performance to C
+  - [ ] Similar performance to C (mostly equivalent, modes 4 and 7 are ~3% slower)
 - [x] SCDetection
   - [x] Equivalent output to C
-  - [x] Similar performance to C (no performance intensive code)
+  - [x] Similar performance to C
 
-The Depan\* filters in the C plugin all appear to have major bugs. Some segfault on all inputs. Therefore, these will not be ported.
+The Depan\* filters in the C plugin all appear to have major bugs. Some segfault on all inputs. This indicates they are likely not used in production. Therefore, these will not be ported.
 
 ## Tracing
 
