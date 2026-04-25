@@ -191,6 +191,232 @@ clip_zoom.set_output(1)
 """
 
 
+def generate_flow_script(source_path, super_params, analyse_params, flow_params):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_params_str = ", ".join(f"{k}={v}" for k, v in analyse_params.items())
+    flow_params_str = ", ".join(f"{k}={v}" for k, v in flow_params.items())
+    flow_params_suffix = f", {flow_params_str}" if flow_params_str else ""
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source=\"{source_path}\")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> Flow.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_vectors_mv = clip_super_mv.mv.Analyse({analyse_params_str})
+clip_mv = core.mv.Flow(clip, clip_super_mv, clip_vectors_mv{flow_params_suffix})
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> Flow.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_vectors_zoom = clip_super_zoom.zoomv.Analyse({analyse_params_str})
+clip_zoom = core.zoomv.Flow(clip, clip_super_zoom, clip_vectors_zoom{flow_params_suffix})
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
+def generate_flow_blur_script(
+    source_path, super_params, analyse_params, flow_blur_params
+):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_bw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 1}).items()
+    )
+    analyse_fw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 1}).items()
+    )
+    flow_blur_params_str = ", ".join(f"{k}={v}" for k, v in flow_blur_params.items())
+    flow_blur_params_suffix = (
+        f", {flow_blur_params_str}" if flow_blur_params_str else ""
+    )
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source=\"{source_path}\")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> FlowBlur.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_mvbw_mv = clip_super_mv.mv.Analyse({analyse_bw_params_str})
+clip_mvfw_mv = clip_super_mv.mv.Analyse({analyse_fw_params_str})
+clip_mv = core.mv.FlowBlur(
+    clip, clip_super_mv, clip_mvbw_mv, clip_mvfw_mv{flow_blur_params_suffix}
+)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> FlowBlur.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_mvbw_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw_params_str})
+clip_mvfw_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw_params_str})
+clip_zoom = core.zoomv.FlowBlur(
+    clip, clip_super_zoom, clip_mvbw_zoom, clip_mvfw_zoom{flow_blur_params_suffix}
+)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
+def generate_flow_inter_script(
+    source_path, super_params, analyse_params, flow_inter_params
+):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_bw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 1}).items()
+    )
+    analyse_fw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 1}).items()
+    )
+    flow_inter_params_str = ", ".join(f"{k}={v}" for k, v in flow_inter_params.items())
+    flow_inter_params_suffix = (
+        f", {flow_inter_params_str}" if flow_inter_params_str else ""
+    )
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source=\"{source_path}\")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> FlowInter.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_mvbw_mv = clip_super_mv.mv.Analyse({analyse_bw_params_str})
+clip_mvfw_mv = clip_super_mv.mv.Analyse({analyse_fw_params_str})
+clip_mv = core.mv.FlowInter(
+    clip, clip_super_mv, clip_mvbw_mv, clip_mvfw_mv{flow_inter_params_suffix}
+)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> FlowInter.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_mvbw_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw_params_str})
+clip_mvfw_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw_params_str})
+clip_zoom = core.zoomv.FlowInter(
+    clip, clip_super_zoom, clip_mvbw_zoom, clip_mvfw_zoom{flow_inter_params_suffix}
+)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
+def generate_flow_fps_script(
+    source_path, super_params, analyse_params, flow_fps_params
+):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_bw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 1}).items()
+    )
+    analyse_fw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 1}).items()
+    )
+    flow_fps_params_str = ", ".join(f"{k}={v}" for k, v in flow_fps_params.items())
+    flow_fps_params_suffix = f", {flow_fps_params_str}" if flow_fps_params_str else ""
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source=\"{source_path}\")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> FlowFPS.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_mvbw_mv = clip_super_mv.mv.Analyse({analyse_bw_params_str})
+clip_mvfw_mv = clip_super_mv.mv.Analyse({analyse_fw_params_str})
+clip_mv = core.mv.FlowFPS(
+    clip, clip_super_mv, clip_mvbw_mv, clip_mvfw_mv{flow_fps_params_suffix}
+)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> FlowFPS.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_mvbw_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw_params_str})
+clip_mvfw_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw_params_str})
+clip_zoom = core.zoomv.FlowFPS(
+    clip, clip_super_zoom, clip_mvbw_zoom, clip_mvfw_zoom{flow_fps_params_suffix}
+)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
+def generate_block_fps_script(
+    source_path, super_params, analyse_params, block_fps_params
+):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_bw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 1, "delta": 1}).items()
+    )
+    analyse_fw_params_str = ", ".join(
+        f"{k}={v}" for k, v in ({**analyse_params, "isb": 0, "delta": 1}).items()
+    )
+    block_fps_params_str = ", ".join(f"{k}={v}" for k, v in block_fps_params.items())
+    block_fps_params_suffix = (
+        f", {block_fps_params_str}" if block_fps_params_str else ""
+    )
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source=\"{source_path}\")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> BlockFPS.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_mvbw_mv = clip_super_mv.mv.Analyse({analyse_bw_params_str})
+clip_mvfw_mv = clip_super_mv.mv.Analyse({analyse_fw_params_str})
+clip_mv = core.mv.BlockFPS(
+    clip, clip_super_mv, clip_mvbw_mv, clip_mvfw_mv{block_fps_params_suffix}
+)
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> BlockFPS.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_mvbw_zoom = clip_super_zoom.zoomv.Analyse({analyse_bw_params_str})
+clip_mvfw_zoom = clip_super_zoom.zoomv.Analyse({analyse_fw_params_str})
+clip_zoom = core.zoomv.BlockFPS(
+    clip, clip_super_zoom, clip_mvbw_zoom, clip_mvfw_zoom{block_fps_params_suffix}
+)
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
+def generate_sc_detection_script(
+    source_path, super_params, analyse_params, sc_detection_params
+):
+    super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
+    analyse_params_str = ", ".join(f"{k}={v}" for k, v in analyse_params.items())
+    sc_detection_params_str = ", ".join(
+        f"{k}={v}" for k, v in sc_detection_params.items()
+    )
+    sc_detection_params_suffix = (
+        f", {sc_detection_params_str}" if sc_detection_params_str else ""
+    )
+    return f"""\
+import vapoursynth as vs
+
+core = vs.core
+
+clip = core.ffms2.Source(source=\"{source_path}\")
+
+# Build separate C MVTools pipeline: Super -> Analyse -> SCDetection.
+clip_super_mv = clip.mv.Super({super_params_str})
+clip_vectors_mv = clip_super_mv.mv.Analyse({analyse_params_str})
+clip_mv = core.mv.SCDetection(clip, clip_vectors_mv{sc_detection_params_suffix})
+
+# Build separate Rust ZoomVTools pipeline: Super -> Analyse -> SCDetection.
+clip_super_zoom = clip.zoomv.Super({super_params_str})
+clip_vectors_zoom = clip_super_zoom.zoomv.Analyse({analyse_params_str})
+clip_zoom = core.zoomv.SCDetection(clip, clip_vectors_zoom{sc_detection_params_suffix})
+
+clip_mv.set_output(0)
+clip_zoom.set_output(1)
+"""
+
+
 def generate_degrain1_script(source_path, super_params, analyse_params, degrain_params):
     super_params_str = ", ".join(f"{k}={v}" for k, v in super_params.items())
     analyse_bw_params_str = ", ".join(
@@ -469,6 +695,286 @@ FILTERS = {
             },
         },
     },
+    "flow": {
+        "generate_script": generate_flow_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "flow": {},
+            },
+            "time_0": {
+                "super": {},
+                "analyse": {},
+                "flow": {"time": 0.0},
+            },
+            "time_50": {
+                "super": {},
+                "analyse": {},
+                "flow": {"time": 50.0},
+            },
+            "mode_0": {
+                "super": {},
+                "analyse": {},
+                "flow": {"mode": 0},
+            },
+            "mode_1": {
+                "super": {},
+                "analyse": {},
+                "flow": {"mode": 1},
+            },
+            "backward": {
+                "super": {},
+                "analyse": {"isb": 1},
+                "flow": {},
+            },
+            "fields_tff": {
+                "super": {"pel": 2},
+                "analyse": {},
+                "flow": {"fields": 1, "tff": 1},
+            },
+            "thscd": {
+                "super": {},
+                "analyse": {},
+                "flow": {"thscd1": 200, "thscd2": 80},
+            },
+        },
+    },
+    "flowblur": {
+        "generate_script": generate_flow_blur_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "flowblur": {},
+            },
+            "blur_low": {
+                "super": {},
+                "analyse": {},
+                "flowblur": {"blur": 25.0},
+            },
+            "blur_high": {
+                "super": {},
+                "analyse": {},
+                "flowblur": {"blur": 100.0},
+            },
+            "prec_1": {
+                "super": {},
+                "analyse": {},
+                "flowblur": {"prec": 1},
+            },
+            "prec_4": {
+                "super": {},
+                "analyse": {},
+                "flowblur": {"prec": 4},
+            },
+            "overlap": {
+                "super": {},
+                "analyse": {"blksize": 16, "overlap": 4},
+                "flowblur": {},
+            },
+            "thscd": {
+                "super": {},
+                "analyse": {},
+                "flowblur": {"thscd1": 200, "thscd2": 80},
+            },
+        },
+    },
+    "flowinter": {
+        "generate_script": generate_flow_inter_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "flowinter": {},
+            },
+            "time_0": {
+                "super": {},
+                "analyse": {},
+                "flowinter": {"time": 0.0},
+            },
+            "time_50": {
+                "super": {},
+                "analyse": {},
+                "flowinter": {"time": 50.0},
+            },
+            "ml_low": {
+                "super": {},
+                "analyse": {},
+                "flowinter": {"ml": 50.0},
+            },
+            "ml_high": {
+                "super": {},
+                "analyse": {},
+                "flowinter": {"ml": 200.0},
+            },
+            "blend_off": {
+                "super": {},
+                "analyse": {},
+                "flowinter": {"blend": 0},
+            },
+            "overlap": {
+                "super": {},
+                "analyse": {"blksize": 16, "overlap": 4},
+                "flowinter": {},
+            },
+            "thscd": {
+                "super": {},
+                "analyse": {},
+                "flowinter": {"thscd1": 200, "thscd2": 80},
+            },
+        },
+    },
+    "flowfps": {
+        "generate_script": generate_flow_fps_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {},
+            },
+            "ratio_2x": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 48, "den": 1},
+            },
+            "ratio_half": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 12, "den": 1},
+            },
+            "mask_0": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 48, "den": 1, "mask": 0},
+            },
+            "mask_1": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 48, "den": 1, "mask": 1},
+            },
+            "mask_2": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 48, "den": 1, "mask": 2},
+            },
+            "blend_off": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 48, "den": 1, "blend": 0},
+            },
+            "ml_high": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 48, "den": 1, "ml": 200.0},
+            },
+            "thscd": {
+                "super": {},
+                "analyse": {},
+                "flowfps": {"num": 48, "den": 1, "thscd1": 200, "thscd2": 80},
+            },
+        },
+    },
+    "blockfps": {
+        "generate_script": generate_block_fps_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {},
+            },
+            "mode_0": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 0},
+            },
+            "mode_1": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 1},
+            },
+            "mode_2": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 2},
+            },
+            "mode_3": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 3},
+            },
+            "mode_4": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 4},
+            },
+            "mode_5": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 5},
+            },
+            "mode_6": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 6},
+            },
+            "mode_7": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 7},
+            },
+            "mode_8": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "mode": 8},
+            },
+            "ratio_2x": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1},
+            },
+            "ratio_half": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 12, "den": 1},
+            },
+            "blend_off": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "blend": 0},
+            },
+            "thscd": {
+                "super": {},
+                "analyse": {},
+                "blockfps": {"num": 48, "den": 1, "thscd1": 200, "thscd2": 80},
+            },
+        },
+    },
+    "scdetection": {
+        "generate_script": generate_sc_detection_script,
+        "tests": {
+            "default": {
+                "super": {},
+                "analyse": {},
+                "scdetection": {},
+            },
+            "thscd_low": {
+                "super": {},
+                "analyse": {},
+                "scdetection": {"thscd1": 200, "thscd2": 80},
+            },
+            "thscd_high": {
+                "super": {},
+                "analyse": {},
+                "scdetection": {"thscd1": 800, "thscd2": 200},
+            },
+            "overlap": {
+                "super": {},
+                "analyse": {"blksize": 16, "overlap": 4},
+                "scdetection": {},
+            },
+        },
+    },
     "degrain1": {
         "generate_script": generate_degrain1_script,
         "tests": {
@@ -610,12 +1116,29 @@ def main():
         for test_name, params in tests.items():
             print(f"\n=== {filter_name}: {test_name} ({bits}-bit) ===\n", flush=True)
 
-            if args.filter in ("compensate", "degrain1", "degrain3", "mask"):
+            if args.filter in (
+                "compensate",
+                "degrain1",
+                "degrain3",
+                "mask",
+                "flow",
+                "flowblur",
+                "flowinter",
+                "flowfps",
+                "blockfps",
+                "scdetection",
+            ):
                 final_stage = {
                     "compensate": "compensate",
                     "degrain1": "degrain",
                     "degrain3": "degrain",
                     "mask": "mask",
+                    "flow": "flow",
+                    "flowblur": "flowblur",
+                    "flowinter": "flowinter",
+                    "flowfps": "flowfps",
+                    "blockfps": "blockfps",
+                    "scdetection": "scdetection",
                 }[args.filter]
                 script_content = generate_script(
                     source_path,
