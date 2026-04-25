@@ -26,6 +26,7 @@ vapoursynth-zoomvtools/
 ├── benches/                # Criterion benchmarks (12 files, harness=false)
 ├── tests/                  # E2E tests vs C MVTools (feature-gated)
 ├── scripts/                # Python hyperfine benchmark scripts
+└── vapoursynth-mvtools/    # Submodule: C reference implementation
 ```
 
 ## WHERE TO LOOK
