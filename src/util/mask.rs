@@ -145,7 +145,6 @@ pub fn make_vector_occlusion_mask_time(
     mask
 }
 
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 SAD-mask helpers
 #[expect(clippy::too_many_arguments, reason = "mirror C MakeSADMaskTime inputs")]
 #[must_use]
 pub fn make_sad_mask_time(

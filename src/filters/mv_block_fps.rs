@@ -136,7 +136,6 @@ fn mult_masks(
     }
 }
 
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 ResultBlock kernels.
 #[expect(clippy::too_many_arguments, reason = "port C ResultBlock signature")]
 fn result_block<T: Pixel>(
     dst: &mut [T],
