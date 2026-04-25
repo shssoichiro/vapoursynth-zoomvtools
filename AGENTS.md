@@ -1,7 +1,7 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-04-17
-**Commit:** 18c53dd
+**Generated:** 2026-04-25
+**Commit:** f49d73e
 **Branch:** main
 
 ## OVERVIEW
@@ -14,16 +14,24 @@ VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video s
 vapoursynth-zoomvtools/
 ├── src/
 │   ├── lib.rs              # Plugin entry, filter exports, clippy config (123 lines)
-│   ├── filters/            # VapourSynth filters (Super, Analyse, Compensate, Recalculate, Degrain1-6, Mask)
+│   ├── filters/            # VapourSynth filters (Super, Analyse, Compensate, Recalculate, Degrain1-6, Mask, Flow, FlowBlur, FlowInter, BlockFPS, FlowFPS, Finest, DepanEstimate)
 │   ├── util/               # SIMD utilities, Pixel trait, BlockFunctions dispatch, CPU gating
 │   ├── reduce/             # Downsampling filters (5 algorithms: average, triangle, bilinear, quadratic, cubic)
 │   ├── refine/             # Sub-pixel interpolation (3 algorithms: bilinear, bicubic, wiener)
 │   ├── sad/                # Sum of Absolute Differences kernels
 │   ├── satd/               # Sum of Absolute Transformed Differences kernels
 │   ├── degrain/            # Temporal denoising implementations
+│   ├── dct/                # DCT via FFTW (R2RPlan32, DctHelper)
+│   ├── overlaps/           # Overlap windowing (cosine-squared, 9-window variants)
+│   ├── resize/             # Vector-field resizer (SimpleResize, table-driven)
+│   ├── luma/               # Luma sum kernels
+│   ├── limit/              # Vector limit clamping
+│   ├── pad/                # Frame padding
+│   ├── average/            # 2-pixel averaging
+│   ├── fake/               # Test doubles (mirrors plane_of_blocks, group_of_planes, block_data)
 │   ├── plane_of_blocks.rs  # Core motion search engine (3200+ lines)
 │   └── ...
-├── benches/                # Criterion benchmarks (12 files, harness=false)
+├── benches/                # Criterion benchmarks (20 files, harness=false)
 ├── tests/                  # E2E tests vs C MVTools (feature-gated)
 ├── scripts/                # Python hyperfine benchmark scripts
 └── vapoursynth-mvtools/    # Submodule: C reference implementation
@@ -37,6 +45,10 @@ vapoursynth-zoomvtools/
 | Motion algorithms | `src/plane_of_blocks.rs`                        | Search patterns, predictors, DCT modes          |
 | SIMD optimization | `src/{sad,satd,degrain,reduce,refine}/`         | `rust.rs` + `avx2.rs` pattern, runtime dispatch |
 | Multi-resolution  | `src/mv_plane.rs`, `src/reduce/`, `src/refine/` | Pyramid levels, sub-pixel                       |
+| FPS filters       | `src/filters/mv_block_fps.rs`, `mv_flow_fps.rs` | Frame rate conversion with motion interpolation |
+| Flow filters      | `src/filters/mv_flow{,_blur,_inter}.rs`         | Optical flow-based operations                   |
+| DCT search        | `src/dct/`, `src/plane_of_blocks.rs`            | FFTW-based DCT, modes 3-4                       |
+| Overlap handling  | `src/overlaps/`, `src/filters/mv_block_fps.rs`  | 9-window cosine-squared system                  |
 | Test patterns     | `src/tests.rs`                                  | `verify_asm!` macro for SIMD correctness        |
 | E2E tests         | `tests/e2e_*.rs`, `tests/common/`               | Script generation, frame comparison             |
 | Benchmarks        | `benches/*.rs`, `scripts/benchmark.py`          | Criterion + hyperfine, deterministic seed       |
@@ -53,6 +65,9 @@ vapoursynth-zoomvtools/
 | `SearchType`      | enum   | `src/params.rs`               | Algorithm selection (Hex2, UMH, etc.) |
 | `BlockFunctions`  | struct | `src/util/block_functions.rs` | Per-block function pointer dispatch   |
 | `MVAnalysisData`  | struct | `src/filters/mv_analyse.rs`   | Serialized vector clip metadata       |
+| `DctHelper`       | struct | `src/dct.rs`                  | FFTW-based DCT via R2RPlan32          |
+| `OverlapWindows`  | struct | `src/overlaps.rs`             | 9-window cosine-squared overlap system|
+| `SimpleResize`    | struct | `src/resize.rs`               | Table-driven vector-field resizer     |
 
 ## CONVENTIONS (DEVIATIONS FROM STANDARD RUST)
 
@@ -87,12 +102,14 @@ vapoursynth-zoomvtools/
 
 ## UNIQUE STYLES
 
-- **`verify_asm!` macro:** Single macro validates Rust vs SIMD equivalence across all performance modules
-- **Test generator macros:** Each kernel module defines a macro generating tests for both rust and avx2 backends
-- **`paste!` for test names:** Dynamic test function names incorporating module identifier
+- **`verify_asm!` macro:** Single macro validates Rust vs SIMD equivalence across all performance modules (two arms: return-value vs mutable-dest)
+- **Test generator macros:** Each kernel module defines a macro generating tests for both rust and avx2 backends (`get_sad_tests!`, `degrain_tests!`, etc.)
+- **`pastey::paste!` for test names:** Dynamic test function names incorporating module identifier (uses `pastey` crate, not `paste`)
+- **`should_run()` runtime SIMD gate:** Tests skip at runtime if CPU lacks required flags, not just compile-time `#[cfg]`
 - **Deterministic benchmark seeds:** Fixed seed `*b"deadbeeflolcakes"` across all benchmarks
 - **E2E script generation:** Python VapourSynth scripts generated from Rust structs for C vs Rust comparison
 - **Extensive clippy config:** 123 lines of lint directives at top of `lib.rs`
+- **SAFETY comments:** Predominantly non-zero guarantees, SIMD dispatch safety, plane initialization
 
 ## COMMANDS
 
