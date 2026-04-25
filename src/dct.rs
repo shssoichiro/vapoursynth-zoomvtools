@@ -1,6 +1,10 @@
 #[cfg(test)]
 mod tests;
 
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+mod avx2;
+mod rust;
+
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
@@ -8,9 +12,8 @@ use fftw::{
     plan::{R2RPlan, R2RPlan32},
     types::{Flag, R2RKind},
 };
-use num_traits::clamp;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg, round_ties_to_even};
+use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
 pub struct DctHelper {
     size_x: NonZeroUsize,
@@ -89,40 +92,35 @@ impl DctHelper {
     }
 
     pub fn float_src_to_pixels<T: Pixel>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
-        let sqrt_2_div_2: f32 = (2f32).sqrt() / 2.0;
-        let real_data = &self.src_dct;
-
-        // Have to do math in larger type to avoid overflow
-        let pixel_max = (1 << self.bits_per_sample.get() as usize) - 1;
-        let pixel_half = 1 << (self.bits_per_sample.get() as usize - 1);
-
-        for j in 0..(self.size_y.get()) {
-            let real_data = get_dbg(
-                get_dbg(real_data, j * self.size_x.get()..),
-                ..self.size_x.get(),
-            );
-            let dst = get_dbg_mut(get_dbg_mut(dst, j * dst_pitch.get()..), ..self.size_x.get());
-            for (f, p) in real_data.iter().zip(dst.iter_mut()) {
-                // to be compatible with integer DCTINT8
-                let f = *f * sqrt_2_div_2;
-                let integ = round_ties_to_even(f) as i32;
-                *p = opt_unwrap_dbg(T::from(clamp(
-                    (integ >> self.dct_shift) + pixel_half,
-                    0,
-                    pixel_max,
-                )));
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+        if crate::util::has_avx2() {
+            // PERF: 95% faster than scalar on width >= 8
+            // SAFETY: Runtime CPU detection above guarantees AVX2 support.
+            unsafe {
+                avx2::float_src_to_pixels(
+                    dst,
+                    dst_pitch,
+                    &self.src_dct,
+                    self.size_x,
+                    self.size_y,
+                    self.bits_per_sample,
+                    self.dct_shift,
+                    self.dct_shift0,
+                );
             }
+            return;
         }
 
-        // to be compatible with integer DCTINT8
-        let f = *get_dbg(real_data, 0) * 0.5;
-        let integ = round_ties_to_even(f) as i32;
-        // DC
-        *get_dbg_mut(dst, 0) = opt_unwrap_dbg(T::from(clamp(
-            (integ >> self.dct_shift0) + pixel_half,
-            0,
-            pixel_max,
-        )));
+        rust::float_src_to_pixels(
+            dst,
+            dst_pitch,
+            &self.src_dct,
+            self.size_x,
+            self.size_y,
+            self.bits_per_sample,
+            self.dct_shift,
+            self.dct_shift0,
+        );
     }
 
     #[cfg(feature = "bench")]

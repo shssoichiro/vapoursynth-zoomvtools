@@ -5,6 +5,7 @@ cpufeatures::new!(cpuid_avx2, "avx2");
 pub use cpuid_avx2::get as has_avx2;
 
 #[cfg(all(feature = "avx2", feature = "static_simd"))]
+#[must_use]
 pub const fn has_avx2() -> bool {
     cfg!(target_feature = "avx2")
 }
@@ -24,6 +25,7 @@ cpufeatures::new!(
 pub use cpuid_avx512icl::get as has_avx512icl;
 
 #[cfg(all(feature = "avx512", feature = "static_simd"))]
+#[must_use]
 pub const fn has_avx512icl() -> bool {
     cfg!(all(
         target_feature = "avx512f",

@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
+#![allow(unused_unsafe)]
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use num_traits::clamp;
+use pastey::paste;
 
 use super::DctHelper;
 use crate::util::round_ties_to_even;
@@ -241,3 +243,197 @@ fn float_src_to_pixels_rectangular_block_writes_expected_values() {
     assert_eq!(dst[8], expected_ac::<u8>(&helper, 32.0));
     assert_eq!(dst[31], expected_ac::<u8>(&helper, -32.0));
 }
+
+const DCT_FLOAT_SRC_TO_PIXELS_CASES: &[(usize, usize, u8)] = &[
+    (4, 4, 8),
+    (4, 4, 10),
+    (4, 4, 16),
+    (8, 4, 8),
+    (8, 8, 8),
+    (8, 8, 10),
+    (8, 8, 16),
+    (16, 8, 8),
+    (16, 16, 10),
+    (32, 16, 16),
+    (32, 32, 8),
+];
+
+fn prepare_helper_with_coeffs(size_x: usize, size_y: usize, bits: u8, coeffs: &[f32]) -> DctHelper {
+    let mut helper = super::DctHelper::new(
+        NonZeroUsize::new(size_x).unwrap(),
+        NonZeroUsize::new(size_y).unwrap(),
+        NonZeroU8::new(bits).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(coeffs.len(), size_x * size_y);
+    helper.src_dct.copy_from_slice(coeffs);
+    helper
+}
+
+macro_rules! float_src_to_pixels_tests {
+    ($module:ident) => {
+        paste! {
+            #[test]
+            fn [<float_src_to_pixels_zero_coeffs_u8_ $module>]() {
+                for &(w, h, bits) in DCT_FLOAT_SRC_TO_PIXELS_CASES.iter().filter(|&&(_, _, b)| b == 8) {
+                    let coeffs = vec![0.0f32; w * h];
+                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let mut dst = vec![0u8; w * h];
+                    let dst_pitch = NonZeroUsize::new(w).unwrap();
+
+                    verify_asm!($module, float_src_to_pixels(
+                        &mut dst,
+                        dst_pitch,
+                        &helper.src_dct,
+                        helper.size_x,
+                        helper.size_y,
+                        helper.bits_per_sample,
+                        helper.dct_shift,
+                        helper.dct_shift0,
+                    ));
+
+                    assert!(dst.iter().all(|&p| p == 128), "case {w}x{h}@{bits}bpp");
+                }
+            }
+
+            #[test]
+            fn [<float_src_to_pixels_zero_coeffs_u16_ $module>]() {
+                for &(w, h, bits) in DCT_FLOAT_SRC_TO_PIXELS_CASES.iter().filter(|&&(_, _, b)| b != 8) {
+                    let coeffs = vec![0.0f32; w * h];
+                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let mut dst = vec![0u16; w * h];
+                    let dst_pitch = NonZeroUsize::new(w).unwrap();
+                    let expected_half = 1u16 << (bits - 1);
+
+                    verify_asm!($module, float_src_to_pixels(
+                        &mut dst,
+                        dst_pitch,
+                        &helper.src_dct,
+                        helper.size_x,
+                        helper.size_y,
+                        helper.bits_per_sample,
+                        helper.dct_shift,
+                        helper.dct_shift0,
+                    ));
+
+                    assert!(
+                        dst.iter().all(|&p| p == expected_half),
+                        "case {w}x{h}@{bits}bpp"
+                    );
+                }
+            }
+
+            #[test]
+            fn [<float_src_to_pixels_mixed_ac_u8_ $module>]() {
+                for &(w, h, bits) in DCT_FLOAT_SRC_TO_PIXELS_CASES.iter().filter(|&&(_, _, b)| b == 8) {
+                    let mut coeffs = vec![0.0f32; w * h];
+                    for (i, c) in coeffs.iter_mut().enumerate() {
+                        let v = (i as i32 - (w * h) as i32 / 2) as f32 * 12.5;
+                        *c = v;
+                    }
+                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let mut dst = vec![0u8; w * h];
+                    let dst_pitch = NonZeroUsize::new(w).unwrap();
+
+                    verify_asm!($module, float_src_to_pixels(
+                        &mut dst,
+                        dst_pitch,
+                        &helper.src_dct,
+                        helper.size_x,
+                        helper.size_y,
+                        helper.bits_per_sample,
+                        helper.dct_shift,
+                        helper.dct_shift0,
+                    ));
+                }
+            }
+
+            #[test]
+            fn [<float_src_to_pixels_mixed_ac_u16_ $module>]() {
+                for &(w, h, bits) in DCT_FLOAT_SRC_TO_PIXELS_CASES.iter().filter(|&&(_, _, b)| b != 8) {
+                    let mut coeffs = vec![0.0f32; w * h];
+                    for (i, c) in coeffs.iter_mut().enumerate() {
+                        let v = (i as i32 - (w * h) as i32 / 2) as f32 * 97.25;
+                        *c = v;
+                    }
+                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let mut dst = vec![0u16; w * h];
+                    let dst_pitch = NonZeroUsize::new(w).unwrap();
+
+                    verify_asm!($module, float_src_to_pixels(
+                        &mut dst,
+                        dst_pitch,
+                        &helper.src_dct,
+                        helper.size_x,
+                        helper.size_y,
+                        helper.bits_per_sample,
+                        helper.dct_shift,
+                        helper.dct_shift0,
+                    ));
+                }
+            }
+
+            #[test]
+            fn [<float_src_to_pixels_clamp_saturation_u8_ $module>]() {
+                let w = 8usize;
+                let h = 8usize;
+                let bits = 8u8;
+                let mut coeffs = vec![0.0f32; w * h];
+                for (i, c) in coeffs.iter_mut().enumerate().skip(1) {
+                    *c = if i % 2 == 0 { 8192.0 } else { -8192.0 };
+                }
+                let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                let mut dst = vec![0u8; w * h];
+                let dst_pitch = NonZeroUsize::new(w).unwrap();
+
+                verify_asm!($module, float_src_to_pixels(
+                    &mut dst,
+                    dst_pitch,
+                    &helper.src_dct,
+                    helper.size_x,
+                    helper.size_y,
+                    helper.bits_per_sample,
+                    helper.dct_shift,
+                    helper.dct_shift0,
+                ));
+            }
+
+            #[test]
+            fn [<float_src_to_pixels_non_trivial_pitch_u8_ $module>]() {
+                let w = 8usize;
+                let h = 8usize;
+                let bits = 8u8;
+                let pitch = w + 4;
+                let mut coeffs = vec![0.0f32; w * h];
+                for (i, c) in coeffs.iter_mut().enumerate() {
+                    *c = (i as f32).mul_add(3.5, -32.0);
+                }
+                let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                let mut dst = vec![0xaau8; pitch * h];
+                let dst_pitch = NonZeroUsize::new(pitch).unwrap();
+
+                verify_asm!($module, float_src_to_pixels(
+                    &mut dst,
+                    dst_pitch,
+                    &helper.src_dct,
+                    helper.size_x,
+                    helper.size_y,
+                    helper.bits_per_sample,
+                    helper.dct_shift,
+                    helper.dct_shift0,
+                ));
+
+                for y in 0..h {
+                    for x in w..pitch {
+                        assert_eq!(dst[y * pitch + x], 0xaa, "padding modified at ({x},{y})");
+                    }
+                }
+            }
+        }
+    };
+}
+
+float_src_to_pixels_tests!(rust);
+
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+float_src_to_pixels_tests!(avx2);
