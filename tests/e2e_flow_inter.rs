@@ -106,6 +106,49 @@ fn test_flow_inter_default_params(format: &'static str) -> Result<()> {
         "vs.YUV420P8", "vs.YUV420P10", "vs.YUV420P16"
     }
 )]
+fn test_flow_inter_overlap(format: &'static str) -> Result<()> {
+    require_mvtools!();
+
+    let clip_config = moving_box_clip(format);
+    let script = generate_flow_inter_comparison_script(
+        &clip_config,
+        &FilterParams::default(),
+        &FilterParams {
+            blksize: Some(16),
+            overlap: Some(4),
+            ..Default::default()
+        },
+        &FilterParams::default(),
+    );
+
+    let env = Environment::from_script(&script)?;
+    let (c_node, _) = env.get_output(0)?;
+    let (r_node, _) = env.get_output(1)?;
+
+    for n in 0..clip_config.length {
+        let c_frame = c_node.get_frame(n)?;
+        let r_frame = r_node.get_frame(n)?;
+
+        assert_flow_inter_frame_matches(
+            &c_frame,
+            &r_frame,
+            format,
+            &format!("FlowInter overlap frame {n}"),
+        )?;
+
+        if n == 0 {
+            compare_frame_properties(&c_frame, &r_frame, &[])?;
+        }
+    }
+
+    Ok(())
+}
+
+#[parameterized(
+    format = {
+        "vs.YUV420P8", "vs.YUV420P10", "vs.YUV420P16"
+    }
+)]
 fn test_flow_inter_time_values(format: &'static str) -> Result<()> {
     require_mvtools!();
 

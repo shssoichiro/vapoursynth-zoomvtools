@@ -65,11 +65,12 @@ pub fn make_vector_occlusion_mask_time(
     gamma: f64,
     pel: Subpel,
     mask_pitch: usize,
+    mask_height: usize,
     time256: i32,
     blk_step_x: usize,
     blk_step_y: usize,
 ) -> Vec<u8> {
-    let mut mask = vec![0; blk_y * mask_pitch];
+    let mut mask = vec![0; mask_height * mask_pitch];
 
     let pel = pel as i32;
     let time4096_x = time256 * 16 / (blk_step_x as i32 * pel);
@@ -155,12 +156,13 @@ pub fn make_sad_mask_time(
     gamma: f64,
     pel: Subpel,
     mask_pitch: usize,
+    mask_height: usize,
     time256: i32,
     blk_step_x: usize,
     blk_step_y: usize,
     bits_per_sample: u8,
 ) -> Vec<u8> {
-    let mut mask = vec![0; blk_y * mask_pitch];
+    let mut mask = vec![0; mask_height * mask_pitch];
 
     let pel = pel as i32;
     let time4096_x = (256 - time256) * 16 / (blk_step_x as i32 * pel);
