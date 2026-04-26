@@ -44,8 +44,7 @@ pub fn merge_16_planes_to_big<T: Pixel>(
 ) {
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
-        // PERF: 95% faster than scalar code on u8
-        // PERF: 85% faster than scalar code on u16
+        // PERF: 95% faster than scalar code
         // SAFETY: We check for AVX2 support before calling AVX2 implementation.
         unsafe {
             avx2::merge_16_planes_to_big(dst, dst_pitch, src, plane);

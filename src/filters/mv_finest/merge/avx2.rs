@@ -257,105 +257,87 @@ unsafe fn merge_16_planes_to_big_u8(
     let plane14 = src.add(*get_dbg(&plane.subpel_window_offsets, 14));
     let plane15 = src.add(*get_dbg(&plane.subpel_window_offsets, 15));
 
+    for y in 0..height {
+        let src_row = y * stride;
+        let dst_row = y * 4 * dst_pitch;
+
+        merge_16_planes_to_big_u8_row(
+            dst.add(dst_row),
+            plane0.add(src_row),
+            plane1.add(src_row),
+            plane2.add(src_row),
+            plane3.add(src_row),
+            width,
+        );
+        merge_16_planes_to_big_u8_row(
+            dst.add(dst_row + dst_pitch),
+            plane4.add(src_row),
+            plane5.add(src_row),
+            plane6.add(src_row),
+            plane7.add(src_row),
+            width,
+        );
+        merge_16_planes_to_big_u8_row(
+            dst.add(dst_row + dst_pitch * 2),
+            plane8.add(src_row),
+            plane9.add(src_row),
+            plane10.add(src_row),
+            plane11.add(src_row),
+            width,
+        );
+        merge_16_planes_to_big_u8_row(
+            dst.add(dst_row + dst_pitch * 3),
+            plane12.add(src_row),
+            plane13.add(src_row),
+            plane14.add(src_row),
+            plane15.add(src_row),
+            width,
+        );
+    }
+}
+
+#[target_feature(enable = "avx2")]
+unsafe fn merge_16_planes_to_big_u8_row(
+    dst: *mut u8,
+    src0: *const u8,
+    src1: *const u8,
+    src2: *const u8,
+    src3: *const u8,
+    width: usize,
+) {
     const SIMD_WIDTH: usize = 32;
     const HALF_SIMD_WIDTH: usize = 16;
 
-    for y in 0..height {
-        let src0 = plane0.add(y * stride);
-        let src1 = plane1.add(y * stride);
-        let src2 = plane2.add(y * stride);
-        let src3 = plane3.add(y * stride);
-        let src4 = plane4.add(y * stride);
-        let src5 = plane5.add(y * stride);
-        let src6 = plane6.add(y * stride);
-        let src7 = plane7.add(y * stride);
-        let src8 = plane8.add(y * stride);
-        let src9 = plane9.add(y * stride);
-        let src10 = plane10.add(y * stride);
-        let src11 = plane11.add(y * stride);
-        let src12 = plane12.add(y * stride);
-        let src13 = plane13.add(y * stride);
-        let src14 = plane14.add(y * stride);
-        let src15 = plane15.add(y * stride);
+    let mut x = 0;
 
-        let dst0 = dst.add(y * 4 * dst_pitch);
-        let dst1 = dst.add((y * 4 + 1) * dst_pitch);
-        let dst2 = dst.add((y * 4 + 2) * dst_pitch);
-        let dst3 = dst.add((y * 4 + 3) * dst_pitch);
+    while x + SIMD_WIDTH <= width {
+        let p0 = _mm256_loadu_si256(src0.add(x) as *const __m256i);
+        let p1 = _mm256_loadu_si256(src1.add(x) as *const __m256i);
+        let p2 = _mm256_loadu_si256(src2.add(x) as *const __m256i);
+        let p3 = _mm256_loadu_si256(src3.add(x) as *const __m256i);
 
-        let mut x = 0;
+        store_interleaved_4_u8_32(dst.add(x * 4), p0, p1, p2, p3);
 
-        while x + SIMD_WIDTH <= width {
-            let p0 = _mm256_loadu_si256(src0.add(x) as *const __m256i);
-            let p1 = _mm256_loadu_si256(src1.add(x) as *const __m256i);
-            let p2 = _mm256_loadu_si256(src2.add(x) as *const __m256i);
-            let p3 = _mm256_loadu_si256(src3.add(x) as *const __m256i);
-            let p4 = _mm256_loadu_si256(src4.add(x) as *const __m256i);
-            let p5 = _mm256_loadu_si256(src5.add(x) as *const __m256i);
-            let p6 = _mm256_loadu_si256(src6.add(x) as *const __m256i);
-            let p7 = _mm256_loadu_si256(src7.add(x) as *const __m256i);
-            let p8 = _mm256_loadu_si256(src8.add(x) as *const __m256i);
-            let p9 = _mm256_loadu_si256(src9.add(x) as *const __m256i);
-            let p10 = _mm256_loadu_si256(src10.add(x) as *const __m256i);
-            let p11 = _mm256_loadu_si256(src11.add(x) as *const __m256i);
-            let p12 = _mm256_loadu_si256(src12.add(x) as *const __m256i);
-            let p13 = _mm256_loadu_si256(src13.add(x) as *const __m256i);
-            let p14 = _mm256_loadu_si256(src14.add(x) as *const __m256i);
-            let p15 = _mm256_loadu_si256(src15.add(x) as *const __m256i);
+        x += SIMD_WIDTH;
+    }
 
-            store_interleaved_4_u8_32(dst0.add(x * 4), p0, p1, p2, p3);
-            store_interleaved_4_u8_32(dst1.add(x * 4), p4, p5, p6, p7);
-            store_interleaved_4_u8_32(dst2.add(x * 4), p8, p9, p10, p11);
-            store_interleaved_4_u8_32(dst3.add(x * 4), p12, p13, p14, p15);
+    if x + HALF_SIMD_WIDTH <= width {
+        let p0 = _mm_loadu_si128(src0.add(x) as *const __m128i);
+        let p1 = _mm_loadu_si128(src1.add(x) as *const __m128i);
+        let p2 = _mm_loadu_si128(src2.add(x) as *const __m128i);
+        let p3 = _mm_loadu_si128(src3.add(x) as *const __m128i);
 
-            x += SIMD_WIDTH;
-        }
+        store_interleaved_4_u8_16(dst.add(x * 4), p0, p1, p2, p3);
 
-        if x + HALF_SIMD_WIDTH <= width {
-            let p0 = _mm_loadu_si128(src0.add(x) as *const __m128i);
-            let p1 = _mm_loadu_si128(src1.add(x) as *const __m128i);
-            let p2 = _mm_loadu_si128(src2.add(x) as *const __m128i);
-            let p3 = _mm_loadu_si128(src3.add(x) as *const __m128i);
-            let p4 = _mm_loadu_si128(src4.add(x) as *const __m128i);
-            let p5 = _mm_loadu_si128(src5.add(x) as *const __m128i);
-            let p6 = _mm_loadu_si128(src6.add(x) as *const __m128i);
-            let p7 = _mm_loadu_si128(src7.add(x) as *const __m128i);
-            let p8 = _mm_loadu_si128(src8.add(x) as *const __m128i);
-            let p9 = _mm_loadu_si128(src9.add(x) as *const __m128i);
-            let p10 = _mm_loadu_si128(src10.add(x) as *const __m128i);
-            let p11 = _mm_loadu_si128(src11.add(x) as *const __m128i);
-            let p12 = _mm_loadu_si128(src12.add(x) as *const __m128i);
-            let p13 = _mm_loadu_si128(src13.add(x) as *const __m128i);
-            let p14 = _mm_loadu_si128(src14.add(x) as *const __m128i);
-            let p15 = _mm_loadu_si128(src15.add(x) as *const __m128i);
+        x += HALF_SIMD_WIDTH;
+    }
 
-            store_interleaved_4_u8_16(dst0.add(x * 4), p0, p1, p2, p3);
-            store_interleaved_4_u8_16(dst1.add(x * 4), p4, p5, p6, p7);
-            store_interleaved_4_u8_16(dst2.add(x * 4), p8, p9, p10, p11);
-            store_interleaved_4_u8_16(dst3.add(x * 4), p12, p13, p14, p15);
-
-            x += HALF_SIMD_WIDTH;
-        }
-
-        while x < width {
-            *dst0.add(x * 4) = *src0.add(x);
-            *dst0.add(x * 4 + 1) = *src1.add(x);
-            *dst0.add(x * 4 + 2) = *src2.add(x);
-            *dst0.add(x * 4 + 3) = *src3.add(x);
-            *dst1.add(x * 4) = *src4.add(x);
-            *dst1.add(x * 4 + 1) = *src5.add(x);
-            *dst1.add(x * 4 + 2) = *src6.add(x);
-            *dst1.add(x * 4 + 3) = *src7.add(x);
-            *dst2.add(x * 4) = *src8.add(x);
-            *dst2.add(x * 4 + 1) = *src9.add(x);
-            *dst2.add(x * 4 + 2) = *src10.add(x);
-            *dst2.add(x * 4 + 3) = *src11.add(x);
-            *dst3.add(x * 4) = *src12.add(x);
-            *dst3.add(x * 4 + 1) = *src13.add(x);
-            *dst3.add(x * 4 + 2) = *src14.add(x);
-            *dst3.add(x * 4 + 3) = *src15.add(x);
-            x += 1;
-        }
+    while x < width {
+        *dst.add(x * 4) = *src0.add(x);
+        *dst.add(x * 4 + 1) = *src1.add(x);
+        *dst.add(x * 4 + 2) = *src2.add(x);
+        *dst.add(x * 4 + 3) = *src3.add(x);
+        x += 1;
     }
 }
 
@@ -387,105 +369,87 @@ unsafe fn merge_16_planes_to_big_u16(
     let plane14 = src.add(*get_dbg(&plane.subpel_window_offsets, 14));
     let plane15 = src.add(*get_dbg(&plane.subpel_window_offsets, 15));
 
+    for y in 0..height {
+        let src_row = y * stride;
+        let dst_row = y * 4 * dst_pitch;
+
+        merge_16_planes_to_big_u16_row(
+            dst.add(dst_row),
+            plane0.add(src_row),
+            plane1.add(src_row),
+            plane2.add(src_row),
+            plane3.add(src_row),
+            width,
+        );
+        merge_16_planes_to_big_u16_row(
+            dst.add(dst_row + dst_pitch),
+            plane4.add(src_row),
+            plane5.add(src_row),
+            plane6.add(src_row),
+            plane7.add(src_row),
+            width,
+        );
+        merge_16_planes_to_big_u16_row(
+            dst.add(dst_row + dst_pitch * 2),
+            plane8.add(src_row),
+            plane9.add(src_row),
+            plane10.add(src_row),
+            plane11.add(src_row),
+            width,
+        );
+        merge_16_planes_to_big_u16_row(
+            dst.add(dst_row + dst_pitch * 3),
+            plane12.add(src_row),
+            plane13.add(src_row),
+            plane14.add(src_row),
+            plane15.add(src_row),
+            width,
+        );
+    }
+}
+
+#[target_feature(enable = "avx2")]
+unsafe fn merge_16_planes_to_big_u16_row(
+    dst: *mut u16,
+    src0: *const u16,
+    src1: *const u16,
+    src2: *const u16,
+    src3: *const u16,
+    width: usize,
+) {
     const SIMD_WIDTH: usize = 16;
     const HALF_SIMD_WIDTH: usize = 8;
 
-    for y in 0..height {
-        let src0 = plane0.add(y * stride);
-        let src1 = plane1.add(y * stride);
-        let src2 = plane2.add(y * stride);
-        let src3 = plane3.add(y * stride);
-        let src4 = plane4.add(y * stride);
-        let src5 = plane5.add(y * stride);
-        let src6 = plane6.add(y * stride);
-        let src7 = plane7.add(y * stride);
-        let src8 = plane8.add(y * stride);
-        let src9 = plane9.add(y * stride);
-        let src10 = plane10.add(y * stride);
-        let src11 = plane11.add(y * stride);
-        let src12 = plane12.add(y * stride);
-        let src13 = plane13.add(y * stride);
-        let src14 = plane14.add(y * stride);
-        let src15 = plane15.add(y * stride);
+    let mut x = 0;
 
-        let dst0 = dst.add(y * 4 * dst_pitch);
-        let dst1 = dst.add((y * 4 + 1) * dst_pitch);
-        let dst2 = dst.add((y * 4 + 2) * dst_pitch);
-        let dst3 = dst.add((y * 4 + 3) * dst_pitch);
+    while x + SIMD_WIDTH <= width {
+        let p0 = _mm256_loadu_si256(src0.add(x) as *const __m256i);
+        let p1 = _mm256_loadu_si256(src1.add(x) as *const __m256i);
+        let p2 = _mm256_loadu_si256(src2.add(x) as *const __m256i);
+        let p3 = _mm256_loadu_si256(src3.add(x) as *const __m256i);
 
-        let mut x = 0;
+        store_interleaved_4_u16_16(dst.add(x * 4), p0, p1, p2, p3);
 
-        while x + SIMD_WIDTH <= width {
-            let p0 = _mm256_loadu_si256(src0.add(x) as *const __m256i);
-            let p1 = _mm256_loadu_si256(src1.add(x) as *const __m256i);
-            let p2 = _mm256_loadu_si256(src2.add(x) as *const __m256i);
-            let p3 = _mm256_loadu_si256(src3.add(x) as *const __m256i);
-            let p4 = _mm256_loadu_si256(src4.add(x) as *const __m256i);
-            let p5 = _mm256_loadu_si256(src5.add(x) as *const __m256i);
-            let p6 = _mm256_loadu_si256(src6.add(x) as *const __m256i);
-            let p7 = _mm256_loadu_si256(src7.add(x) as *const __m256i);
-            let p8 = _mm256_loadu_si256(src8.add(x) as *const __m256i);
-            let p9 = _mm256_loadu_si256(src9.add(x) as *const __m256i);
-            let p10 = _mm256_loadu_si256(src10.add(x) as *const __m256i);
-            let p11 = _mm256_loadu_si256(src11.add(x) as *const __m256i);
-            let p12 = _mm256_loadu_si256(src12.add(x) as *const __m256i);
-            let p13 = _mm256_loadu_si256(src13.add(x) as *const __m256i);
-            let p14 = _mm256_loadu_si256(src14.add(x) as *const __m256i);
-            let p15 = _mm256_loadu_si256(src15.add(x) as *const __m256i);
+        x += SIMD_WIDTH;
+    }
 
-            store_interleaved_4_u16_16(dst0.add(x * 4), p0, p1, p2, p3);
-            store_interleaved_4_u16_16(dst1.add(x * 4), p4, p5, p6, p7);
-            store_interleaved_4_u16_16(dst2.add(x * 4), p8, p9, p10, p11);
-            store_interleaved_4_u16_16(dst3.add(x * 4), p12, p13, p14, p15);
+    if x + HALF_SIMD_WIDTH <= width {
+        let p0 = _mm_loadu_si128(src0.add(x) as *const __m128i);
+        let p1 = _mm_loadu_si128(src1.add(x) as *const __m128i);
+        let p2 = _mm_loadu_si128(src2.add(x) as *const __m128i);
+        let p3 = _mm_loadu_si128(src3.add(x) as *const __m128i);
 
-            x += SIMD_WIDTH;
-        }
+        store_interleaved_4_u16_8(dst.add(x * 4), p0, p1, p2, p3);
 
-        if x + HALF_SIMD_WIDTH <= width {
-            let p0 = _mm_loadu_si128(src0.add(x) as *const __m128i);
-            let p1 = _mm_loadu_si128(src1.add(x) as *const __m128i);
-            let p2 = _mm_loadu_si128(src2.add(x) as *const __m128i);
-            let p3 = _mm_loadu_si128(src3.add(x) as *const __m128i);
-            let p4 = _mm_loadu_si128(src4.add(x) as *const __m128i);
-            let p5 = _mm_loadu_si128(src5.add(x) as *const __m128i);
-            let p6 = _mm_loadu_si128(src6.add(x) as *const __m128i);
-            let p7 = _mm_loadu_si128(src7.add(x) as *const __m128i);
-            let p8 = _mm_loadu_si128(src8.add(x) as *const __m128i);
-            let p9 = _mm_loadu_si128(src9.add(x) as *const __m128i);
-            let p10 = _mm_loadu_si128(src10.add(x) as *const __m128i);
-            let p11 = _mm_loadu_si128(src11.add(x) as *const __m128i);
-            let p12 = _mm_loadu_si128(src12.add(x) as *const __m128i);
-            let p13 = _mm_loadu_si128(src13.add(x) as *const __m128i);
-            let p14 = _mm_loadu_si128(src14.add(x) as *const __m128i);
-            let p15 = _mm_loadu_si128(src15.add(x) as *const __m128i);
+        x += HALF_SIMD_WIDTH;
+    }
 
-            store_interleaved_4_u16_8(dst0.add(x * 4), p0, p1, p2, p3);
-            store_interleaved_4_u16_8(dst1.add(x * 4), p4, p5, p6, p7);
-            store_interleaved_4_u16_8(dst2.add(x * 4), p8, p9, p10, p11);
-            store_interleaved_4_u16_8(dst3.add(x * 4), p12, p13, p14, p15);
-
-            x += HALF_SIMD_WIDTH;
-        }
-
-        while x < width {
-            *dst0.add(x * 4) = *src0.add(x);
-            *dst0.add(x * 4 + 1) = *src1.add(x);
-            *dst0.add(x * 4 + 2) = *src2.add(x);
-            *dst0.add(x * 4 + 3) = *src3.add(x);
-            *dst1.add(x * 4) = *src4.add(x);
-            *dst1.add(x * 4 + 1) = *src5.add(x);
-            *dst1.add(x * 4 + 2) = *src6.add(x);
-            *dst1.add(x * 4 + 3) = *src7.add(x);
-            *dst2.add(x * 4) = *src8.add(x);
-            *dst2.add(x * 4 + 1) = *src9.add(x);
-            *dst2.add(x * 4 + 2) = *src10.add(x);
-            *dst2.add(x * 4 + 3) = *src11.add(x);
-            *dst3.add(x * 4) = *src12.add(x);
-            *dst3.add(x * 4 + 1) = *src13.add(x);
-            *dst3.add(x * 4 + 2) = *src14.add(x);
-            *dst3.add(x * 4 + 3) = *src15.add(x);
-            x += 1;
-        }
+    while x < width {
+        *dst.add(x * 4) = *src0.add(x);
+        *dst.add(x * 4 + 1) = *src1.add(x);
+        *dst.add(x * 4 + 2) = *src2.add(x);
+        *dst.add(x * 4 + 3) = *src3.add(x);
+        x += 1;
     }
 }
 
