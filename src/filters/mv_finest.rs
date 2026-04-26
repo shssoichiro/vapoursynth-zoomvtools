@@ -131,10 +131,6 @@ impl<'core> Finest<'core> {
             FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
         };
 
-        for plane in 0..self.info.format.plane_count() {
-            plane_with_padding_mut::<T>(&mut dest, plane)?.fill(T::default());
-        }
-
         let src_strides_pixels = (
             NonZeroUsize::new(src.stride(0) / size_of::<T>())
                 .expect("Finest: Y source stride must be non-zero"),
