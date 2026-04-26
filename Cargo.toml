@@ -163,3 +163,4 @@ codegen-units = 1
 [profile.relwithdebug]
 inherits = "release"
 debug = "full"
+lto = false
