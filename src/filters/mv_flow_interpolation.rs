@@ -48,8 +48,7 @@ pub(crate) fn resize_interpolation_field(
     mask_small: &[u8],
 ) -> InterpolationField {
     let vectors = resize_vector_pair(upsizer, blk_stride, vec_pitch, height, vx_small, vy_small);
-    let mut mask_full = vec![0u8; vec_pitch.get() * height.get()];
-    upsizer.resize_u8(&mut mask_full, vec_pitch, mask_small, blk_stride, false);
+    let mask_full = upsizer.resize_u8_to_vec(vec_pitch, mask_small, blk_stride, false);
     InterpolationField { vectors, mask_full }
 }
 

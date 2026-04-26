@@ -7,11 +7,11 @@ mod tests;
 
 use std::{
     f32::consts::PI,
-    mem::size_of,
+    mem::{MaybeUninit, size_of},
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::{Pixel, assume_init_vec, get_dbg, get_dbg_mut, uninit_vec};
 
 #[derive(Debug, Clone)]
 pub struct OverlapWindows {
@@ -55,7 +55,7 @@ impl OverlapWindows {
         let (f_win1_uvy, f_win1_uvy_first, f_win1_uvy_last) =
             Self::build_axis_windows(ny_value, oy);
 
-        let mut overlap_9_windows = vec![0_u16; size * Self::WINDOW_VARIANTS];
+        let mut overlap_9_windows: Vec<MaybeUninit<u16>> = uninit_vec(size * Self::WINDOW_VARIANTS);
 
         let (win_over_uvtl, rest) = overlap_9_windows.split_at_mut(size);
         let (win_over_uvtm, rest) = rest.split_at_mut(size);
@@ -81,17 +81,20 @@ impl OverlapWindows {
                 .enumerate()
             {
                 let idx = row_offset + i;
-                *get_dbg_mut(win_over_uvtl, idx) = Self::quantize_window(y_first * x_first);
-                *get_dbg_mut(win_over_uvtm, idx) = Self::quantize_window(y_first * x);
-                *get_dbg_mut(win_over_uvtr, idx) = Self::quantize_window(y_first * x_last);
-                *get_dbg_mut(win_over_uvml, idx) = Self::quantize_window(y * x_first);
-                *get_dbg_mut(win_over_uvmm, idx) = Self::quantize_window(y * x);
-                *get_dbg_mut(win_over_uvmr, idx) = Self::quantize_window(y * x_last);
-                *get_dbg_mut(win_over_uvbl, idx) = Self::quantize_window(y_last * x_first);
-                *get_dbg_mut(win_over_uvbm, idx) = Self::quantize_window(y_last * x);
-                *get_dbg_mut(win_over_uvbr, idx) = Self::quantize_window(y_last * x_last);
+                get_dbg_mut(win_over_uvtl, idx).write(Self::quantize_window(y_first * x_first));
+                get_dbg_mut(win_over_uvtm, idx).write(Self::quantize_window(y_first * x));
+                get_dbg_mut(win_over_uvtr, idx).write(Self::quantize_window(y_first * x_last));
+                get_dbg_mut(win_over_uvml, idx).write(Self::quantize_window(y * x_first));
+                get_dbg_mut(win_over_uvmm, idx).write(Self::quantize_window(y * x));
+                get_dbg_mut(win_over_uvmr, idx).write(Self::quantize_window(y * x_last));
+                get_dbg_mut(win_over_uvbl, idx).write(Self::quantize_window(y_last * x_first));
+                get_dbg_mut(win_over_uvbm, idx).write(Self::quantize_window(y_last * x));
+                get_dbg_mut(win_over_uvbr, idx).write(Self::quantize_window(y_last * x_last));
             }
         }
+
+        // SAFETY: nested loops above initialize every slot of each split window exactly once.
+        let overlap_9_windows = unsafe { assume_init_vec(overlap_9_windows) };
 
         Self {
             nx,

@@ -8,7 +8,12 @@ mod plane;
 #[cfg(test)]
 mod tests;
 
-use std::{fmt::Display, num::NonZeroUsize, slice::SliceIndex};
+use std::{
+    fmt::Display,
+    mem::{ManuallyDrop, MaybeUninit},
+    num::NonZeroUsize,
+    slice::SliceIndex,
+};
 
 pub use block_functions::*;
 
@@ -128,6 +133,27 @@ pub fn vs_bitblt<T: Pixel>(
 }
 
 #[inline(always)]
+#[must_use]
+pub(crate) fn uninit_vec<T>(len: usize) -> Vec<MaybeUninit<T>> {
+    let mut values = Vec::with_capacity(len);
+    // SAFETY: `MaybeUninit<T>` may be left uninitialized until callers write every slot.
+    unsafe { values.set_len(len) };
+    values
+}
+
+#[inline(always)]
+#[must_use]
+pub(crate) unsafe fn assume_init_vec<T>(values: Vec<MaybeUninit<T>>) -> Vec<T> {
+    let mut values = ManuallyDrop::new(values);
+    let ptr = values.as_mut_ptr().cast::<T>();
+    let len = values.len();
+    let cap = values.capacity();
+
+    // SAFETY: Caller guarantees all elements have been initialized.
+    unsafe { Vec::from_raw_parts(ptr, len, cap) }
+}
+
+#[inline(always)]
 pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<[T]>>::Output {
     cfg_select! {
         debug_assertions => {
@@ -211,6 +237,10 @@ pub const fn opt_unwrap_dbg<T>(opt: Option<T>) -> T {
 
 #[inline(always)]
 #[cfg(any(test, feature = "experimental"))]
+#[allow(
+    dead_code,
+    reason = "scalar-only and non-experimental builds compile out current callers"
+)]
 pub fn res_unwrap_dbg<T, E: std::fmt::Debug>(res: Result<T, E>) -> T {
     cfg_select! {
         debug_assertions => {

@@ -1,4 +1,4 @@
-use std::{fmt::Display, num::NonZeroUsize};
+use std::{fmt::Display, mem::MaybeUninit, num::NonZeroUsize};
 
 use num_traits::{AsPrimitive, PrimInt};
 
@@ -7,7 +7,7 @@ use crate::{
         SIMPLE_RESIZE_WEIGHT_HALF, SIMPLE_RESIZE_WEIGHT_MAX, SIMPLE_RESIZE_WEIGHT_SHIFT,
         SimpleResize,
     },
-    util::{get_dbg, get_dbg_mut, opt_unwrap_dbg},
+    util::{get_dbg, get_dbg_mut, opt_unwrap_dbg, uninit_vec},
 };
 
 pub trait SimpleResizeable:
@@ -45,7 +45,7 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
     let horizontal_step = if horizontal_vectors { pel } else { 0 };
     let vertical_step = if horizontal_vectors { 0 } else { pel };
 
-    let mut work = vec![T::zero(); resizer.src_width.get()];
+    let mut work: Vec<MaybeUninit<T>> = uninit_vec(resizer.src_width.get());
     for y in 0..resizer.dest_height.get() {
         let weight_bottom = *get_dbg(&resizer.vertical_weights, y);
         let weight_top = SIMPLE_RESIZE_WEIGHT_MAX - weight_bottom;
@@ -58,10 +58,10 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
         for x in 0..resizer.src_width.get() {
             let src1: i32 = (*src_p1.add(x)).as_();
             let src2: i32 = (*src_p2.add(x)).as_();
-            *get_dbg_mut(&mut work, x) = opt_unwrap_dbg(T::from(
+            get_dbg_mut(&mut work, x).write(opt_unwrap_dbg(T::from(
                 (src1 * weight_top + src2 * weight_bottom + SIMPLE_RESIZE_WEIGHT_HALF)
                     >> SIMPLE_RESIZE_WEIGHT_SHIFT,
-            ));
+            )));
         }
 
         if horizontal_vectors {
@@ -75,8 +75,10 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
             let weight_left = SIMPLE_RESIZE_WEIGHT_MAX - weight_right;
 
             let offset = *get_dbg(&resizer.horizontal_offsets, x);
-            let workp1: i32 = get_dbg(&work, offset).as_();
-            let workp2: i32 = get_dbg(&work, offset + 1).as_();
+            // SAFETY: vertical pass above writes every work element before horizontal reads.
+            let workp1: i32 = (*unsafe { get_dbg(&work, offset).assume_init_ref() }).as_();
+            // SAFETY: `init_tables` guarantees `offset + 1 < src_width`, and vertical pass wrote it.
+            let workp2: i32 = (*unsafe { get_dbg(&work, offset + 1).assume_init_ref() }).as_();
             let mut result =
                 (workp1 * weight_left + workp2 * weight_right + SIMPLE_RESIZE_WEIGHT_HALF)
                     >> SIMPLE_RESIZE_WEIGHT_SHIFT;

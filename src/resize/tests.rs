@@ -2,7 +2,9 @@
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
-use std::{mem::size_of, num::NonZeroUsize};
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+use std::mem::size_of;
+use std::num::NonZeroUsize;
 
 use crate::{params::Subpel, resize::SimpleResize};
 
@@ -39,6 +41,7 @@ fn build_rust_resizer(
     limit_height: usize,
     pel: Subpel,
 ) -> SimpleResize {
+    #[allow(unused_mut, reason = "only mutated in AVX2 test builds")]
     let mut resizer = build_resizer(
         dest_width,
         dest_height,
@@ -77,6 +80,42 @@ fn build_i16_src(width: usize, height: usize, stride: usize, pel: i16) -> Vec<i1
         }
     }
     src
+}
+
+#[test]
+fn resize_u8_to_vec_matches_resize_u8_and_zeroes_stride_padding() {
+    let resizer = build_rust_resizer(5, 3, 4, 2, 5, 3, Subpel::Full);
+    let src_stride = 6;
+    let dest_stride = 8;
+    let src = build_u8_src(4, 2, src_stride);
+    let mut expected = vec![0xaa_u8; dest_stride * 3];
+
+    resizer.resize_u8(&mut expected, nz(dest_stride), &src, nz(src_stride), false);
+    let actual = resizer.resize_u8_to_vec(nz(dest_stride), &src, nz(src_stride), false);
+
+    for y in 0..3 {
+        let row = y * dest_stride;
+        assert_eq!(&actual[row..row + 5], &expected[row..row + 5]);
+        assert_eq!(&actual[row + 5..row + dest_stride], &[0, 0, 0]);
+    }
+}
+
+#[test]
+fn resize_i16_to_vec_matches_resize_i16_and_zeroes_stride_padding() {
+    let resizer = build_rust_resizer(5, 4, 4, 3, 5, 4, Subpel::Half);
+    let src_stride = 7;
+    let dest_stride = 9;
+    let src = build_i16_src(4, 3, src_stride, 2);
+    let mut expected = vec![i16::MIN; dest_stride * 4];
+
+    resizer.resize_i16(&mut expected, nz(dest_stride), &src, nz(src_stride), true);
+    let actual = resizer.resize_i16_to_vec(nz(dest_stride), &src, nz(src_stride), true);
+
+    for y in 0..4 {
+        let row = y * dest_stride;
+        assert_eq!(&actual[row..row + 5], &expected[row..row + 5]);
+        assert_eq!(&actual[row + 5..row + dest_stride], &[0, 0, 0, 0]);
+    }
 }
 
 #[cfg(all(target_arch = "x86_64", feature = "avx2"))]

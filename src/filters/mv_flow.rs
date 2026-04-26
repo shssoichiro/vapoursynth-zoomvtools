@@ -64,8 +64,6 @@ pub struct Flow<'core> {
     time256: i32,
     blk_x_padded: NonZeroUsize,
     blk_y_padded: NonZeroUsize,
-    height_padded: NonZeroUsize,
-    height_padded_uv: NonZeroUsize,
     width_uv: NonZeroUsize,
     height_uv: NonZeroUsize,
     h_padding_uv: usize,
@@ -304,8 +302,6 @@ impl<'core> Flow<'core> {
             time256: (time * 256.0 / 100.0) as i32,
             blk_x_padded,
             blk_y_padded,
-            height_padded,
-            height_padded_uv,
             width_uv,
             height_uv,
             h_padding_uv: vectors_data.h_padding / x_ratio_uv.get(),
@@ -453,17 +449,10 @@ impl<'core> Flow<'core> {
             }
         }
 
-        let mut vx_full_y = vec![0i16; self.vector_pitch.get() * self.height_padded.get()];
-        let mut vy_full_y = vec![0i16; self.vector_pitch.get() * self.height_padded.get()];
-        self.upsizer.resize_i16(
-            &mut vx_full_y,
-            self.vector_pitch,
-            &vx_small_y,
-            self.blk_x_padded,
-            true,
-        );
-        self.upsizer.resize_i16(
-            &mut vy_full_y,
+        let vx_full_y =
+            self.upsizer
+                .resize_i16_to_vec(self.vector_pitch, &vx_small_y, self.blk_x_padded, true);
+        let vy_full_y = self.upsizer.resize_i16_to_vec(
             self.vector_pitch,
             &vy_small_y,
             self.blk_x_padded,
@@ -522,19 +511,13 @@ impl<'core> Flow<'core> {
             let vy_small_uv =
                 vector_small_mask_y_to_uv(&vy_small_y, self.vectors_data.y_ratio_uv.get() as usize);
 
-            let mut vx_full_uv =
-                vec![0i16; self.vector_pitch_uv.get() * self.height_padded_uv.get()];
-            let mut vy_full_uv =
-                vec![0i16; self.vector_pitch_uv.get() * self.height_padded_uv.get()];
-            upsizer_uv.resize_i16(
-                &mut vx_full_uv,
+            let vx_full_uv = upsizer_uv.resize_i16_to_vec(
                 self.vector_pitch_uv,
                 &vx_small_uv,
                 self.blk_x_padded,
                 true,
             );
-            upsizer_uv.resize_i16(
-                &mut vy_full_uv,
+            let vy_full_uv = upsizer_uv.resize_i16_to_vec(
                 self.vector_pitch_uv,
                 &vy_small_uv,
                 self.blk_x_padded,

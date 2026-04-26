@@ -58,3 +58,15 @@ fn vs_bitblt_different_stride() {
         "Third row padding should be unchanged"
     );
 }
+
+#[test]
+fn assume_init_vec_roundtrip_after_full_initialization() {
+    let mut values = uninit_vec::<u16>(4);
+    for (idx, value) in values.iter_mut().enumerate() {
+        value.write((idx as u16 + 1) * 10);
+    }
+
+    let values = unsafe { assume_init_vec(values) };
+
+    assert_eq!(values, vec![10, 20, 30, 40]);
+}

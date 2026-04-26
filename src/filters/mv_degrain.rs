@@ -32,7 +32,7 @@ use crate::{
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, PlaneSelection, Subpel},
     util::{
         Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut,
-        vs_bitblt,
+        uninit_vec, vs_bitblt,
     },
 };
 
@@ -1004,7 +1004,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         let mut src_current_offset = 0;
         let mut dest_temp_current_offset = 0;
 
-        let mut temp_block = vec![0u8; temp_block_stride_bytes.get() * height.get()];
+        let mut temp_block = uninit_vec::<u8>(temp_block_stride_bytes.get() * height.get());
         let mut dest_temp = vec![0u8; self.dest_temp_stride_bytes.get() * height_b.get()];
 
         for by in 0..blk_y {

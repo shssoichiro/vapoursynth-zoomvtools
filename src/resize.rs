@@ -7,12 +7,14 @@ mod tests;
 
 use std::{
     cmp::{max, min},
+    mem::MaybeUninit,
     num::NonZeroUsize,
 };
 
-use crate::params::Subpel;
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-use crate::util::get_dbg_mut;
+use crate::{
+    params::Subpel,
+    util::{assume_init_vec, get_dbg_mut, uninit_vec},
+};
 
 pub(crate) const SIMPLE_RESIZE_WEIGHT_SHIFT: i32 = 14;
 pub(crate) const SIMPLE_RESIZE_WEIGHT_MAX: i32 = 1 << SIMPLE_RESIZE_WEIGHT_SHIFT;
@@ -137,6 +139,33 @@ impl SimpleResize {
         (offsets.into_boxed_slice(), weights.into_boxed_slice())
     }
 
+    fn init_stride_padding<T: Copy>(
+        &self,
+        dest: &mut [MaybeUninit<T>],
+        dest_stride_pixels: NonZeroUsize,
+        value: T,
+    ) {
+        let stride = dest_stride_pixels.get();
+        let width = self.dest_width.get();
+        let height = self.dest_height.get();
+
+        debug_assert!(
+            stride >= width,
+            "destination stride must be at least resize width"
+        );
+        debug_assert!(
+            dest.len() >= stride * height,
+            "destination buffer must cover full resize area"
+        );
+
+        for y in 0..height {
+            let row_offset = y * stride;
+            for x in width..stride {
+                get_dbg_mut(dest, row_offset + x).write(value);
+            }
+        }
+    }
+
     pub fn resize_u8(
         &self,
         dest: &mut [u8],
@@ -161,6 +190,33 @@ impl SimpleResize {
         }
     }
 
+    #[must_use]
+    pub(crate) fn resize_u8_to_vec(
+        &self,
+        dest_stride_pixels: NonZeroUsize,
+        src: &[u8],
+        src_stride_pixels: NonZeroUsize,
+        horizontal_vectors: bool,
+    ) -> Vec<u8> {
+        let mut dest = uninit_vec(dest_stride_pixels.get() * self.dest_height.get());
+        self.init_stride_padding(&mut dest, dest_stride_pixels, 0u8);
+
+        self.resize_u8(
+            // SAFETY: this is where we initialize the `dest` values
+            unsafe { dest.assume_init_mut() },
+            dest_stride_pixels,
+            src,
+            src_stride_pixels,
+            horizontal_vectors,
+        );
+        // SAFETY: selected backend writes every active pixel; row padding was initialized above.
+        unsafe { assume_init_vec(dest) }
+    }
+
+    #[allow(
+        dead_code,
+        reason = "used by tests and retained for existing direct-buffer callers"
+    )]
     pub fn resize_i16(
         &self,
         dest: &mut [i16],
@@ -187,6 +243,29 @@ impl SimpleResize {
                 horizontal_vectors,
             );
         }
+    }
+
+    #[must_use]
+    pub(crate) fn resize_i16_to_vec(
+        &self,
+        dest_stride_pixels: NonZeroUsize,
+        src: &[i16],
+        src_stride_pixels: NonZeroUsize,
+        horizontal_vectors: bool,
+    ) -> Vec<i16> {
+        let mut dest = uninit_vec(dest_stride_pixels.get() * self.dest_height.get());
+        self.init_stride_padding(&mut dest, dest_stride_pixels, 0i16);
+
+        self.resize_i16(
+            // SAFETY: this is where we initialize the `dest` values
+            unsafe { dest.assume_init_mut() },
+            dest_stride_pixels,
+            src,
+            src_stride_pixels,
+            horizontal_vectors,
+        );
+        // SAFETY: selected backend writes every active pixel; row padding was initialized above.
+        unsafe { assume_init_vec(dest) }
     }
 }
 

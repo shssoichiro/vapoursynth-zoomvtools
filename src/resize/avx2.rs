@@ -18,6 +18,20 @@ pub(crate) unsafe fn simple_resize_u8(
     src_stride_bytes: NonZeroUsize,
     _horizontal_vectors: bool,
 ) {
+    if resizer.src_width.get() < 4 || resizer.dest_width.get() < 8 {
+        // SAFETY: same preconditions as this AVX2 entry point; scalar fallback uses identical API.
+        return unsafe {
+            super::rust::simple_resize::<u8>(
+                resizer,
+                dest,
+                dest_stride_bytes,
+                src,
+                src_stride_bytes,
+                false,
+            );
+        };
+    }
+
     // Two additional bytes because of vpgatherdd.
     let mut workp: Vec<MaybeUninit<i16>> = Vec::with_capacity(resizer.src_width.get() + 2);
     // SAFETY: we write to the work buffer before reading from it
@@ -151,6 +165,20 @@ pub(crate) unsafe fn simple_resize_i16(
     src_stride_bytes: NonZeroUsize,
     horizontal_vectors: bool,
 ) {
+    if resizer.src_width.get() < 8 || resizer.dest_width.get() < 8 {
+        // SAFETY: same preconditions as this AVX2 entry point; scalar fallback uses identical API.
+        return unsafe {
+            super::rust::simple_resize::<i16>(
+                resizer,
+                dest,
+                dest_stride_bytes,
+                src,
+                src_stride_bytes,
+                horizontal_vectors,
+            );
+        };
+    }
+
     let src_width = resizer.src_width.get();
     let dest_width = resizer.dest_width.get();
 

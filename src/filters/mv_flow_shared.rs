@@ -95,13 +95,11 @@ pub(crate) fn resize_vector_pair(
     upsizer: &SimpleResize,
     blk_stride: NonZeroUsize,
     vec_pitch: NonZeroUsize,
-    height: NonZeroUsize,
+    _height: NonZeroUsize,
     vx_small: &[i16],
     vy_small: &[i16],
 ) -> ResizedVectorPair {
-    let mut vx_full = vec![0i16; vec_pitch.get() * height.get()];
-    let mut vy_full = vec![0i16; vec_pitch.get() * height.get()];
-    upsizer.resize_i16(&mut vx_full, vec_pitch, vx_small, blk_stride, true);
-    upsizer.resize_i16(&mut vy_full, vec_pitch, vy_small, blk_stride, false);
+    let vx_full = upsizer.resize_i16_to_vec(vec_pitch, vx_small, blk_stride, true);
+    let vy_full = upsizer.resize_i16_to_vec(vec_pitch, vy_small, blk_stride, false);
     ResizedVectorPair { vx_full, vy_full }
 }
