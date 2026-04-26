@@ -9,6 +9,10 @@ use std::num::NonZeroUsize;
 
 use crate::{mv_plane::MVPlane, util::Pixel};
 
+#[cfg_attr(
+    feature = "tracing",
+    tracing::instrument(skip_all, name = "merge::merge_4_planes_to_big")
+)]
 pub fn merge_4_planes_to_big<T: Pixel>(
     dst: &mut [T],
     dst_pitch: NonZeroUsize,
@@ -28,6 +32,10 @@ pub fn merge_4_planes_to_big<T: Pixel>(
     rust::merge_4_planes_to_big(dst, dst_pitch, src, plane);
 }
 
+#[cfg_attr(
+    feature = "tracing",
+    tracing::instrument(skip_all, name = "merge::merge_16_planes_to_big")
+)]
 pub fn merge_16_planes_to_big<T: Pixel>(
     dst: &mut [T],
     dst_pitch: NonZeroUsize,

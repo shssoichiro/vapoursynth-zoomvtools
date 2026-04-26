@@ -68,6 +68,7 @@ where
         + AsPrimitive<i64>
         + 'static,
 {
+    #[inline(always)]
     fn from_u16_or_max_value(value: u16) -> Self {
         Self::from(value).unwrap_or_else(|| {
             // If conversion fails (shouldn't happen with our inputs), fallback to max
@@ -75,6 +76,7 @@ where
         })
     }
 
+    #[inline(always)]
     fn from_u32_or_max_value(value: u32) -> Self {
         Self::from(value).unwrap_or_else(|| {
             // If conversion fails (shouldn't happen with our inputs), fallback to max
@@ -105,6 +107,7 @@ where
 /// # Performance
 /// - **Fast path**: When `src_stride == dest_stride == row_size`, uses single bulk copy
 /// - **Standard path**: Copies row by row when strides differ, handling padding correctly
+#[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
 pub fn vs_bitblt<T: Pixel>(
     dest: &mut [T],
     dest_stride_pixels: NonZeroUsize,
