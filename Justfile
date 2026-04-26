@@ -19,7 +19,7 @@ codecov-upload:
 
 # Install optimized release build
 install:
-    cargo build --release --features static_simd
+    RUSTFLAGS="-C target-cpu=native" cargo build --release --features static_simd
     sudo cp target/release/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
 
 # Install debug build
@@ -29,7 +29,7 @@ install-debug:
 
 # Install release-with-debuginfo build
 install-relwithdebug:
-    cargo build --profile relwithdebug --features static_simd
+    RUSTFLAGS="-C target-cpu=native -C force-frame-pointers=yes" cargo build --profile relwithdebug --features static_simd
     sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/
 
 # Install release build with tracing
