@@ -119,13 +119,14 @@ pub(crate) struct LatencyGuard;
 
 #[cfg(not(feature = "coz"))]
 impl LatencyGuard {
-    #[inline]
+    #[inline(always)]
     #[allow(clippy::missing_const_for_fn, reason = "match feature=coz variant")]
     pub(crate) fn new(_name: &'static str) -> Self {
         Self
     }
 }
 
+#[inline(always)]
 pub(crate) fn with_trace<R>(f: impl FnOnce() -> R) -> R {
     #[cfg(feature = "tracing")]
     {
