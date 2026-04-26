@@ -1568,9 +1568,9 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vapoursynth"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f627c30b1a3e4dbd16ad7c31e2730faf950b7fc743dd0e9eae9b479714e0db11"
+checksum = "86253f085a63b718983f8980d9a5231f4eb877da614912e69cfc4789f94ac6ae"
 dependencies = [
  "anyhow",
  "thiserror 2.0.18",
