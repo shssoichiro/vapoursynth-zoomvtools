@@ -77,7 +77,10 @@ impl MVFrame {
         Ok(Self { planes, yuv_mode })
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_frame::reduce_to")
+    )]
     pub(crate) fn reduce_to<T: Pixel>(
         &self,
         reduced_frame: &mut MVFrame,
@@ -114,7 +117,10 @@ impl MVFrame {
         }
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_frame::pad")
+    )]
     pub(crate) fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
         for i in 0..3 {
             if let Some(plane) = self.planes.get_mut(i)
@@ -128,7 +134,10 @@ impl MVFrame {
         }
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_frame::refine")
+    )]
     pub(crate) fn refine<T: Pixel>(
         &mut self,
         mode: MVPlaneSet,

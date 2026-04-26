@@ -321,7 +321,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(
+            skip_all,
+            name = "plane_of_blocks::search_mvs_internal",
+            fields(DCT_MODE, LOG_PEL)
+        )
+    )]
     fn search_mvs_internal<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         args: SearchMvsArgs,
@@ -660,7 +667,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(
+            skip_all,
+            name = "plane_of_blocks::recalculate_mvs_internal",
+            fields(DCT_MODE, LOG_PEL)
+        )
+    )]
     fn recalculate_mvs_internal<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         args: RecalculateMvsArgs,

@@ -104,7 +104,10 @@ impl MVPlane {
         self.is_filled = true;
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_plane::refine_ext", fields(self.pel, self.is_refined))
+    )]
     pub fn refine_ext<T: Pixel>(
         &mut self,
         src_2x: &[T],
@@ -128,7 +131,10 @@ impl MVPlane {
         self.is_refined = true;
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_plane::reduce_to", fields(filter, reduced_plane.is_filled))
+    )]
     pub fn reduce_to<T: Pixel>(
         &self,
         reduced_plane: &mut MVPlane,
@@ -165,7 +171,10 @@ impl MVPlane {
         reduced_plane.is_filled = true;
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_plane::pad", fields(self.is_padded))
+    )]
     pub fn pad<T: Pixel>(&mut self, src: &mut [T]) {
         if !self.is_padded {
             pad_reference_frame(
@@ -292,7 +301,10 @@ impl MVPlane {
         average2(dest_slice, src1_slice, src2_slice, pitch, width, height);
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_plane::refine", fields(method))
+    )]
     pub fn refine<T: Pixel>(&mut self, method: SubpelMethod, plane: &mut [T]) {
         if self.is_refined {
             return;

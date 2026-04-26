@@ -166,7 +166,10 @@ impl SimpleResize {
         }
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "resize::resize_u8", fields(horizontal_vectors))
+    )]
     pub fn resize_u8(
         &self,
         dest: &mut [u8],
@@ -192,6 +195,14 @@ impl SimpleResize {
     }
 
     #[must_use]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(
+            skip_all,
+            name = "resize::resize_u8_to_vec",
+            fields(horizontal_vectors)
+        )
+    )]
     pub(crate) fn resize_u8_to_vec(
         &self,
         dest_stride_pixels: NonZeroUsize,
@@ -218,7 +229,10 @@ impl SimpleResize {
         dead_code,
         reason = "used by tests and retained for existing direct-buffer callers"
     )]
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "resize::resize_i16", fields(horizontal_vectors))
+    )]
     pub fn resize_i16(
         &self,
         dest: &mut [i16],
@@ -248,6 +262,14 @@ impl SimpleResize {
     }
 
     #[must_use]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(
+            skip_all,
+            name = "resize::resize_i16_to_vec",
+            fields(horizontal_vectors)
+        )
+    )]
     pub(crate) fn resize_i16_to_vec(
         &self,
         dest_stride_pixels: NonZeroUsize,

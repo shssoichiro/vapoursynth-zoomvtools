@@ -98,7 +98,10 @@ impl<T: Pixel> GroupOfPlanes<T> {
         })
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "group_of_planes::search_mvs")
+    )]
     pub fn search_mvs(
         &mut self,
         src_gof: &MVGroupOfFrames,
@@ -260,7 +263,10 @@ impl<T: Pixel> GroupOfPlanes<T> {
         Ok(vectors)
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "group_of_planes::recalculate_mvs")
+    )]
     pub(crate) fn recalculate_mvs(
         &mut self,
         fake_gop: &FakeGroupOfPlanes,

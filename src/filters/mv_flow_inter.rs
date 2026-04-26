@@ -239,7 +239,10 @@ impl<'core> FlowInter<'core> {
         })
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_flow_inter::get_frame_internal")
+    )]
     fn get_frame_internal<T: Pixel>(
         &self,
         core: CoreRef<'core>,

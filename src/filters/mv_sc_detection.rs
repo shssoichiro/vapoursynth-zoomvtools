@@ -46,7 +46,10 @@ impl<'core> SCDetection<'core> {
         })
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_sc_detection::get_frame_internal")
+    )]
     fn get_frame_internal(
         &self,
         core: CoreRef<'core>,

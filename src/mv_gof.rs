@@ -113,7 +113,10 @@ impl MVGroupOfFrames {
         Ok(this)
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_gof::reduce", fields(self.level_count))
+    )]
     pub fn reduce<T: Pixel>(&mut self, mode: MVPlaneSet, filter: ReduceFilter, frame: &mut Frame) {
         for i in 0..(self.level_count - 1) {
             let next_idx = i + 1;
@@ -128,12 +131,18 @@ impl MVGroupOfFrames {
         }
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_gof::pad")
+    )]
     pub fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
         get_dbg_mut(&mut self.frames, 0).pad::<T>(mode, frame);
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_gof::refine")
+    )]
     pub fn refine<T: Pixel>(&mut self, mode: MVPlaneSet, subpel: SubpelMethod, frame: &mut Frame) {
         get_dbg_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }

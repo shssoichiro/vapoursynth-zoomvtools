@@ -189,7 +189,10 @@ impl<'core> Mask<'core> {
         })
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "mv_mask::get_frame_internal")
+    )]
     fn get_frame_internal(
         &self,
         core: vapoursynth::core::CoreRef<'core>,

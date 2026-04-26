@@ -61,7 +61,10 @@ impl DctHelper {
         Ok(this)
     }
 
-    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, name = "dct::bytes_2d")
+    )]
     pub fn bytes_2d<T: Pixel>(
         &mut self,
         src_plane: &[T],
