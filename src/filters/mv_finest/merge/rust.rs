@@ -18,7 +18,7 @@ fn merge_planes_to_big<T: Pixel, const PEL: usize>(
             let dst_row = (y * PEL + sub_y) * dst_pitch;
             for x in 0..plane.padded_width.get() {
                 for sub_x in 0..PEL {
-                    let src_offset = plane.get_absolute_pix_offset(
+                    let src_offset = plane.get_absolute_pix_offset_pel::<PEL>(
                         (x * PEL + sub_x) as i32,
                         (y * PEL + sub_y) as i32,
                     );

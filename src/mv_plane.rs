@@ -509,6 +509,16 @@ impl MVPlane {
     }
 
     #[must_use]
+    pub fn get_absolute_pix_offset_pel<const PEL: usize>(&self, x: i32, y: i32) -> usize {
+        match PEL {
+            1 => self.get_absolute_pix_offset_pel1(x, y),
+            2 => self.get_absolute_pix_offset_pel2(x, y),
+            4 => self.get_absolute_pix_offset_pel4(x, y),
+            _ => unreachable!(),
+        }
+    }
+
+    #[must_use]
     pub fn get_pel_pix_offset(&self, x: i32, y: i32) -> usize {
         (*get_dbg(&self.subpel_window_offsets, 0) as i32 + x + y * self.stride.get() as i32)
             as usize
