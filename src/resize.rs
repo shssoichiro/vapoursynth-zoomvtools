@@ -166,6 +166,7 @@ impl SimpleResize {
         }
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub fn resize_u8(
         &self,
         dest: &mut [u8],
@@ -217,6 +218,7 @@ impl SimpleResize {
         dead_code,
         reason = "used by tests and retained for existing direct-buffer callers"
     )]
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
     pub fn resize_i16(
         &self,
         dest: &mut [i16],
