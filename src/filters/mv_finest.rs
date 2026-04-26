@@ -1,3 +1,7 @@
+#[cfg(feature = "bench")]
+pub mod merge;
+#[cfg(not(feature = "bench"))]
+mod merge;
 #[cfg(test)]
 mod tests;
 
@@ -17,52 +21,9 @@ use vapoursynth::{
 use crate::{
     filters::validation_common::read_super_clip_props,
     mv_gof::MVGroupOfFrames,
-    mv_plane::MVPlane,
     params::{MVPlaneSet, Subpel},
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut, vs_bitblt},
+    util::{Pixel, get_dbg, plane_with_padding, plane_with_padding_mut, vs_bitblt},
 };
-
-fn merge_planes_to_big<T: Pixel, const PEL: usize>(
-    dst: &mut [T],
-    dst_pitch: NonZeroUsize,
-    src: &[T],
-    plane: &MVPlane,
-) {
-    let dst_pitch = dst_pitch.get();
-
-    for y in 0..plane.padded_height.get() {
-        for sub_y in 0..PEL {
-            let dst_row = (y * PEL + sub_y) * dst_pitch;
-            for x in 0..plane.padded_width.get() {
-                for sub_x in 0..PEL {
-                    let src_offset = plane.get_absolute_pix_offset(
-                        (x * PEL + sub_x) as i32,
-                        (y * PEL + sub_y) as i32,
-                    );
-                    *get_dbg_mut(dst, dst_row + x * PEL + sub_x) = *get_dbg(src, src_offset);
-                }
-            }
-        }
-    }
-}
-
-fn merge_4_planes_to_big<T: Pixel>(
-    dst: &mut [T],
-    dst_pitch: NonZeroUsize,
-    src: &[T],
-    plane: &MVPlane,
-) {
-    merge_planes_to_big::<T, 2>(dst, dst_pitch, src, plane);
-}
-
-fn merge_16_planes_to_big<T: Pixel>(
-    dst: &mut [T],
-    dst_pitch: NonZeroUsize,
-    src: &[T],
-    plane: &MVPlane,
-) {
-    merge_planes_to_big::<T, 4>(dst, dst_pitch, src, plane);
-}
 
 pub struct Finest<'core> {
     /// Input clip
@@ -268,10 +229,10 @@ impl<'core> Finest<'core> {
 
             match self.super_pel {
                 Subpel::Half => {
-                    merge_4_planes_to_big(dst_plane, dst_pitch, src_plane, mv_plane);
+                    merge::merge_4_planes_to_big(dst_plane, dst_pitch, src_plane, mv_plane);
                 }
                 Subpel::Quarter => {
-                    merge_16_planes_to_big(dst_plane, dst_pitch, src_plane, mv_plane);
+                    merge::merge_16_planes_to_big(dst_plane, dst_pitch, src_plane, mv_plane);
                 }
                 Subpel::Full => unreachable!(),
             }

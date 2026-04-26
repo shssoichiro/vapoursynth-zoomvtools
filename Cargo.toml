@@ -110,6 +110,11 @@ required-features = ["bench"]
 
 [[bench]]
 harness = false
+name = "merge_planes"
+required-features = ["bench"]
+
+[[bench]]
+harness = false
 name = "dct"
 required-features = ["bench"]
 

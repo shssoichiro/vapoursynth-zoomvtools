@@ -3,6 +3,9 @@ mod mv_analyse;
 mod mv_block_fps;
 mod mv_compensate;
 mod mv_degrain;
+#[cfg(feature = "bench")]
+pub mod mv_finest;
+#[cfg(not(feature = "bench"))]
 mod mv_finest;
 mod mv_flow;
 mod mv_flow_blur;
