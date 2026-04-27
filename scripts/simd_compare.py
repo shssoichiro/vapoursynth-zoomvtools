@@ -23,6 +23,7 @@ RUNS: list[tuple[str, str, str]] = [
     ("znver4 avx2", "znver4", "bench,static_simd,experimental,avx2"),
     ("znver4 avx512", "znver4", "bench,static_simd,experimental,avx512"),
 ]
+AVX512_LABEL = "znver4 avx512"
 UNIT_TO_NS = {
     "ns": 1.0,
     "us": 1_000.0,
@@ -216,10 +217,19 @@ def maybe_reexec_under_systemd_inhibit(argv: Sequence[str]) -> None:
     os.execvpe(systemd_inhibit, command, env)
 
 
+def select_runs(*, include_avx512: bool) -> list[tuple[str, str, str]]:
+    """Return benchmark matrix, optionally excluding AVX-512 runs."""
+    if include_avx512:
+        return RUNS
+
+    return [run for run in RUNS if run[0] != AVX512_LABEL]
+
+
 def render_html(
     rows: list[str],
     results: dict[str, dict[str, float]],
     *,
+    runs: Sequence[tuple[str, str, str]],
     suite: str | None,
 ) -> str:
     """Render a self-contained dark-theme HTML report."""
@@ -233,7 +243,7 @@ def render_html(
         benchmark_results = results.get(benchmark, {})
         baseline = benchmark_results.get(BASELINE_LABEL)
 
-        for column, _, _ in RUNS:
+        for column, _, _ in runs:
             value = benchmark_results.get(column)
             if value is None:
                 cells.append('<td><span class="missing">&mdash;</span></td>')
@@ -258,6 +268,10 @@ def render_html(
             )
 
         body_rows.append(f"<tr>{''.join(cells)}</tr>")
+
+    header_cells = "\n".join(
+        f"          <th>{html.escape(label)}</th>" for label, _, _ in runs
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -333,11 +347,7 @@ def render_html(
       <thead>
         <tr>
           <th>Benchmark</th>
-          <th>znver3 scalar</th>
-          <th>znver3 avx2</th>
-          <th>znver4 scalar</th>
-          <th>znver4 avx2</th>
-          <th>znver4 avx512</th>
+{header_cells}
         </tr>
       </thead>
       <tbody>
@@ -368,6 +378,11 @@ def build_argument_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip Linux systemd-inhibit re-exec wrapper",
     )
+    parser.add_argument(
+        "--no512",
+        action="store_true",
+        help="Skip znver4 AVX-512 benchmark run and report column",
+    )
     return parser
 
 
@@ -378,6 +393,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = build_argument_parser()
     args = parser.parse_args(args_list[1:])
+    runs = select_runs(include_avx512=not args.no512)
 
     repo_root = Path(__file__).resolve().parent.parent
     rows: list[str] = []
@@ -387,7 +403,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         (repo_root / ".cargo").mkdir(parents=True, exist_ok=True)
-        for current_label, cpu, features in RUNS:
+        for current_label, cpu, features in runs:
             if cpu != current_cpu:
                 write_cargo_config(repo_root, cpu)
                 current_cpu = cpu
@@ -421,7 +437,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     output_path = args.output if args.output.is_absolute() else repo_root / args.output
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
-        render_html(rows, results, suite=args.suite),
+        render_html(rows, results, runs=runs, suite=args.suite),
         encoding="utf-8",
     )
     print(f"Wrote report to {output_path} ({len(rows)} benchmarks).")
