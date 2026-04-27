@@ -21,7 +21,7 @@ RUNS: list[tuple[str, str, str]] = [
     ("znver3 avx2", "znver3", "bench,static_simd,experimental,avx2"),
     ("znver4 scalar", "native", "bench,static_simd,experimental"),
     ("znver4 avx2", "native", "bench,static_simd,experimental,avx2"),
-    ("znver4 avx512", "znver4", "bench,static_simd,experimental,avx512"),
+    ("znver4 avx512", "native", "bench,static_simd,experimental,avx512"),
 ]
 AVX512_LABEL = "znver4 avx512"
 UNIT_TO_NS = {
