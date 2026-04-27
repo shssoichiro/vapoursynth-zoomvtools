@@ -165,3 +165,5 @@ python scripts/benchmark.py super
 **FlowBlur parity behavior:** `FlowBlur` frame scheduling must request backward vectors from `mvbw` at `n - delta` and forward vectors from `mvfw` at `n + delta`, and only when both offsets stay in range. Runtime fallback must return source frame when either direction is unusable (scene change) or ref offsets are out of range, matching C `MVFlowBlur.c`.
 
 **FlowInter >8-bit scene-change test caveat:** In synthetic scene-change scripts with `blend=0` and very low scene thresholds, C `core.mv.FlowInter` may differ from source for 10/16-bit clips (while still matching Rust parity). Keep strict `src == flowinter` fallback assertions limited to 8-bit unless test setup is revised.
+
+**GitLab tag releases:** `.gitlab-ci.yml` tag pipelines build Linux and Windows release libraries in generic and `znver3` variants, upload them to GitLab Generic Package Registry, and attach those package URLs to the GitLab release for the tag. Windows release jobs require a Windows runner plus VapourSynth SDK link libraries available through `VAPOURSYNTH_LIB_DIR`.

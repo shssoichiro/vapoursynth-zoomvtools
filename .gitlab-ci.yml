@@ -2,6 +2,7 @@ workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: "$CI_COMMIT_TAG"
     - when: never
 
 variables:
@@ -11,6 +12,8 @@ variables:
   CARGO_TARGET_DIR: "$CI_PROJECT_DIR/target"
   CARGO_TERM_COLOR: always
   RUST_VERSION: 1.95.0
+  RELEASE_PACKAGE_NAME: "vapoursynth-zoomvtools"
+  RELEASE_PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${RELEASE_PACKAGE_NAME}/${CI_COMMIT_TAG}"
 
 default:
   image: "$ARCHLINUX_IMAGE"
@@ -18,9 +21,14 @@ default:
 
 stages:
   - validate
+  - build
+  - upload
+  - release
 
 .rust-job:
   stage: validate
+  tags:
+    - my-linux
   before_script:
     # Arch official images strip pacman's local signing key, so CI must initialize it first.
     - pacman-key --init
@@ -57,10 +65,56 @@ stages:
       - target/
     policy: pull-push
 
+.validate-rules:
+  rules:
+    - if: "$CI_COMMIT_TAG"
+      when: never
+    - when: on_success
+
+.release-rules:
+  rules:
+    - if: "$CI_COMMIT_TAG"
+    - when: never
+
+.windows-release-job:
+  inherit:
+    default: false
+  interruptible: true
+  tags:
+    - saas-windows-medium-amd64
+  before_script:
+    - |
+      if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        Invoke-WebRequest -Uri "https://win.rustup.rs/x86_64" -OutFile "rustup-init.exe"
+        $rustup = Start-Process -FilePath ".\rustup-init.exe" -ArgumentList "-y", "--default-toolchain", "$env:RUST_VERSION", "--profile", "minimal" -Wait -PassThru
+        if ($rustup.ExitCode -ne 0) {
+          throw "rustup-init failed with exit code $($rustup.ExitCode)"
+        }
+      }
+    - |
+      $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+      if (Test-Path $cargoBin) {
+        $env:Path = "$cargoBin;$env:Path"
+      }
+    - rustup toolchain install $env:RUST_VERSION --profile minimal
+    - rustup default $env:RUST_VERSION
+    - rustc --version
+    - cargo --version
+    - '$env:VAPOURSYNTH_VERSION = "R74"'
+    - '$env:VAPOURSYNTH_INSTALLER = "VapourSynth-x64-$env:VAPOURSYNTH_VERSION.exe"'
+    - 'Invoke-WebRequest -Uri "https://github.com/vapoursynth/vapoursynth/releases/download/$env:VAPOURSYNTH_VERSION/$env:VAPOURSYNTH_INSTALLER" -OutFile $env:VAPOURSYNTH_INSTALLER'
+    - |
+      $installer = Start-Process -FilePath $env:VAPOURSYNTH_INSTALLER -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/COMPONENTS=vscore,sdk" -Wait -PassThru
+      if ($installer.ExitCode -ne 0) {
+        throw "VapourSynth installer failed with exit code $($installer.ExitCode)"
+      }
+    - '$env:VAPOURSYNTH_LIB_DIR = "C:\Program Files\VapourSynth\sdk\lib64"'
+
 fmt:
   extends:
     - .rust-job
     - .cache-pull
+    - .validate-rules
   script:
     - cargo fmt --check
 
@@ -68,6 +122,7 @@ clippy-default:
   extends:
     - .rust-job
     - .cache-push
+    - .validate-rules
   script:
     - cargo clippy -- -D warnings
 
@@ -75,6 +130,7 @@ clippy-no-default-features:
   extends:
     - .rust-job
     - .cache-pull
+    - .validate-rules
   script:
     - cargo clippy --no-default-features -- -D warnings
 
@@ -82,6 +138,7 @@ clippy-avx2-only:
   extends:
     - .rust-job
     - .cache-pull
+    - .validate-rules
   script:
     - cargo clippy --no-default-features --features avx2 -- -D warnings
 
@@ -89,6 +146,7 @@ clippy-static-simd:
   extends:
     - .rust-job
     - .cache-pull
+    - .validate-rules
   script:
     - cargo clippy --features static_simd -- -D warnings
 
@@ -96,6 +154,7 @@ clippy-tests:
   extends:
     - .rust-job
     - .cache-pull
+    - .validate-rules
   script:
     - cargo clippy --tests -- -D warnings
 
@@ -103,6 +162,7 @@ bench-build:
   extends:
     - .rust-job
     - .cache-pull
+    - .validate-rules
   script:
     - cargo bench --features bench --no-run
 
@@ -110,6 +170,7 @@ coverage-codecov:
   extends:
     - .rust-job
     - .cache-pull
+    - .validate-rules
   script:
     - cargo llvm-cov --codecov --output-path codecov.json --ignore-filename-regex tests\.rs
     # GitLab secret required: add CODECOV_TOKEN under Settings > CI/CD > Variables.
@@ -132,3 +193,117 @@ coverage-codecov:
     paths:
       - codecov.json
     expire_in: 1 week
+
+build-linux-release:
+  extends:
+    - .rust-job
+    - .cache-pull
+    - .release-rules
+  stage: build
+  parallel:
+    matrix:
+      - RELEASE_VARIANT: "linux-x86_64"
+        RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64.so"
+        RELEASE_RUSTFLAGS: ""
+      - RELEASE_VARIANT: "linux-x86_64-znver3"
+        RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64-znver3.so"
+        RELEASE_RUSTFLAGS: "-C target-cpu=znver3"
+  script:
+    - |
+      if [ -n "$RELEASE_RUSTFLAGS" ]; then
+        export RUSTFLAGS="$RELEASE_RUSTFLAGS"
+      fi
+    - cargo build --release
+    - mkdir -p "dist/${RELEASE_VARIANT}"
+    - cp target/release/libvapoursynth_zoomvtools.so "dist/${RELEASE_VARIANT}/${RELEASE_OUTPUT}"
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+build-windows-release:
+  extends:
+    - .windows-release-job
+    - .release-rules
+  stage: build
+  parallel:
+    matrix:
+      - RELEASE_VARIANT: "windows-x86_64"
+        RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64.dll"
+        RELEASE_RUSTFLAGS: ""
+      - RELEASE_VARIANT: "windows-x86_64-znver3"
+        RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64-znver3.dll"
+        RELEASE_RUSTFLAGS: "-C target-cpu=znver3"
+  script:
+    - |
+      if ($env:RELEASE_RUSTFLAGS) {
+        $env:RUSTFLAGS = $env:RELEASE_RUSTFLAGS
+      }
+    - cargo build --release
+    - New-Item -ItemType Directory -Force -Path (Join-Path dist $env:RELEASE_VARIANT)
+    - Copy-Item target\release\vapoursynth_zoomvtools.dll (Join-Path (Join-Path dist $env:RELEASE_VARIANT) $env:RELEASE_OUTPUT)
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+upload-release-assets:
+  extends:
+    - .release-rules
+  stage: upload
+  image:
+    name: curlimages/curl:8.19.0
+    entrypoint:
+      - ""
+  needs:
+    - job: build-linux-release
+      artifacts: true
+    - job: build-windows-release
+      artifacts: true
+  script:
+    - |
+      find dist -type f | sort | while read -r file; do
+        if [ ! -f "$file" ]; then
+          continue
+        fi
+
+        filename=$(basename "$file")
+        curl --fail --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+          --upload-file "$file" \
+          "${RELEASE_PACKAGE_REGISTRY_URL}/${filename}"
+      done
+
+publish-release:
+  extends:
+    - .release-rules
+  stage: release
+  image:
+    name: registry.gitlab.com/gitlab-org/cli:v1.93.0
+    entrypoint:
+      - ""
+  variables:
+    GITLAB_TOKEN: "$CI_JOB_TOKEN"
+    GITLAB_HOST: "$CI_SERVER_HOST"
+    GLAB_ENABLE_CI_AUTOLOGIN: "true"
+  needs:
+    - upload-release-assets
+  script:
+    - |
+      linux_generic="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64.so"
+      linux_znver3="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64-znver3.so"
+      windows_generic="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64.dll"
+      windows_znver3="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64-znver3.dll"
+      asset_links=$(cat <<EOF
+      [
+        {"name":"Windows generic x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${windows_generic}","link_type":"package"},
+        {"name":"Windows znver3 x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${windows_znver3}","link_type":"package"},
+        {"name":"Linux generic x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${linux_generic}","link_type":"package"},
+        {"name":"Linux znver3 x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${linux_znver3}","link_type":"package"}
+      ]
+      EOF
+      )
+      glab release create "$CI_COMMIT_TAG" \
+        --repo "$CI_PROJECT_PATH" \
+        --name "Release $CI_COMMIT_TAG" \
+        --notes "Release $CI_COMMIT_TAG" \
+        --assets-links "$asset_links"
