@@ -36,10 +36,20 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
     _bits_per_sample: NonZeroU8,
 ) {
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+    if crate::util::has_avx512_znver5() {
+        // PERF(znver5): 5% faster than AVX2 on test machine
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
+        }
+        return;
+    }
+
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512_skylake() {
         cfg_select! {
             feature = "experimental" => {
-                // TODO: 10% slower than scalar on test machine for 10-bit
+                // TODO(znver4): 10% slower than scalar on test machine for 10-bit
                 // SAFETY: We check for AVX-512 first
                 unsafe {
                     avx512::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
@@ -48,7 +58,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
             }
             _ => {
                 if size_of::<T>() == 1  {
-                    // PERF: Equivalent to AVX2 on test machine
+                    // PERF(znver4): Equivalent to AVX2 on test machine
                     // SAFETY: We check for AVX-512 first
                     unsafe {
                         avx512::refine_horizontal_bilinear(dest, src, pitch, width, height, _bits_per_sample);
@@ -190,7 +200,7 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
             }
              _ => {
                 if size_of::<T>() == 2  {
-                    // PERF: 0-%% faster than AVX2 on test machine for 10-bit
+                    // PERF: 0-5% faster than AVX2 on test machine for 10-bit
                     // SAFETY: We check for AVX-512 first
                     unsafe {
                         avx512::refine_diagonal_bilinear(dest, src, pitch, width, height, _bits_per_sample);

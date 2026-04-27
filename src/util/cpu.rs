@@ -36,7 +36,7 @@ pub const fn has_avx512_skylake() -> bool {
 // Feature set supported by Ice Lake, Tiger Lake, Rocket Lake, Zen 4, and Zen 5
 #[cfg(all(feature = "avx512", not(feature = "static_simd")))]
 #[must_use]
-pub fn cpuid_avx512_znver4() -> bool {
+pub fn has_avx512_znver4() -> bool {
     has_avx512_skylake()
         && is_x86_feature_detected!("avx512vpopcntdq")
         && is_x86_feature_detected!("avx512ifma")
@@ -71,14 +71,12 @@ pub const fn has_avx512_znver4() -> bool {
 // performant on Zen 5's full-width AVX-512 pipeline, but not on Zen 4's half-width pipeline.
 #[cfg(all(feature = "avx512", not(feature = "static_simd")))]
 #[must_use]
-#[expect(dead_code)]
-pub fn cpuid_avx512_znver5() -> bool {
-    cpuid_avx512_znver4() && is_x86_feature_detected!("avx512vp2intersect")
+pub fn has_avx512_znver5() -> bool {
+    has_avx512_znver4() && is_x86_feature_detected!("avx512vp2intersect")
 }
 
 #[cfg(all(feature = "avx512", feature = "static_simd"))]
 #[must_use]
-#[expect(dead_code)]
 pub const fn has_avx512_znver5() -> bool {
     has_avx512_znver4() && cfg!(target_feature = "avx512vp2intersect",)
 }

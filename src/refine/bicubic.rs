@@ -42,9 +42,12 @@ pub fn refine_horizontal_bicubic<T: Pixel>(
 
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512_skylake() {
-        // PERF: 3-5% faster than AVX2 for 8-bit
-        // PERF: 5-10% faster than AVX2 for 9-15-bit
-        // PERF: Equivalent to AVX2 for 16-bit
+        // PERF(znver4): 3-5% faster than AVX2 for 8-bit
+        // PERF(znver4): 5-10% faster than AVX2 for 9-15-bit
+        // PERF(znver4): Equivalent to AVX2 for 16-bit
+        // PERF(znver5): 3-5% faster than AVX2 for 8-bit
+        // PERF(znver5): 5-10% faster than AVX2 for 9-15-bit
+        // PERF(znver5): 15% faster than AVX2 for 16-bit
         // SAFETY: We check for AVX-512 first
         unsafe {
             avx512::refine_horizontal_bicubic(dest, src, pitch, width, height, bits_per_sample);
@@ -98,6 +101,18 @@ pub fn refine_vertical_bicubic<T: Pixel>(
     );
 
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+    if crate::util::has_avx512_znver5() {
+        // PERF(znver5): 15% faster than AVX2 for 8-bit
+        // PERF(znver5): 15% faster than AVX2 for 9-15-bit
+        // PERF(znver5): 35% faster than AVX2 for 16-bit
+        // SAFETY: We check for AVX-512 first
+        unsafe {
+            avx512::refine_vertical_bicubic(dest, src, pitch, width, height, bits_per_sample);
+        }
+        return;
+    }
+
+    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512_skylake() {
         cfg_select! {
             feature = "experimental" => {
@@ -108,9 +123,9 @@ pub fn refine_vertical_bicubic<T: Pixel>(
                 return;
             }
             _ => {
-                // PERF: 3-5% faster than AVX2 for 8-bit
-                // PERF: 5-10% faster than AVX2 for 9-15-bit
-                // TODO: 10% slower than AVX2 for 16-bit
+                // PERF(znver4): 3-5% faster than AVX2 for 8-bit
+                // PERF(znver4): 5-10% faster than AVX2 for 9-15-bit
+                // TODO(znver4): 10% slower than AVX2 for 16-bit
                 if size_of::<T>() == 1 || bits_per_sample.get() < 16 {
                     // SAFETY: We check for AVX-512 first
                     unsafe {
