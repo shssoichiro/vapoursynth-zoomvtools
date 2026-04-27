@@ -13,18 +13,6 @@ pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
     window: *const u16,
     window_stride: NonZeroUsize,
 ) {
-    if WIDTH < 16 {
-        // PERF: Benchmarked to be faster than SIMD implementation.
-        return super::rust::overlaps_u8::<WIDTH, HEIGHT>(
-            dest,
-            dest_stride_bytes,
-            src,
-            src_stride_bytes,
-            window,
-            window_stride,
-        );
-    }
-
     let dest_stride = dest_stride_bytes.get();
     let src_stride = src_stride_bytes.get();
     let window_stride = window_stride.get();
@@ -86,18 +74,6 @@ pub(super) unsafe fn overlaps_u16<const WIDTH: usize, const HEIGHT: usize>(
     window: *const u16,
     window_stride: NonZeroUsize,
 ) {
-    if WIDTH < 16 {
-        // PERF: Benchmarked to be faster than SIMD implementation.
-        return super::rust::overlaps_u16::<WIDTH, HEIGHT>(
-            dest,
-            dest_stride_bytes,
-            src,
-            src_stride_bytes,
-            window,
-            window_stride,
-        );
-    }
-
     let dest_stride = dest_stride_bytes.get();
     let src_stride = src_stride_bytes.get();
     let window_stride = window_stride.get();
