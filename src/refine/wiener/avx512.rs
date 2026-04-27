@@ -9,7 +9,7 @@ use std::{
 
 use crate::util::Pixel;
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 pub(super) fn refine_horizontal_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -43,7 +43,7 @@ pub(super) fn refine_horizontal_wiener<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 pub(super) fn refine_vertical_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -77,7 +77,7 @@ pub(super) fn refine_vertical_wiener<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn refine_vertical_wiener_u8(
     src: *const u8,
     dest: *mut u8,
@@ -257,7 +257,7 @@ unsafe fn refine_vertical_wiener_u8(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn refine_vertical_wiener_u16(
     src: *const u16,
     dest: *mut u16,
@@ -464,7 +464,7 @@ unsafe fn refine_vertical_wiener_u16(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn refine_horizontal_wiener_u8(
     mut src: *const u8,
     mut dest: *mut u8,
@@ -558,7 +558,7 @@ unsafe fn refine_horizontal_wiener_u8(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn refine_horizontal_wiener_u16(
     src: *const u16,
     dest: *mut u16,
@@ -735,7 +735,7 @@ unsafe fn refine_horizontal_wiener_u16(
 }
 
 #[inline]
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn apply_wiener_kernel_u8_fast_zmm(
     m0_bytes: __m512i,
     m1_bytes: __m512i,
@@ -780,7 +780,7 @@ unsafe fn apply_wiener_kernel_u8_fast_zmm(
 }
 
 #[inline]
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn apply_wiener_kernel_u16_fast_zmm(
     m0: __m512i,
     m1: __m512i,
@@ -825,7 +825,7 @@ unsafe fn apply_wiener_kernel_u16_fast_zmm(
 }
 
 #[inline]
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn apply_wiener_kernel_u16_zmm(
     m0: __m512i,
     m1: __m512i,

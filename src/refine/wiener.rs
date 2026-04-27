@@ -43,7 +43,7 @@ pub fn refine_horizontal_wiener<T: Pixel>(
     );
 
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() {
+    if crate::util::has_avx512_skylake() {
         cfg_select! {
             feature = "experimental" => {
                 // SAFETY: We check for AVX-512 first
@@ -114,7 +114,7 @@ pub fn refine_vertical_wiener<T: Pixel>(
     );
 
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() {
+    if crate::util::has_avx512_skylake() {
         cfg_select! {
             feature = "experimental" => {
                 // SAFETY: We check for AVX-512 first

@@ -10,7 +10,7 @@ use crate::util::Pixel;
 
 #[cfg(test)]
 #[must_use]
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 pub(super) unsafe fn get_sad<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -348,7 +348,7 @@ pub(super) unsafe fn get_sad<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn horizontal_sum_u64_zmm(sum: __m512i) -> u64 {
     let sum256 = _mm256_add_epi64(
         _mm512_castsi512_si256(sum),
@@ -362,7 +362,7 @@ unsafe fn horizontal_sum_u64_zmm(sum: __m512i) -> u64 {
     _mm_cvtsi128_si64(_mm_add_epi64(sum128, high)) as u64
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn widen_u32_pairwise_to_u64(sum: __m512i) -> (__m512i, __m512i) {
     let zero = _mm512_setzero_si512();
     (
@@ -371,14 +371,14 @@ unsafe fn widen_u32_pairwise_to_u64(sum: __m512i) -> (__m512i, __m512i) {
     )
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 unsafe fn sum_u32_to_u64(sum: __m512i) -> u64 {
     let (lo, hi) = widen_u32_pairwise_to_u64(sum);
     horizontal_sum_u64_zmm(_mm512_add_epi64(lo, hi))
 }
 
 #[must_use]
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,
@@ -463,7 +463,7 @@ pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
 }
 
 #[must_use]
-#[target_feature(enable = "avx2,avx512f,avx512bw,avx512dq,avx512vl,avx512cd,avx512ifma")]
+#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 pub(crate) unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
     src_pitch: NonZeroUsize,

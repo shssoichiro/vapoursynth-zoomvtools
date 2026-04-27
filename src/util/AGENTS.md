@@ -11,7 +11,7 @@ Performance utility layer: typed function-pointer dispatch, pixel abstraction, C
 ```
 src/util/
 ├── block_functions.rs   # Function pointer aliases + BlockFunctions table
-├── cpu.rs               # Runtime CPU feature checks (has_avx2 / has_avx512icl)
+├── cpu.rs               # Runtime CPU feature checks (has_avx2 / has_avx512)
 ├── math.rs              # Math facade re-exports
 ├── math/                # Low-level math helpers, intrinsics glue
 ├── plane.rs             # Plane-oriented helpers for filters/search
@@ -21,14 +21,14 @@ src/util/
 
 ## WHERE TO LOOK
 
-| Task                      | Location                         | Notes                               |
-| ------------------------- | -------------------------------- | ----------------------------------- |
-| SAD function selection    | `block_functions.rs`, `../sad/`  | `SadFn` typedef + kernel providers  |
-| SATD function selection   | `block_functions.rs`, `../satd/` | `SatdFn` typedef + kernel providers |
-| Luma sum selection        | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels   |
-| Pixel trait + conversions | `util.rs`                        | Generic pixel API for `u8`/`u16`    |
+| Task                      | Location                         | Notes                                   |
+| ------------------------- | -------------------------------- | --------------------------------------- |
+| SAD function selection    | `block_functions.rs`, `../sad/`  | `SadFn` typedef + kernel providers      |
+| SATD function selection   | `block_functions.rs`, `../satd/` | `SatdFn` typedef + kernel providers     |
+| Luma sum selection        | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels       |
+| Pixel trait + conversions | `util.rs`                        | Generic pixel API for `u8`/`u16`        |
 | CPU feature detection     | `cpu.rs`                         | AVX2/AVX-512 feature + capability gates |
-| Debug-checked indexing    | `util.rs`                        | `get_dbg()` / `get_dbg_mut()`       |
+| Debug-checked indexing    | `util.rs`                        | `get_dbg()` / `get_dbg_mut()`           |
 
 ## CONVENTIONS (UTIL-SPECIFIC)
 

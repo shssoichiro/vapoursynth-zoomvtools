@@ -26,7 +26,7 @@ pub type SadFn = unsafe fn(
 #[must_use]
 pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn {
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() {
+    if crate::util::has_avx512_skylake() {
         match (size_of::<T>(), width.get(), height.get()) {
             // TODO: 5% slower than scalar
             #[cfg(feature = "experimental")]

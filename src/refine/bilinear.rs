@@ -36,7 +36,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
     _bits_per_sample: NonZeroU8,
 ) {
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() {
+    if crate::util::has_avx512_skylake() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 10% slower than scalar on test machine for 10-bit
@@ -111,7 +111,7 @@ pub fn refine_vertical_bilinear<T: Pixel>(
     _bits_per_sample: NonZeroU8,
 ) {
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() {
+    if crate::util::has_avx512_skylake() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 40% slower than scalar on test machine for 8-bit
@@ -178,7 +178,7 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
     _bits_per_sample: NonZeroU8,
 ) {
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512icl() {
+    if crate::util::has_avx512_skylake() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 40% slower than scalar for 8-bit

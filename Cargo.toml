@@ -122,7 +122,6 @@ required-features = ["bench"]
 anyhow = "1.0.98"
 bitflags = "2.9.1"
 coz = { version = "0.1.3", optional = true }
-cpufeatures = "0.3.0"
 fftw = "0.8.0"
 itertools = "0.14.0"
 num-traits = "0.2.19"
