@@ -63,7 +63,7 @@ stages:
       - .cargo/git/
       - .rustup/
       - target/
-    policy: pull-push
+    policy: pull
 
 .validate-rules:
   rules:
