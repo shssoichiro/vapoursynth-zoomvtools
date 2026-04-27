@@ -199,39 +199,26 @@ pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> O
             (1, 8, 8) => return avx2::overlaps_u8::<8, 8>,
             #[cfg(feature = "experimental")]
             (1, 8, 16) => return avx2::overlaps_u8::<8, 16>,
-            // TODO: 10% slower than scalar on test machine
-            #[cfg(feature = "experimental")]
+            // PERF: equivalent to scalar on test machine
             (1, 16, 1) => return avx2::overlaps_u8::<16, 1>,
-            #[cfg(feature = "experimental")]
             (1, 16, 2) => return avx2::overlaps_u8::<16, 2>,
-            #[cfg(feature = "experimental")]
             (1, 16, 4) => return avx2::overlaps_u8::<16, 4>,
-            #[cfg(feature = "experimental")]
             (1, 16, 8) => return avx2::overlaps_u8::<16, 8>,
-            #[cfg(feature = "experimental")]
             (1, 16, 16) => return avx2::overlaps_u8::<16, 16>,
-            #[cfg(feature = "experimental")]
             (1, 16, 32) => return avx2::overlaps_u8::<16, 32>,
-            // PERF: 70% faster than scalar on test machine
+            // PERF: 80% faster than scalar on test machine
             (1, 32, 8) => return avx2::overlaps_u8::<32, 8>,
             (1, 32, 16) => return avx2::overlaps_u8::<32, 16>,
             (1, 32, 32) => return avx2::overlaps_u8::<32, 32>,
             (1, 32, 64) => return avx2::overlaps_u8::<32, 64>,
-            // TODO: 50% slower than scalar on test machine
-            #[cfg(feature = "experimental")]
+            // PERF: 20% slower than scalar on test machine
             (1, 64, 16) => return avx2::overlaps_u8::<64, 16>,
-            #[cfg(feature = "experimental")]
             (1, 64, 32) => return avx2::overlaps_u8::<64, 32>,
-            #[cfg(feature = "experimental")]
             (1, 64, 64) => return avx2::overlaps_u8::<64, 64>,
-            #[cfg(feature = "experimental")]
             (1, 64, 128) => return avx2::overlaps_u8::<64, 128>,
-            // TODO: 50% slower than scalar on test machine
-            #[cfg(feature = "experimental")]
+            // PERF: 3-10% faster than scalar on test machine
             (1, 128, 32) => return avx2::overlaps_u8::<128, 32>,
-            #[cfg(feature = "experimental")]
             (1, 128, 64) => return avx2::overlaps_u8::<128, 64>,
-            #[cfg(feature = "experimental")]
             (1, 128, 128) => return avx2::overlaps_u8::<128, 128>,
             // PERF: Equivalent to scalar on test machine
             (2, 2, 2) => return avx2::overlaps_u16::<2, 2>,
@@ -240,7 +227,7 @@ pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> O
             (2, 4, 2) => return avx2::overlaps_u16::<4, 2>,
             (2, 4, 4) => return avx2::overlaps_u16::<4, 4>,
             (2, 4, 8) => return avx2::overlaps_u16::<4, 8>,
-            // TODO: 50% slower than scalar on test machine
+            // TODO: 40% slower than scalar on test machine
             #[cfg(feature = "experimental")]
             (2, 8, 1) => return avx2::overlaps_u16::<8, 1>,
             #[cfg(feature = "experimental")]
@@ -333,6 +320,7 @@ pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> O
         (2, 32, 16) => rust::overlaps_u16::<32, 16>,
         (2, 32, 32) => rust::overlaps_u16::<32, 32>,
         (2, 32, 64) => rust::overlaps_u16::<32, 64>,
+        // FIXME: 64 and 128 widths have serious regressions when compiled with znver4
         (2, 64, 16) => rust::overlaps_u16::<64, 16>,
         (2, 64, 32) => rust::overlaps_u16::<64, 32>,
         (2, 64, 64) => rust::overlaps_u16::<64, 64>,

@@ -4,6 +4,25 @@
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[target_feature(enable = "avx2")]
+unsafe fn overlap_u8x8_product(src: *const u8, window: *const u16) -> __m256i {
+    let src = _mm_loadl_epi64(src.cast::<__m128i>());
+    let src = _mm256_cvtepu8_epi32(src);
+    let window = _mm_loadu_si128(window.cast::<__m128i>());
+    let window = _mm256_cvtepu16_epi32(window);
+
+    _mm256_srli_epi32(_mm256_mullo_epi32(src, window), 6)
+}
+
+#[target_feature(enable = "avx2")]
+unsafe fn overlap_u8x16_product(src: *const u8, window: *const u16) -> __m256i {
+    let lo = overlap_u8x8_product(src, window);
+    let hi = overlap_u8x8_product(src.add(8), window.add(8));
+    let packed = _mm256_packus_epi32(lo, hi);
+
+    _mm256_permute4x64_epi64(packed, 0b11_01_10_00)
+}
+
+#[target_feature(enable = "avx2")]
 // NOTE: Ported from C implementation
 pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
@@ -17,8 +36,6 @@ pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
     let src_stride = src_stride_bytes.get();
     let window_stride = window_stride.get();
 
-    let zero128 = _mm_setzero_si128();
-
     for y in 0..HEIGHT {
         let src_row = src.add(y * src_stride);
         let dest_row = dest.add(y * dest_stride).cast::<u16>();
@@ -26,32 +43,22 @@ pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
         let mut x = 0;
 
         while x + 16 <= WIDTH {
-            let s8 = _mm_loadu_si128(src_row.add(x).cast::<__m128i>());
-            let s16 = _mm256_cvtepu8_epi16(s8);
-            let w16 = _mm256_loadu_si256(window_row.add(x).cast::<__m256i>());
-            let d16 = _mm256_loadu_si256(dest_row.add(x).cast::<__m256i>());
-
-            let lo = _mm256_srli_epi16(_mm256_mullo_epi16(s16, w16), 6);
-            let hi = _mm256_slli_epi16(_mm256_mulhi_epi16(s16, w16), 10);
-            let dest = _mm256_adds_epu16(d16, _mm256_or_si256(lo, hi));
+            let product = overlap_u8x16_product(src_row.add(x), window_row.add(x));
+            let dest = _mm256_loadu_si256(dest_row.add(x).cast::<__m256i>());
+            let dest = _mm256_add_epi16(dest, product);
 
             _mm256_storeu_si256(dest_row.add(x).cast::<__m256i>(), dest);
             x += 16;
         }
 
         if x + 8 <= WIDTH {
-            let src = _mm_loadl_epi64(src_row.add(x).cast::<__m128i>());
-            let win = _mm_loadu_si128(window_row.add(x).cast::<__m128i>());
+            let product = overlap_u8x8_product(src_row.add(x), window_row.add(x));
+            let product = _mm_packus_epi32(
+                _mm256_castsi256_si128(product),
+                _mm256_extracti128_si256(product, 1),
+            );
             let dest = _mm_loadu_si128(dest_row.add(x).cast::<__m128i>());
-
-            let src = _mm_unpacklo_epi8(src, zero128);
-
-            let lo = _mm_mullo_epi16(src, win);
-            let hi = _mm_mulhi_epi16(src, win);
-            let lo = _mm_srli_epi16(lo, 6);
-            let hi = _mm_slli_epi16(hi, 10);
-
-            let dest = _mm_adds_epu16(dest, _mm_or_si128(lo, hi));
+            let dest = _mm_add_epi16(dest, product);
             _mm_storeu_si128(dest_row.add(x).cast::<__m128i>(), dest);
 
             x += 8;
