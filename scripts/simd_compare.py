@@ -2,7 +2,6 @@
 """Compare Criterion microbench timings across znver3/znver4 SIMD variants."""
 
 import argparse
-from datetime import datetime
 import html
 import os
 import re
@@ -10,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 CONFIG_TEXT_TEMPLATE = '[build]\nrustflags = ["-C", "target-cpu={cpu}"]'
@@ -19,8 +19,8 @@ BASELINE_LABEL = "znver3 scalar"
 RUNS: list[tuple[str, str, str]] = [
     ("znver3 scalar", "znver3", "bench,static_simd,experimental"),
     ("znver3 avx2", "znver3", "bench,static_simd,experimental,avx2"),
-    ("znver4 scalar", "znver4", "bench,static_simd,experimental"),
-    ("znver4 avx2", "znver4", "bench,static_simd,experimental,avx2"),
+    ("znver4 scalar", "native", "bench,static_simd,experimental"),
+    ("znver4 avx2", "native", "bench,static_simd,experimental,avx2"),
     ("znver4 avx512", "znver4", "bench,static_simd,experimental,avx512"),
 ]
 AVX512_LABEL = "znver4 avx512"
