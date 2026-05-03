@@ -122,7 +122,12 @@ required-features = ["bench"]
 anyhow = "1.0.98"
 bitflags = "2.9.1"
 coz = { version = "0.1.3", optional = true }
-fftw = "0.8.0"
+# TODO: Investigate pure-Rust alternatives
+# The fftw crate is unmaintained,
+# is using an old `thread_local` dependency with an open vulnerability,
+# and fails to build on Windows.
+# We use a fork that resolves these issues.
+fftw = { git = "https://github.com/shssoichiro/fftw" }
 itertools = "0.14.0"
 num-traits = "0.2.19"
 smallvec = "1.15.0"
