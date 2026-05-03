@@ -92,9 +92,17 @@ stages:
         }
       }
     - |
-      $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
-      if (Test-Path $cargoBin) {
-        $env:Path = "$cargoBin;$env:Path"
+      $cargoBin = if ($env:CARGO_HOME) {
+        Join-Path $env:CARGO_HOME "bin"
+      } else {
+        Join-Path $env:USERPROFILE ".cargo\bin"
+      }
+      if (-not (Test-Path $cargoBin)) {
+        throw "Expected cargo bin directory not found at $cargoBin after rustup install"
+      }
+      $env:Path = "$cargoBin;$env:Path"
+      if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+        throw "rustup still not on PATH after prepending $cargoBin"
       }
     - rustup toolchain install $env:RUST_VERSION --profile minimal
     - rustup default $env:RUST_VERSION
