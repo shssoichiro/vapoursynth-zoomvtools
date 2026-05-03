@@ -263,8 +263,9 @@ publish-release:
     entrypoint:
       - ""
   variables:
-    GITLAB_TOKEN: "$CI_JOB_TOKEN"
-    GITLAB_HOST: "$CI_SERVER_HOST"
+    # RATIONALE: Auto-login uses CI_JOB_TOKEN via JOB-TOKEN header.
+    # Setting GITLAB_TOKEN here overrides auto-login and sends
+    # PRIVATE-TOKEN instead, which fails with 403 on release creation.
     GLAB_ENABLE_CI_AUTOLOGIN: "true"
   needs:
     - upload-release-assets
@@ -284,7 +285,6 @@ publish-release:
       EOF
       )
       glab release create "$CI_COMMIT_TAG" \
-        --repo "$CI_PROJECT_PATH" \
         --name "Release $CI_COMMIT_TAG" \
         --notes "Release $CI_COMMIT_TAG" \
         --assets-links "$asset_links"
