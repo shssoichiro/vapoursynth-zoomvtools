@@ -93,8 +93,8 @@ stages:
 
 fmt:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .validate-rules
   script:
     - cargo fmt --check
@@ -109,48 +109,48 @@ clippy-default:
 
 clippy-no-default-features:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .validate-rules
   script:
     - cargo clippy --no-default-features -- -D warnings
 
 clippy-avx2-only:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .validate-rules
   script:
     - cargo clippy --no-default-features --features avx2 -- -D warnings
 
 clippy-static-simd:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .validate-rules
   script:
     - cargo clippy --features static_simd -- -D warnings
 
 clippy-tests:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .validate-rules
   script:
     - cargo clippy --tests -- -D warnings
 
 bench-build:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .validate-rules
   script:
     - cargo bench --features bench --no-run
 
 coverage-codecov:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .validate-rules
   script:
     - cargo llvm-cov --codecov --output-path codecov.json --ignore-filename-regex tests\.rs
@@ -177,8 +177,8 @@ coverage-codecov:
 
 build-linux-release:
   extends:
-    - .rust-job
     - .cache-pull
+    - .rust-job
     - .release-rules
   stage: build
   parallel:
@@ -204,8 +204,8 @@ build-linux-release:
 
 build-windows-release:
   extends:
-    - .rust-windows-cross-job
     - .cache-pull
+    - .rust-windows-cross-job
     - .release-rules
   parallel:
     matrix:
