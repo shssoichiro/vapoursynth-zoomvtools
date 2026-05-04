@@ -127,7 +127,7 @@ coz = { version = "0.1.3", optional = true }
 # is using an old `thread_local` dependency with an open vulnerability,
 # and fails to build on Windows.
 # We use a fork that resolves these issues.
-fftw = { git = "https://github.com/shssoichiro/fftw" }
+fftw = { git = "https://github.com/shssoichiro/fftw", default-features = false }
 itertools = "0.14.0"
 num-traits = "0.2.19"
 smallvec = "1.15.0"
@@ -147,12 +147,13 @@ rand = "0.10.1"
 rand_xoshiro = "0.8.0"
 
 [features]
-default = ["avx2", "avx512"]
+default = ["avx2", "avx512", "fftw/source"]
 avx2 = []
 avx512 = ["avx2"]
 # Statically compile the best SIMD variant supported by the current system
 # instead of using runtime CPU detection
 static_simd = []
+system_fftw = ["fftw/system"]
 bench = []
 e2e = []
 tracing = ["dep:tracing", "dep:tracing-perfetto", "dep:tracing-subscriber"]

@@ -19,7 +19,7 @@ codecov-upload:
 
 # Install optimized release build
 install:
-    RUSTFLAGS="-C target-cpu=native" cargo build --release --features static_simd
+    RUSTFLAGS="-C target-cpu=native" cargo build --release --no-default-features --features static_simd,avx512,system_fftw
     sudo cp target/release/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/libzoomvtools.so
 
 # Install debug build
@@ -29,12 +29,12 @@ install-debug:
 
 # Install release-with-debuginfo build
 install-relwithdebug:
-    RUSTFLAGS="-C target-cpu=native -C force-frame-pointers=yes" cargo build --profile relwithdebug --features static_simd
+    RUSTFLAGS="-C target-cpu=native -C force-frame-pointers=yes" cargo build --profile relwithdebug --no-default-features --features static_simd,avx512,system_fftw
     sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/libzoomvtools.so
 
 # Install release build with tracing
 install-tracing:
-    cargo build --release --features static_simd,tracing
+    cargo build --release --no-default-features --features static_simd,avx512,system_fftw,tracing
     sudo cp target/release/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/libzoomvtools.so
 
 # Run the benchmark suite
