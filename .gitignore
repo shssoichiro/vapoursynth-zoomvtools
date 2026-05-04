@@ -19,3 +19,4 @@ __pycache__
 *.data
 *.data.old
 simd_compare.html
+codecov.json
