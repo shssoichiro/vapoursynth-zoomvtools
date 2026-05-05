@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use vapoursynth::{
     api::API,
     format::{FormatID, PresetFormat},
@@ -28,9 +28,7 @@ clip.set_output()
 "#,
     );
 
-    Ok(Environment::from_script(&script).context(
-        "failed to initialize VapourSynth test environment from script; verify libvapoursynth-script.so, Python vapoursynth module, and VSSCRIPT_PATH",
-    )?)
+    Ok(Environment::from_script(&script)?)
 }
 
 fn fake_group_of_planes(blk_x: usize, blk_y: usize, vectors: &[(i32, i32)]) -> FakeGroupOfPlanes {

@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use vapoursynth::{
     format::{FormatID, PresetFormat},
     prelude::Environment,
@@ -43,9 +43,7 @@ clip.set_output()
 "#,
     );
 
-    let env = Environment::from_script(&script).context(
-        "failed to initialize VapourSynth test environment from script; verify libvapoursynth-script.so, Python vapoursynth module, and VSSCRIPT_PATH",
-    )?;
+    let env = Environment::from_script(&script)?;
     Ok(env)
 }
 
