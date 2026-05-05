@@ -16,7 +16,11 @@ Zoomy MV tools, written in Rust.
 
 ## Installation
 
-The latest release tag will contain compiled libraries for Windows and Linux. Each will have a Generic x86_64 and a Zen3 Optimized version. Download the one best suited for your machine (Zen3 = Ryzen 5xxx or newer) and place it in your Vapoursynth libraries folder.
+The latest release tag will contain compiled libraries for Windows and Linux.
+
+**Linux users**: Download the `.so` library and place it in your VapourSynth plugins folder. You will also need to install the `fftw` library, which is most easily obtainable via your system package manager.
+
+**Windows users**: Download the `.zip` archive and extract the files. You will need to copy the `zoomvtools` dll and the two `fftw` dlls to your VapourSynth plugins folder.
 
 ## Optimized Compilation
 
@@ -30,7 +34,7 @@ RUSTFLAGS="-C target-cpu=native" cargo build --release --features static_simd
 
 After this is complete, you can copy the built library from `target/release/libvapoursynth_zoomvtools.{so|dll}` (depending on OS) to your Vapoursynth libraries folder.
 
-Because this enables optimizations targeted for your specific CPU, it may have worse performance or not run at all on other CPUs, so it is not recommended to redistribute libraries build with these optimizations unless you know what you are doing.
+Because this enables optimizations targeted for your specific CPU, it may have worse performance or not run at all on other CPUs, so it is not recommended to redistribute libraries build with these optimizations unless you know what you are doing. To compile a generic, distributable library, omit the `RUSTFLAGS` and `--features static_simd` portions of the build command.
 
 ## AI Disclosure
 

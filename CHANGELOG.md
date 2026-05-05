@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 1.0.0-a
+
+- Fixes to instructions and published libraries for Windows users. No functional changes.
+
 ## Version 1.0.0
 
 - Initial release, all filters ported
