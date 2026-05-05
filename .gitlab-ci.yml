@@ -152,7 +152,25 @@ coverage-codecov:
     - .cache-pull
     - .rust-job
     - .validate-rules
+  variables:
+    VSSCRIPT_PATH: /usr/lib/libvapoursynth-script.so
   script:
+    - |
+      if [ ! -f "$VSSCRIPT_PATH" ]; then
+        printf '%s\n' "VSSCRIPT_PATH does not exist: $VSSCRIPT_PATH"
+        exit 1
+      fi
+    - |
+      python - <<'PY'
+      import vapoursynth as vs
+
+      print(f"vapoursynth module: {vs.__file__}")
+      print(f"core version: {vs.core.version()}")
+      clip = vs.core.std.BlankClip(width=16, height=16, format=vs.YUV420P8, length=1)
+      clip.set_output()
+      PY
+    - vspipe --version
+    - ldconfig -p | grep -E 'libvapoursynth(-script)?\.so' || true
     - cargo llvm-cov --codecov --output-path codecov.json --ignore-filename-regex tests\.rs
     # GitLab secret required: add CODECOV_TOKEN under Settings > CI/CD > Variables.
     # If merge request pipelines cannot see the token, either make it unprotected

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use vapoursynth::{
     format::{FormatID, PresetFormat},
     prelude::{Environment, Property},
@@ -29,7 +29,9 @@ clip.set_output()
 "#
     );
 
-    Ok(Environment::from_script(&script)?)
+    Ok(Environment::from_script(&script).context(
+        "failed to initialize VapourSynth test environment from script; verify libvapoursynth-script.so, Python vapoursynth module, and VSSCRIPT_PATH",
+    )?)
 }
 
 #[test]
@@ -68,7 +70,11 @@ clip = core.std.BlankClip(width=672, height=2750, format={format}, length=10)
 clip.set_output()
 "#
     );
-    let env = Environment::from_script(&script).unwrap();
+    let env = Environment::from_script(&script)
+        .context(
+            "failed to initialize VapourSynth test environment from script; verify libvapoursynth-script.so, Python vapoursynth module, and VSSCRIPT_PATH",
+        )
+        .unwrap();
     let (node, _) = env.get_output(0).unwrap();
 
     let err = match Finest::new(node.clone()) {
