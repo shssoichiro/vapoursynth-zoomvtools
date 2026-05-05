@@ -186,9 +186,6 @@ build-linux-release:
       - RELEASE_VARIANT: "linux-x86_64"
         RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64.so"
         RELEASE_RUSTFLAGS: ""
-      - RELEASE_VARIANT: "linux-x86_64-znver3"
-        RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64-znver3.so"
-        RELEASE_RUSTFLAGS: "-C target-cpu=znver3"
   script:
     - |
       if [ -n "$RELEASE_RUSTFLAGS" ]; then
@@ -212,9 +209,6 @@ build-windows-release:
       - RELEASE_VARIANT: "windows-x86_64"
         RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64.dll"
         RELEASE_RUSTFLAGS: ""
-      - RELEASE_VARIANT: "windows-x86_64-znver3"
-        RELEASE_OUTPUT: "vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64-znver3.dll"
-        RELEASE_RUSTFLAGS: "-C target-cpu=znver3"
   script:
     - |
       if [ -n "$RELEASE_RUSTFLAGS" ]; then
@@ -272,15 +266,11 @@ publish-release:
   script:
     - |
       linux_generic="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64.so"
-      linux_znver3="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-linux-x86_64-znver3.so"
       windows_generic="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64.dll"
-      windows_znver3="vapoursynth-zoomvtools-${CI_COMMIT_TAG}-windows-x86_64-znver3.dll"
       asset_links=$(cat <<EOF
       [
         {"name":"Windows generic x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${windows_generic}","link_type":"package"},
-        {"name":"Windows znver3 x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${windows_znver3}","link_type":"package"},
-        {"name":"Linux generic x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${linux_generic}","link_type":"package"},
-        {"name":"Linux znver3 x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${linux_znver3}","link_type":"package"}
+        {"name":"Linux generic x86_64","url":"${RELEASE_PACKAGE_REGISTRY_URL}/${linux_generic}","link_type":"package"}
       ]
       EOF
       )
