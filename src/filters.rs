@@ -11,6 +11,9 @@ mod mv_flow;
 mod mv_flow_blur;
 mod mv_flow_fps;
 mod mv_flow_inter;
+#[cfg(feature = "bench")]
+pub mod mv_flow_interpolation;
+#[cfg(not(feature = "bench"))]
 mod mv_flow_interpolation;
 mod mv_flow_shared;
 mod mv_mask;

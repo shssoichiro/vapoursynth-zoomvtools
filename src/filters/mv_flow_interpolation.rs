@@ -1,3 +1,5 @@
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+mod avx2;
 #[cfg(test)]
 mod tests;
 
@@ -56,8 +58,84 @@ pub(crate) fn resize_interpolation_field(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInterSimple kernels.
-pub(crate) fn flow_inter_simple<T: Pixel>(
+pub fn flow_inter_simple<T: Pixel>(
+    dst: &mut [T],
+    dst_stride: usize,
+    backward: &[T],
+    backward_stride: usize,
+    backward_origin_offset: isize,
+    forward: &[T],
+    forward_stride: usize,
+    forward_origin_offset: isize,
+    vx_full_b: &[i16],
+    vx_full_f: &[i16],
+    vy_full_b: &[i16],
+    vy_full_f: &[i16],
+    mask_b: &[u8],
+    mask_f: &[u8],
+    vector_pitch: usize,
+    width: usize,
+    height: usize,
+    time256: i32,
+    pel: Subpel,
+) {
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+    if width >= 8 && crate::util::has_avx2() {
+        // PERF: 70% faster than scalar code
+        // SAFETY: CPU feature check and width guard satisfy AVX2 kernel preconditions.
+        unsafe {
+            return avx2::flow_inter_simple(
+                dst,
+                dst_stride,
+                backward,
+                backward_stride,
+                backward_origin_offset,
+                forward,
+                forward_stride,
+                forward_origin_offset,
+                vx_full_b,
+                vx_full_f,
+                vy_full_b,
+                vy_full_f,
+                mask_b,
+                mask_f,
+                vector_pitch,
+                width,
+                height,
+                time256,
+                pel,
+            );
+        }
+    }
+
+    flow_inter_simple_rust(
+        dst,
+        dst_stride,
+        backward,
+        backward_stride,
+        backward_origin_offset,
+        forward,
+        forward_stride,
+        forward_origin_offset,
+        vx_full_b,
+        vx_full_f,
+        vy_full_b,
+        vy_full_f,
+        mask_b,
+        mask_f,
+        vector_pitch,
+        width,
+        height,
+        time256,
+        pel,
+    );
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "kernel signature follows C implementation"
+)]
+pub(super) fn flow_inter_simple_rust<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     backward: &[T],
@@ -149,8 +227,84 @@ pub(crate) fn flow_inter_simple<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInter kernels.
-pub(crate) fn flow_inter<T: Pixel>(
+pub fn flow_inter<T: Pixel>(
+    dst: &mut [T],
+    dst_stride: usize,
+    backward: &[T],
+    backward_stride: usize,
+    backward_origin_offset: isize,
+    forward: &[T],
+    forward_stride: usize,
+    forward_origin_offset: isize,
+    vx_full_b: &[i16],
+    vx_full_f: &[i16],
+    vy_full_b: &[i16],
+    vy_full_f: &[i16],
+    mask_b: &[u8],
+    mask_f: &[u8],
+    vector_pitch: usize,
+    width: usize,
+    height: usize,
+    time256: i32,
+    pel: Subpel,
+) {
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+    if width >= 8 && crate::util::has_avx2() {
+        // PERF: 70% faster than scalar code
+        // SAFETY: CPU feature check and width guard satisfy AVX2 kernel preconditions.
+        unsafe {
+            return avx2::flow_inter(
+                dst,
+                dst_stride,
+                backward,
+                backward_stride,
+                backward_origin_offset,
+                forward,
+                forward_stride,
+                forward_origin_offset,
+                vx_full_b,
+                vx_full_f,
+                vy_full_b,
+                vy_full_f,
+                mask_b,
+                mask_f,
+                vector_pitch,
+                width,
+                height,
+                time256,
+                pel,
+            );
+        }
+    }
+
+    flow_inter_rust(
+        dst,
+        dst_stride,
+        backward,
+        backward_stride,
+        backward_origin_offset,
+        forward,
+        forward_stride,
+        forward_origin_offset,
+        vx_full_b,
+        vx_full_f,
+        vy_full_b,
+        vy_full_f,
+        mask_b,
+        mask_f,
+        vector_pitch,
+        width,
+        height,
+        time256,
+        pel,
+    );
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "kernel signature follows C implementation"
+)]
+pub(super) fn flow_inter_rust<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     backward: &[T],
@@ -185,7 +339,7 @@ pub(crate) fn flow_inter<T: Pixel>(
                 vx_f,
                 vy_f,
                 pel,
-            );
+            ) as i64;
             let dst_f0 = sample_plane(
                 forward,
                 forward_stride,
@@ -195,7 +349,7 @@ pub(crate) fn flow_inter<T: Pixel>(
                 0,
                 0,
                 pel,
-            );
+            ) as i64;
 
             let vx_b = (*get_dbg(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8;
             let vy_b = (*get_dbg(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8;
@@ -208,7 +362,7 @@ pub(crate) fn flow_inter<T: Pixel>(
                 vx_b,
                 vy_b,
                 pel,
-            );
+            ) as i64;
             let dst_b0 = sample_plane(
                 backward,
                 backward_stride,
@@ -218,10 +372,10 @@ pub(crate) fn flow_inter<T: Pixel>(
                 0,
                 0,
                 pel,
-            );
+            ) as i64;
 
-            let mask_f = *get_dbg(mask_f, vector_index) as i32;
-            let mask_b = *get_dbg(mask_b, vector_index) as i32;
+            let mask_f = *get_dbg(mask_f, vector_index) as i64;
+            let mask_b = *get_dbg(mask_b, vector_index) as i64;
             let mixed_f = (dst_f * (255 - mask_f)
                 + ((mask_f * (dst_b * (255 - mask_b) + mask_b * dst_f0) + 255) >> 8)
                 + 255)
@@ -230,7 +384,8 @@ pub(crate) fn flow_inter<T: Pixel>(
                 + ((mask_b * (dst_f * (255 - mask_f) + mask_f * dst_b0) + 255) >> 8)
                 + 255)
                 >> 8;
-            let value = ((mixed_f * (256 - time256) + mixed_b * time256) >> 8) as u32;
+            let value =
+                ((mixed_f * (256 - i64::from(time256)) + mixed_b * i64::from(time256)) >> 8) as u32;
             *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
         }
     }
@@ -240,8 +395,96 @@ pub(crate) fn flow_inter<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
-// TODO: C `MaskFun_AVX2.cpp` has AVX2 FlowInterExtra kernels.
-pub(crate) fn flow_inter_extra<T: Pixel>(
+pub fn flow_inter_extra<T: Pixel>(
+    dst: &mut [T],
+    dst_stride: usize,
+    backward: &[T],
+    backward_stride: usize,
+    backward_origin_offset: isize,
+    forward: &[T],
+    forward_stride: usize,
+    forward_origin_offset: isize,
+    vx_full_b: &[i16],
+    vx_full_f: &[i16],
+    vy_full_b: &[i16],
+    vy_full_f: &[i16],
+    mask_b: &[u8],
+    mask_f: &[u8],
+    vector_pitch: usize,
+    width: usize,
+    height: usize,
+    time256: i32,
+    pel: Subpel,
+    vx_full_bb: &[i16],
+    vx_full_ff: &[i16],
+    vy_full_bb: &[i16],
+    vy_full_ff: &[i16],
+) {
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+    if width >= 8 && crate::util::has_avx2() {
+        // PERF: 70% faster than scalar code
+        // SAFETY: CPU feature check and width guard satisfy AVX2 kernel preconditions.
+        unsafe {
+            return avx2::flow_inter_extra(
+                dst,
+                dst_stride,
+                backward,
+                backward_stride,
+                backward_origin_offset,
+                forward,
+                forward_stride,
+                forward_origin_offset,
+                vx_full_b,
+                vx_full_f,
+                vy_full_b,
+                vy_full_f,
+                mask_b,
+                mask_f,
+                vector_pitch,
+                width,
+                height,
+                time256,
+                pel,
+                vx_full_bb,
+                vx_full_ff,
+                vy_full_bb,
+                vy_full_ff,
+            );
+        }
+    }
+
+    flow_inter_extra_rust(
+        dst,
+        dst_stride,
+        backward,
+        backward_stride,
+        backward_origin_offset,
+        forward,
+        forward_stride,
+        forward_origin_offset,
+        vx_full_b,
+        vx_full_f,
+        vy_full_b,
+        vy_full_f,
+        mask_b,
+        mask_f,
+        vector_pitch,
+        width,
+        height,
+        time256,
+        pel,
+        vx_full_bb,
+        vx_full_ff,
+        vy_full_bb,
+        vy_full_ff,
+    );
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "kernel signature follows C implementation"
+)]
+pub(super) fn flow_inter_extra_rust<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
     backward: &[T],

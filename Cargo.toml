@@ -118,6 +118,11 @@ harness = false
 name = "dct"
 required-features = ["bench"]
 
+[[bench]]
+harness = false
+name = "flow_interpolation"
+required-features = ["bench"]
+
 [dependencies]
 anyhow = "1.0.98"
 bitflags = "2.9.1"
