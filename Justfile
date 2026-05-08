@@ -6,7 +6,7 @@ coverage:
 coverage-e2e:
     source <(cargo llvm-cov show-env --export-prefix) && \
     cargo build && \
-    sudo cp target/debug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/ && \
+    sudo cp target/debug/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/ && \
     cargo llvm-cov test --features e2e --no-clean --lcov --output-path=lcov.info --ignore-filename-regex tests\.rs && \
     genhtml lcov.info --dark-mode --flat --missed --output-directory target/coverage_html
 
@@ -20,22 +20,22 @@ codecov-upload:
 # Install optimized release build
 install:
     RUSTFLAGS="-C target-cpu=native" cargo build --release --no-default-features --features static_simd,avx512,system_fftw
-    sudo cp target/release/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/libzoomvtools.so
+    sudo cp target/release/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/libzoomvtools.so
 
 # Install debug build
 install-debug:
     cargo build
-    sudo cp target/debug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/libzoomvtools.so
+    sudo cp target/debug/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/libzoomvtools.so
 
 # Install release-with-debuginfo build
 install-relwithdebug:
     RUSTFLAGS="-C target-cpu=native -C force-frame-pointers=yes" cargo build --profile relwithdebug --no-default-features --features static_simd,avx512,system_fftw
-    sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/libzoomvtools.so
+    sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/libzoomvtools.so
 
 # Install release build with tracing
 install-tracing:
     cargo build --release --no-default-features --features static_simd,avx512,system_fftw,tracing
-    sudo cp target/release/libvapoursynth_zoomvtools.so /usr/lib/vapoursynth/libzoomvtools.so
+    sudo cp target/release/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/libzoomvtools.so
 
 # Run the benchmark suite
 bench:
