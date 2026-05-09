@@ -1,6 +1,6 @@
 disallowed-methods = [
     { path = "vapoursynth::frame::Frame::plane", reason = "Use plane_with_padding for all plane reads" },
     { path = "vapoursynth::frame::Frame::plane_mut", reason = "Use plane_with_padding_mut for all plane writes" },
-    { path = "slice::get_unchecked", reason = "Use get_dbg for improved safety" },
-    { path = "slice::get_unchecked_mut", reason = "Use get_dbg_mut for improved safety" }
+    { path = "slice::get_unchecked", reason = "Use semisafe::slice::get for improved safety" },
+    { path = "slice::get_unchecked_mut", reason = "Use semisafe:slice::get_mut for improved safety" }
 ]

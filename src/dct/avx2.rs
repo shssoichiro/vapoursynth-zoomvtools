@@ -9,7 +9,10 @@ use std::{
 
 use num_traits::clamp;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg, round_ties_to_even};
+use crate::util::{Pixel, round_ties_to_even};
+use semisafe::option::unwrap as semisafe_opt_unwrap;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 #[target_feature(enable = "avx2")]
 pub(super) unsafe fn float_src_to_pixels<T: Pixel>(
@@ -46,9 +49,9 @@ pub(super) unsafe fn float_src_to_pixels<T: Pixel>(
 
     let pixel_max = (1 << bits_per_sample.get() as usize) - 1;
     let pixel_half = 1 << (bits_per_sample.get() as usize - 1);
-    let f = *get_dbg(src_dct, 0) * 0.5;
+    let f = *semisafe_get(src_dct, 0) * 0.5;
     let integ = round_ties_to_even(f) as i32;
-    *get_dbg_mut(dst, 0) = opt_unwrap_dbg(T::from(clamp(
+    *semisafe_get_mut(dst, 0) = semisafe_opt_unwrap(T::from(clamp(
         (integ >> dct_shift0) + pixel_half,
         0,
         pixel_max,
@@ -82,7 +85,7 @@ unsafe fn float_src_to_pixels_u8(
     let sqrt_2_div_2_scalar = (2f32).sqrt() / 2.0;
 
     for y in 0..size_y {
-        let src_row = get_dbg(src_dct, y * size_x..y * size_x + size_x);
+        let src_row = semisafe_get(src_dct, y * size_x..y * size_x + size_x);
         let dst_row = dst.add(y * dst_pitch);
 
         let mut x = 0;
@@ -103,7 +106,7 @@ unsafe fn float_src_to_pixels_u8(
         }
 
         while x < size_x {
-            let f = get_dbg(src_row, x) * sqrt_2_div_2_scalar;
+            let f = semisafe_get(src_row, x) * sqrt_2_div_2_scalar;
             let integ = round_ties_to_even(f) as i32;
             let clamped = ((integ >> dct_shift) + pixel_half).clamp(0, pixel_max);
             *dst_row.add(x) = clamped as u8;
@@ -136,7 +139,7 @@ unsafe fn float_src_to_pixels_u16(
     let sqrt_2_div_2_scalar = (2f32).sqrt() / 2.0;
 
     for y in 0..size_y {
-        let src_row = get_dbg(src_dct, y * size_x..y * size_x + size_x);
+        let src_row = semisafe_get(src_dct, y * size_x..y * size_x + size_x);
         let dst_row = dst.add(y * dst_pitch);
 
         let mut x = 0;
@@ -158,7 +161,7 @@ unsafe fn float_src_to_pixels_u16(
         }
 
         while x < size_x {
-            let f = get_dbg(src_row, x) * sqrt_2_div_2_scalar;
+            let f = semisafe_get(src_row, x) * sqrt_2_div_2_scalar;
             let integ = round_ties_to_even(f) as i32;
             let clamped = ((integ >> dct_shift) + pixel_half).clamp(0, pixel_max);
             *dst_row.add(x) = clamped as u16;

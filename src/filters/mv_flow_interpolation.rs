@@ -12,8 +12,10 @@ use crate::{
     filters::mv_flow_shared::{ResizedVectorPair, resize_vector_pair},
     params::Subpel,
     resize::SimpleResize,
-    util::{Pixel, get_dbg, get_dbg_mut},
+    util::Pixel,
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub(crate) struct InterpolationField {
     pub(crate) vectors: ResizedVectorPair,
@@ -37,7 +39,7 @@ fn sample_plane<T: Pixel>(
         + vy as isize * stride as isize
         + vx as isize;
     let index = usize::try_from(index).expect("flow sample index must stay in padded plane");
-    <T as num_traits::AsPrimitive<i32>>::as_(*get_dbg(plane, index))
+    <T as num_traits::AsPrimitive<i32>>::as_(*semisafe_get(plane, index))
 }
 
 pub(crate) fn resize_interpolation_field(
@@ -166,8 +168,8 @@ pub(super) fn flow_inter_simple_rust<T: Pixel>(
                     forward_origin_offset,
                     x,
                     y,
-                    (*get_dbg(vx_full_f, vector_index) as i32) >> 1,
-                    (*get_dbg(vy_full_f, vector_index) as i32) >> 1,
+                    (*semisafe_get(vx_full_f, vector_index) as i32) >> 1,
+                    (*semisafe_get(vy_full_f, vector_index) as i32) >> 1,
                     pel,
                 );
                 let dst_b = sample_plane(
@@ -176,14 +178,14 @@ pub(super) fn flow_inter_simple_rust<T: Pixel>(
                     backward_origin_offset,
                     x,
                     y,
-                    (*get_dbg(vx_full_b, vector_index) as i32) >> 1,
-                    (*get_dbg(vy_full_b, vector_index) as i32) >> 1,
+                    (*semisafe_get(vx_full_b, vector_index) as i32) >> 1,
+                    (*semisafe_get(vy_full_b, vector_index) as i32) >> 1,
                     pel,
                 );
                 ((((dst_f + dst_b) << 8)
                     + (dst_b - dst_f)
-                        * (*get_dbg(mask_f, vector_index) as i32
-                            - *get_dbg(mask_b, vector_index) as i32))
+                        * (*semisafe_get(mask_f, vector_index) as i32
+                            - *semisafe_get(mask_b, vector_index) as i32))
                     >> 9) as u32
             } else {
                 let dst_f = sample_plane(
@@ -192,8 +194,8 @@ pub(super) fn flow_inter_simple_rust<T: Pixel>(
                     forward_origin_offset,
                     x,
                     y,
-                    (*get_dbg(vx_full_f, vector_index) as i32 * time256) >> 8,
-                    (*get_dbg(vy_full_f, vector_index) as i32 * time256) >> 8,
+                    (*semisafe_get(vx_full_f, vector_index) as i32 * time256) >> 8,
+                    (*semisafe_get(vy_full_f, vector_index) as i32 * time256) >> 8,
                     pel,
                 );
                 let dst_b = sample_plane(
@@ -202,23 +204,23 @@ pub(super) fn flow_inter_simple_rust<T: Pixel>(
                     backward_origin_offset,
                     x,
                     y,
-                    (*get_dbg(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8,
-                    (*get_dbg(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8,
+                    (*semisafe_get(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8,
+                    (*semisafe_get(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8,
                     pel,
                 );
-                ((((dst_f * (255 - *get_dbg(mask_f, vector_index) as i32)
-                    + dst_b * *get_dbg(mask_f, vector_index) as i32
+                ((((dst_f * (255 - *semisafe_get(mask_f, vector_index) as i32)
+                    + dst_b * *semisafe_get(mask_f, vector_index) as i32
                     + 255)
                     >> 8)
                     * (256 - time256)
-                    + ((dst_b * (255 - *get_dbg(mask_b, vector_index) as i32)
-                        + dst_f * *get_dbg(mask_b, vector_index) as i32
+                    + ((dst_b * (255 - *semisafe_get(mask_b, vector_index) as i32)
+                        + dst_f * *semisafe_get(mask_b, vector_index) as i32
                         + 255)
                         >> 8)
                         * time256)
                     >> 8) as u32
             };
-            *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
+            *semisafe_get_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
         }
     }
 }
@@ -328,8 +330,8 @@ pub(super) fn flow_inter_rust<T: Pixel>(
     for y in 0..height {
         for x in 0..width {
             let vector_index = y * vector_pitch + x;
-            let vx_f = (*get_dbg(vx_full_f, vector_index) as i32 * time256) >> 8;
-            let vy_f = (*get_dbg(vy_full_f, vector_index) as i32 * time256) >> 8;
+            let vx_f = (*semisafe_get(vx_full_f, vector_index) as i32 * time256) >> 8;
+            let vy_f = (*semisafe_get(vy_full_f, vector_index) as i32 * time256) >> 8;
             let dst_f = sample_plane(
                 forward,
                 forward_stride,
@@ -351,8 +353,8 @@ pub(super) fn flow_inter_rust<T: Pixel>(
                 pel,
             ) as i64;
 
-            let vx_b = (*get_dbg(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8;
-            let vy_b = (*get_dbg(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8;
+            let vx_b = (*semisafe_get(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8;
+            let vy_b = (*semisafe_get(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8;
             let dst_b = sample_plane(
                 backward,
                 backward_stride,
@@ -374,8 +376,8 @@ pub(super) fn flow_inter_rust<T: Pixel>(
                 pel,
             ) as i64;
 
-            let mask_f = *get_dbg(mask_f, vector_index) as i64;
-            let mask_b = *get_dbg(mask_b, vector_index) as i64;
+            let mask_f = *semisafe_get(mask_f, vector_index) as i64;
+            let mask_b = *semisafe_get(mask_b, vector_index) as i64;
             let mixed_f = (dst_f * (255 - mask_f)
                 + ((mask_f * (dst_b * (255 - mask_b) + mask_b * dst_f0) + 255) >> 8)
                 + 255)
@@ -386,7 +388,7 @@ pub(super) fn flow_inter_rust<T: Pixel>(
                 >> 8;
             let value =
                 ((mixed_f * (256 - i64::from(time256)) + mixed_b * i64::from(time256)) >> 8) as u32;
-            *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
+            *semisafe_get_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
         }
     }
 }
@@ -519,8 +521,8 @@ pub(super) fn flow_inter_extra_rust<T: Pixel>(
                 forward_origin_offset,
                 x,
                 y,
-                (*get_dbg(vx_full_f, vector_index) as i32 * time256) >> 8,
-                (*get_dbg(vy_full_f, vector_index) as i32 * time256) >> 8,
+                (*semisafe_get(vx_full_f, vector_index) as i32 * time256) >> 8,
+                (*semisafe_get(vy_full_f, vector_index) as i32 * time256) >> 8,
                 pel,
             );
             let dst_ff = sample_plane(
@@ -529,8 +531,8 @@ pub(super) fn flow_inter_extra_rust<T: Pixel>(
                 forward_origin_offset,
                 x,
                 y,
-                (*get_dbg(vx_full_ff, vector_index) as i32 * time256) >> 8,
-                (*get_dbg(vy_full_ff, vector_index) as i32 * time256) >> 8,
+                (*semisafe_get(vx_full_ff, vector_index) as i32 * time256) >> 8,
+                (*semisafe_get(vy_full_ff, vector_index) as i32 * time256) >> 8,
                 pel,
             );
             let dst_b = sample_plane(
@@ -539,8 +541,8 @@ pub(super) fn flow_inter_extra_rust<T: Pixel>(
                 backward_origin_offset,
                 x,
                 y,
-                (*get_dbg(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8,
-                (*get_dbg(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8,
+                (*semisafe_get(vx_full_b, vector_index) as i32 * (256 - time256)) >> 8,
+                (*semisafe_get(vy_full_b, vector_index) as i32 * (256 - time256)) >> 8,
                 pel,
             );
             let dst_bb = sample_plane(
@@ -549,8 +551,8 @@ pub(super) fn flow_inter_extra_rust<T: Pixel>(
                 backward_origin_offset,
                 x,
                 y,
-                (*get_dbg(vx_full_bb, vector_index) as i32 * (256 - time256)) >> 8,
-                (*get_dbg(vy_full_bb, vector_index) as i32 * (256 - time256)) >> 8,
+                (*semisafe_get(vx_full_bb, vector_index) as i32 * (256 - time256)) >> 8,
+                (*semisafe_get(vy_full_bb, vector_index) as i32 * (256 - time256)) >> 8,
                 pel,
             );
 
@@ -558,13 +560,13 @@ pub(super) fn flow_inter_extra_rust<T: Pixel>(
             let max_fb = max(dst_b, dst_f);
             let median_bb = max(min_fb, min(dst_bb, max_fb));
             let median_ff = max(min_fb, min(dst_ff, max_fb));
-            let mask_f = *get_dbg(mask_f, vector_index) as i32;
-            let mask_b = *get_dbg(mask_b, vector_index) as i32;
+            let mask_f = *semisafe_get(mask_f, vector_index) as i32;
+            let mask_b = *semisafe_get(mask_b, vector_index) as i32;
             let value = (((median_bb * mask_f + dst_f * (255 - mask_f) + 255) >> 8)
                 * (256 - time256)
                 + ((median_ff * mask_b + dst_b * (255 - mask_b) + 255) >> 8) * time256)
                 >> 8;
-            *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value as u32);
+            *semisafe_get_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value as u32);
         }
     }
 }

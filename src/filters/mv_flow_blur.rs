@@ -25,8 +25,10 @@ use crate::{
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
+    util::{Pixel, plane_with_padding, plane_with_padding_mut},
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 use super::mv_flow_shared::{
     make_vector_small_masks, read_flow_super_props, resize_vector_pair, vector_small_mask_y_to_uv,
@@ -81,10 +83,10 @@ fn flow_blur_plane<T: Pixel>(
             let center_index =
                 usize::try_from(ref_index).expect("flow blur reference index must be in range");
             let mut blurred_sum: u64 =
-                <T as num_traits::AsPrimitive<u64>>::as_(*get_dbg(reference, center_index));
+                <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(reference, center_index));
 
-            let vx_f0 = *get_dbg(vx_full_f, y * vector_pitch + x) as i32 * blur256;
-            let vy_f0 = *get_dbg(vy_full_f, y * vector_pitch + x) as i32 * blur256;
+            let vx_f0 = *semisafe_get(vx_full_f, y * vector_pitch + x) as i32 * blur256;
+            let vy_f0 = *semisafe_get(vy_full_f, y * vector_pitch + x) as i32 * blur256;
             let m_f = (vx_f0.abs().max(vy_f0.abs()) / prec) >> 8;
             if m_f > 0 {
                 let step_x = vx_f0 / m_f;
@@ -96,15 +98,17 @@ fn flow_blur_plane<T: Pixel>(
                         ref_index + (vy >> 8) as isize * ref_stride as isize + (vx >> 8) as isize;
                     let sample_index = usize::try_from(sample_index)
                         .expect("flow blur forward sample index must be in range");
-                    blurred_sum +=
-                        <T as num_traits::AsPrimitive<u64>>::as_(*get_dbg(reference, sample_index));
+                    blurred_sum += <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(
+                        reference,
+                        sample_index,
+                    ));
                     vx += step_x;
                     vy += step_y;
                 }
             }
 
-            let vx_b0 = *get_dbg(vx_full_b, y * vector_pitch + x) as i32 * blur256;
-            let vy_b0 = *get_dbg(vy_full_b, y * vector_pitch + x) as i32 * blur256;
+            let vx_b0 = *semisafe_get(vx_full_b, y * vector_pitch + x) as i32 * blur256;
+            let vy_b0 = *semisafe_get(vy_full_b, y * vector_pitch + x) as i32 * blur256;
             let m_b = (vx_b0.abs().max(vy_b0.abs()) / prec) >> 8;
             if m_b > 0 {
                 let step_x = vx_b0 / m_b;
@@ -116,15 +120,17 @@ fn flow_blur_plane<T: Pixel>(
                         ref_index + (vy >> 8) as isize * ref_stride as isize + (vx >> 8) as isize;
                     let sample_index = usize::try_from(sample_index)
                         .expect("flow blur backward sample index must be in range");
-                    blurred_sum +=
-                        <T as num_traits::AsPrimitive<u64>>::as_(*get_dbg(reference, sample_index));
+                    blurred_sum += <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(
+                        reference,
+                        sample_index,
+                    ));
                     vx += step_x;
                     vy += step_y;
                 }
             }
 
             let denominator = (m_f + m_b + 1) as u64;
-            *get_dbg_mut(dst, y * dst_stride + x) =
+            *semisafe_get_mut(dst, y * dst_stride + x) =
                 T::from_u32_or_max_value((blurred_sum / denominator) as u32);
         }
     }

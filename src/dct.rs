@@ -12,8 +12,10 @@ use fftw::{
     plan::{R2RPlan, R2RPlan32},
     types::{Flag, R2RKind},
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::Pixel;
 
 pub struct DctHelper {
     size_x: NonZeroUsize,
@@ -81,12 +83,12 @@ impl DctHelper {
 
     pub fn pixels_to_float_src<T: Pixel>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
         for j in 0..(self.size_y.get()) {
-            let f_src = get_dbg_mut(
-                get_dbg_mut(&mut self.src, j * self.size_x.get()..),
+            let f_src = semisafe_get_mut(
+                semisafe_get_mut(&mut self.src, j * self.size_x.get()..),
                 ..self.size_x.get(),
             );
-            let p_src = get_dbg(
-                get_dbg(src_plane, j * src_pitch.get()..),
+            let p_src = semisafe_get(
+                semisafe_get(src_plane, j * src_pitch.get()..),
                 ..self.size_x.get(),
             );
             for (f, p) in f_src.iter_mut().zip(p_src.iter()) {

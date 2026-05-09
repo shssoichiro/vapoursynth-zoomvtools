@@ -3,11 +3,9 @@ mod tests;
 
 use std::cmp::{max, min};
 
-use crate::{
-    fake::group_of_planes::FakeGroupOfPlanes,
-    params::Subpel,
-    util::{get_dbg, get_dbg_mut},
-};
+use crate::{fake::group_of_planes::FakeGroupOfPlanes, params::Subpel};
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub fn check_and_pad_mask_small(
     mask_small: &mut [u8],
@@ -18,18 +16,18 @@ pub fn check_and_pad_mask_small(
 ) {
     if blk_x_padded > blk_x {
         for row in 0..blk_y {
-            let right = *get_dbg(mask_small, row * blk_x_padded + blk_x - 1);
+            let right = *semisafe_get(mask_small, row * blk_x_padded + blk_x - 1);
             for col in blk_x..blk_x_padded {
-                *get_dbg_mut(mask_small, row * blk_x_padded + col) = right;
+                *semisafe_get_mut(mask_small, row * blk_x_padded + col) = right;
             }
         }
     }
 
     if blk_y_padded > blk_y {
         for col in 0..blk_x_padded {
-            let bottom = *get_dbg(mask_small, blk_x_padded * (blk_y - 1) + col);
+            let bottom = *semisafe_get(mask_small, blk_x_padded * (blk_y - 1) + col);
             for row in blk_y..blk_y_padded {
-                *get_dbg_mut(mask_small, blk_x_padded * row + col) = bottom;
+                *semisafe_get_mut(mask_small, blk_x_padded * row + col) = bottom;
             }
         }
     }
@@ -103,7 +101,7 @@ pub fn make_vector_occlusion_mask_time(
                     };
                     for bxi in min_b..=max_b {
                         byte_occ_mask(
-                            get_dbg_mut(&mut mask, bxi + by * mask_pitch),
+                            semisafe_get_mut(&mut mask, bxi + by * mask_pitch),
                             occlusion,
                             occ_norm_x,
                             gamma,
@@ -131,7 +129,7 @@ pub fn make_vector_occlusion_mask_time(
                     };
                     for byi in min_b..=max_b {
                         byte_occ_mask(
-                            get_dbg_mut(&mut mask, bx + byi * mask_pitch),
+                            semisafe_get_mut(&mut mask, bx + byi * mask_pitch),
                             occlusion,
                             occ_norm_y,
                             gamma,
@@ -182,7 +180,8 @@ pub fn make_sad_mask_time(
 
             let i1 = bxi as usize + byi as usize * blk_x;
             let sad = fake_gop.get_block(0, i1).vector.sad >> (bits_per_sample - 8);
-            *get_dbg_mut(&mut mask, bx + by * mask_pitch) = byte_norm(sad, sad_norm_factor, gamma);
+            *semisafe_get_mut(&mut mask, bx + by * mask_pitch) =
+                byte_norm(sad, sad_norm_factor, gamma);
         }
     }
 

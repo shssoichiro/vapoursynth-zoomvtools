@@ -8,11 +8,12 @@ mod plane;
 #[cfg(test)]
 mod tests;
 
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 use std::{
     fmt::Display,
     mem::{ManuallyDrop, MaybeUninit},
     num::NonZeroUsize,
-    slice::SliceIndex,
 };
 
 pub use block_functions::*;
@@ -123,14 +124,15 @@ pub fn vs_bitblt<T: Pixel>(
 
     if src_stride == dest_stride && src_stride == row_size {
         // Fast path: single copy when strides match row size
-        get_dbg_mut(dest, ..row_size * height).copy_from_slice(get_dbg(src, ..row_size * height));
+        semisafe_get_mut(dest, ..row_size * height)
+            .copy_from_slice(semisafe_get(src, ..row_size * height));
     } else {
         // Copy row by row when strides differ
         for i in 0..height {
             let src_start = i * src_stride;
             let dest_start = i * dest_stride;
-            get_dbg_mut(get_dbg_mut(dest, dest_start..), ..row_size)
-                .copy_from_slice(get_dbg(get_dbg(src, src_start..), ..row_size));
+            semisafe_get_mut(semisafe_get_mut(dest, dest_start..), ..row_size)
+                .copy_from_slice(semisafe_get(semisafe_get(src, src_start..), ..row_size));
         }
     }
 }
@@ -156,109 +158,4 @@ pub(crate) unsafe fn assume_init_vec<T>(values: Vec<MaybeUninit<T>>) -> Vec<T> {
     unsafe { Vec::from_raw_parts(ptr, len, cap) }
 }
 
-#[inline(always)]
-pub fn get_dbg<T, I: SliceIndex<[T]>>(arr: &[T], index: I) -> &<I as SliceIndex<[T]>>::Output {
-    cfg_select! {
-        debug_assertions => {
-            arr.get(index).expect("array index out of bounds")
-        }
-        _ => {
-             #[expect(
-                clippy::disallowed_methods,
-                reason = "this is a safe wrapper for this method"
-            )]
-            // SAFETY: checked in debug mode
-            unsafe {
-                arr.get_unchecked(index)
-            }
-        }
-    }
-}
-
-#[inline(always)]
-pub fn get_dbg_mut<T, I: SliceIndex<[T]>>(
-    arr: &mut [T],
-    index: I,
-) -> &mut <I as SliceIndex<[T]>>::Output {
-    cfg_select! {
-        debug_assertions => {
-            arr.get_mut(index).expect("array index out of bounds")
-        }
-        _ => {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "this is a safe wrapper for this method"
-            )]
-            // SAFETY: checked in debug mode
-            unsafe {
-                arr.get_unchecked_mut(index)
-            }
-        }
-    }
-}
-
-#[inline(always)]
-pub const fn split_at_mut_dbg<T>(arr: &mut [T], index: usize) -> (&mut [T], &mut [T]) {
-    cfg_select! {
-        debug_assertions => {
-            arr.split_at_mut(index)
-        }
-        _ => {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "this is a safe wrapper for this method"
-            )]
-            // SAFETY: checked in debug mode
-            unsafe {
-                arr.split_at_mut_unchecked(index)
-            }
-        }
-    }
-}
-
 pub type PlaneSizeTuple = (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>);
-
-#[inline(always)]
-pub const fn opt_unwrap_dbg<T>(opt: Option<T>) -> T {
-    cfg_select! {
-        debug_assertions => {
-            #[expect(clippy::unwrap_used)]
-            opt.unwrap()
-        }
-        _ => {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "this is a safe wrapper for this method"
-            )]
-            // SAFETY: checked in debug mode
-            unsafe {
-                opt.unwrap_unchecked()
-            }
-        }
-    }
-}
-
-#[inline(always)]
-#[cfg(any(test, feature = "experimental"))]
-#[allow(
-    dead_code,
-    reason = "scalar-only and non-experimental builds compile out current callers"
-)]
-pub fn res_unwrap_dbg<T, E: std::fmt::Debug>(res: Result<T, E>) -> T {
-    cfg_select! {
-        debug_assertions => {
-            #[expect(clippy::unwrap_used)]
-            res.unwrap()
-        }
-        _ => {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "this is a safe wrapper for this method"
-            )]
-            // SAFETY: checked in debug mode
-            unsafe {
-                res.unwrap_unchecked()
-            }
-        }
-    }
-}

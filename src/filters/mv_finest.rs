@@ -22,8 +22,9 @@ use crate::{
     filters::validation_common::read_super_clip_props,
     mv_gof::MVGroupOfFrames,
     params::{MVPlaneSet, Subpel},
-    util::{Pixel, get_dbg, plane_with_padding, plane_with_padding_mut, vs_bitblt},
+    util::{Pixel, plane_with_padding, plane_with_padding_mut, vs_bitblt},
 };
+use semisafe::slice::get as semisafe_get;
 
 pub struct Finest<'core> {
     /// Input clip
@@ -205,14 +206,14 @@ impl<'core> Finest<'core> {
             src_strides_pixels,
             self.info.format,
         )?;
-        let finest_planes = &get_dbg(&gof.frames, 0).planes;
+        let finest_planes = &semisafe_get(&gof.frames, 0).planes;
 
         for plane in 0..self.info.format.plane_count() {
             if (self.super_mode_yuv.bits() & (1 << plane)) == 0 {
                 continue;
             }
 
-            let mv_plane = get_dbg(finest_planes, plane);
+            let mv_plane = semisafe_get(finest_planes, plane);
             let src_plane = plane_with_padding::<T>(&src, plane)?;
             let dst_plane = plane_with_padding_mut::<T>(&mut dest, plane)?;
             let dst_pitch = match plane {

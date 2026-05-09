@@ -7,8 +7,11 @@ use crate::{
         SIMPLE_RESIZE_WEIGHT_HALF, SIMPLE_RESIZE_WEIGHT_MAX, SIMPLE_RESIZE_WEIGHT_SHIFT,
         SimpleResize,
     },
-    util::{get_dbg, get_dbg_mut, opt_unwrap_dbg, uninit_vec},
+    util::uninit_vec,
 };
+use semisafe::option::unwrap as semisafe_opt_unwrap;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub trait SimpleResizeable:
     Copy
@@ -47,10 +50,10 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
 
     let mut work: Vec<MaybeUninit<T>> = uninit_vec(resizer.src_width.get());
     for y in 0..resizer.dest_height.get() {
-        let weight_bottom = *get_dbg(&resizer.vertical_weights, y);
+        let weight_bottom = *semisafe_get(&resizer.vertical_weights, y);
         let weight_top = SIMPLE_RESIZE_WEIGHT_MAX - weight_bottom;
 
-        let offset1 = *get_dbg(&resizer.vertical_offsets, y) * src_stride_bytes.get();
+        let offset1 = *semisafe_get(&resizer.vertical_offsets, y) * src_stride_bytes.get();
         let src_p1: *const T = src.add(offset1).cast();
         let src_p2: *const T = src.add(offset1 + src_stride_bytes.get()).cast();
 
@@ -58,7 +61,7 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
         for x in 0..resizer.src_width.get() {
             let src1: i32 = (*src_p1.add(x)).as_();
             let src2: i32 = (*src_p2.add(x)).as_();
-            get_dbg_mut(&mut work, x).write(opt_unwrap_dbg(T::from(
+            semisafe_get_mut(&mut work, x).write(semisafe_opt_unwrap(T::from(
                 (src1 * weight_top + src2 * weight_bottom + SIMPLE_RESIZE_WEIGHT_HALF)
                     >> SIMPLE_RESIZE_WEIGHT_SHIFT,
             )));
@@ -71,14 +74,14 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
 
         // horizontal
         for x in 0..resizer.dest_width.get() {
-            let weight_right = *get_dbg(&resizer.horizontal_weights, x);
+            let weight_right = *semisafe_get(&resizer.horizontal_weights, x);
             let weight_left = SIMPLE_RESIZE_WEIGHT_MAX - weight_right;
 
-            let offset = *get_dbg(&resizer.horizontal_offsets, x);
+            let offset = *semisafe_get(&resizer.horizontal_offsets, x);
             // SAFETY: vertical pass above writes every work element before horizontal reads.
-            let workp1: i32 = (*unsafe { get_dbg(&work, offset).assume_init_ref() }).as_();
+            let workp1: i32 = (*unsafe { semisafe_get(&work, offset).assume_init_ref() }).as_();
             // SAFETY: `init_tables` guarantees `offset + 1 < src_width`, and vertical pass wrote it.
-            let workp2: i32 = (*unsafe { get_dbg(&work, offset + 1).assume_init_ref() }).as_();
+            let workp2: i32 = (*unsafe { semisafe_get(&work, offset + 1).assume_init_ref() }).as_();
             let mut result =
                 (workp1 * weight_left + workp2 * weight_right + SIMPLE_RESIZE_WEIGHT_HALF)
                     >> SIMPLE_RESIZE_WEIGHT_SHIFT;
@@ -93,7 +96,7 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
             // SAFETY: `dest` points to current destination row and `x < dest_width`.
             let destp: *mut T = dest.cast::<T>();
             // SAFETY: destination row has at least `dest_width` elements.
-            *unsafe { destp.add(x) } = opt_unwrap_dbg(T::from(result));
+            *unsafe { destp.add(x) } = semisafe_opt_unwrap(T::from(result));
         }
 
         dest = dest.add(dest_stride_bytes.get());

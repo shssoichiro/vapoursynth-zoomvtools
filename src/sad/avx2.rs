@@ -7,7 +7,7 @@ use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
 use crate::util::Pixel;
-use crate::util::get_dbg_mut;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 #[cfg(test)]
 #[must_use]
@@ -438,7 +438,7 @@ unsafe fn pack_u8_rows<const WIDTH: usize>(ptr: *const u8, pitch: usize, rows: u
             // Zero-fill unused rows so partial groups do not affect the total.
             let mut packed = [0u16; 16];
             for row in 0..rows {
-                *get_dbg_mut(&mut packed, row) =
+                *semisafe_get_mut(&mut packed, row) =
                     (ptr.add(row * pitch) as *const u16).read_unaligned();
             }
             _mm256_loadu_si256(packed.as_ptr().cast::<__m256i>())

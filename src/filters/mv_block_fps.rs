@@ -39,11 +39,13 @@ use crate::{
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, Subpel},
     resize::SimpleResize,
     util::{
-        FrameWindow, Pixel, blend_plane, check_and_pad_mask_small, frame_window, get_dbg,
-        get_dbg_mut, make_sad_mask_time, make_vector_occlusion_mask_time, median,
-        plane_with_padding, plane_with_padding_mut,
+        FrameWindow, Pixel, blend_plane, check_and_pad_mask_small, frame_window,
+        make_sad_mask_time, make_vector_occlusion_mask_time, median, plane_with_padding,
+        plane_with_padding_mut,
     },
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 struct BlockFPSFunctions {
     overlaps: [OverlapsFn; 3],
@@ -129,8 +131,8 @@ fn mult_masks(
     for y in 0..blk_y {
         for x in 0..blk_x {
             let idx = y * blk_x + x;
-            *get_dbg_mut(small_mask_o, idx) = ((*get_dbg(small_mask_f, idx) as u16
-                * *get_dbg(small_mask_b, idx) as u16)
+            *semisafe_get_mut(small_mask_o, idx) = ((*semisafe_get(small_mask_f, idx) as u16
+                * *semisafe_get(small_mask_b, idx) as u16)
                 / 255) as u8;
         }
     }
@@ -167,59 +169,59 @@ fn result_block<T: Pixel>(
             let src_idx = y * src_stride + x;
             let mask_idx = y * mask_stride + x;
 
-            let mcb_val = <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(mcb, mcb_idx));
-            let mcf_val = <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(mcf, mcf_idx));
+            let mcb_val = <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(mcb, mcb_idx));
+            let mcf_val = <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(mcf, mcf_idx));
 
             let value = match mode {
                 0 => (mcb_val * time256 as u32 + mcf_val * (256 - time256) as u32) >> 8,
                 1 => {
                     let mca = (mcb_val * time256 as u32 + mcf_val * (256 - time256) as u32) >> 8;
                     let ref_val =
-                        <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(ref_plane, ref_idx));
+                        <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(ref_plane, ref_idx));
                     let src_val =
-                        <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(src_plane, src_idx));
+                        <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(src_plane, src_idx));
                     median(ref_val, src_val, mca)
                 }
                 2 => {
-                    let avg =
-                        (<T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(ref_plane, ref_idx))
-                            * time256 as u32
-                            + <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(
-                                src_plane, src_idx,
-                            )) * (256 - time256) as u32)
-                            >> 8;
+                    let avg = (<T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
+                        ref_plane, ref_idx,
+                    )) * time256 as u32
+                        + <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
+                            src_plane, src_idx,
+                        )) * (256 - time256) as u32)
+                        >> 8;
                     median(avg, mcb_val, mcf_val)
                 }
                 3 | 6 => {
-                    let mb = *get_dbg(mask_b, mask_idx) as u32;
-                    let mf = *get_dbg(mask_f, mask_idx) as u32;
+                    let mb = *semisafe_get(mask_b, mask_idx) as u32;
+                    let mf = *semisafe_get(mask_f, mask_idx) as u32;
                     ((((mb * mcf_val + (255 - mb) * mcb_val + 255) >> 8) * time256 as u32)
                         + (((mf * mcb_val + (255 - mf) * mcf_val + 255) >> 8)
                             * (256 - time256) as u32))
                         >> 8
                 }
                 4 | 7 => {
-                    let mb = *get_dbg(mask_b, mask_idx) as u32;
-                    let mf = *get_dbg(mask_f, mask_idx) as u32;
-                    let occ = *get_dbg(mask_occ, mask_idx) as u32;
+                    let mb = *semisafe_get(mask_b, mask_idx) as u32;
+                    let mf = *semisafe_get(mask_f, mask_idx) as u32;
+                    let occ = *semisafe_get(mask_occ, mask_idx) as u32;
                     let f = (mf * mcb_val + (255 - mf) * mcf_val + 255) >> 8;
                     let b = (mb * mcf_val + (255 - mb) * mcb_val + 255) >> 8;
-                    let avg =
-                        (<T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(ref_plane, ref_idx))
-                            * time256 as u32
-                            + <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(
-                                src_plane, src_idx,
-                            )) * (256 - time256) as u32
-                            + 255)
-                            >> 8;
+                    let avg = (<T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
+                        ref_plane, ref_idx,
+                    )) * time256 as u32
+                        + <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
+                            src_plane, src_idx,
+                        )) * (256 - time256) as u32
+                        + 255)
+                        >> 8;
                     let m = (b * time256 as u32 + f * (256 - time256) as u32) >> 8;
                     (avg * occ + m * (255 - occ) + 255) >> 8
                 }
-                5 | 8 => (*get_dbg(mask_occ, mask_idx) as u32) << (bits_per_sample - 8),
+                5 | 8 => (*semisafe_get(mask_occ, mask_idx) as u32) << (bits_per_sample - 8),
                 _ => unreachable!("mode validated in constructor"),
             };
 
-            *get_dbg_mut(dst, dst_idx) = T::from_u32_or_max_value(value);
+            *semisafe_get_mut(dst, dst_idx) = T::from_u32_or_max_value(value);
         }
     }
 }
@@ -560,20 +562,20 @@ impl<'core> BlockFPS<'core> {
             );
 
             result_block(
-                get_dbg_mut(dst_plane, dst_offset..),
+                semisafe_get_mut(dst_plane, dst_offset..),
                 dst_stride,
-                get_dbg(ref_plane_data, mcb_offset..),
+                semisafe_get(ref_plane_data, mcb_offset..),
                 ref_pitch,
-                get_dbg(src_plane_data, mcf_offset..),
+                semisafe_get(src_plane_data, mcf_offset..),
                 src_pitch,
-                get_dbg(ref_plane_data, ref_offset..),
+                semisafe_get(ref_plane_data, ref_offset..),
                 ref_pitch,
-                get_dbg(src_plane_data, src_offset..),
+                semisafe_get(src_plane_data, src_offset..),
                 src_pitch,
-                get_dbg(mask_b, mask_offset..),
+                semisafe_get(mask_b, mask_offset..),
                 mask_pitch,
-                get_dbg(mask_f, mask_offset..),
-                get_dbg(mask_occ, mask_offset..),
+                semisafe_get(mask_f, mask_offset..),
+                semisafe_get(mask_occ, mask_offset..),
                 blk_size_x,
                 blk_size_y,
                 time256,
@@ -588,9 +590,9 @@ impl<'core> BlockFPS<'core> {
 
             if (i + 1) % self.mvbw_data.blk_x.get() == 0 {
                 blend_plane(
-                    get_dbg_mut(dst_plane, dst_offset..),
-                    get_dbg(src_plane_data, src_offset..),
-                    get_dbg(ref_plane_data, ref_offset..),
+                    semisafe_get_mut(dst_plane, dst_offset..),
+                    semisafe_get(src_plane_data, src_offset..),
+                    semisafe_get(ref_plane_data, ref_offset..),
                     dst_stride,
                     src_pitch,
                     ref_pitch,
@@ -607,9 +609,9 @@ impl<'core> BlockFPS<'core> {
         }
 
         blend_plane(
-            get_dbg_mut(dst_plane, dst_offset..),
-            get_dbg(src_plane_data, src_offset..),
-            get_dbg(ref_plane_data, ref_offset..),
+            semisafe_get_mut(dst_plane, dst_offset..),
+            semisafe_get(src_plane_data, src_offset..),
+            semisafe_get(ref_plane_data, ref_offset..),
             dst_stride,
             src_pitch,
             ref_pitch,
@@ -735,18 +737,18 @@ impl<'core> BlockFPS<'core> {
                 result_block(
                     &mut tmp_block,
                     self.blk_pitch_bytes.get() / size_of::<T>(),
-                    get_dbg(ref_plane_data, mcb_offset..),
+                    semisafe_get(ref_plane_data, mcb_offset..),
                     ref_pitch,
-                    get_dbg(src_plane_data, mcf_offset..),
+                    semisafe_get(src_plane_data, mcf_offset..),
                     src_pitch,
-                    get_dbg(ref_plane_data, ref_offset + xx..),
+                    semisafe_get(ref_plane_data, ref_offset + xx..),
                     ref_pitch,
-                    get_dbg(src_plane_data, src_offset + xx..),
+                    semisafe_get(src_plane_data, src_offset + xx..),
                     src_pitch,
-                    get_dbg(mask_b, mask_offset + xx..),
+                    semisafe_get(mask_b, mask_offset + xx..),
                     mask_pitch,
-                    get_dbg(mask_f, mask_offset + xx..),
-                    get_dbg(mask_occ, mask_offset + xx..),
+                    semisafe_get(mask_f, mask_offset + xx..),
+                    semisafe_get(mask_occ, mask_offset + xx..),
                     blk_size_x,
                     blk_size_y,
                     time256,
@@ -756,7 +758,7 @@ impl<'core> BlockFPS<'core> {
 
                 unsafe {
                     (self.functions.overlaps[PLANE])(
-                        get_dbg_mut(
+                        semisafe_get_mut(
                             &mut dst_temp,
                             (dst_temp_offset_bytes + xx * size_of::<T>() * 2)..,
                         )
@@ -944,8 +946,8 @@ impl<'core> BlockFPS<'core> {
         src_gof.update(src_strides_pixels);
         ref_gof.update(ref_strides_pixels);
 
-        let src_planes = &get_dbg(&src_gof.frames, 0).planes;
-        let ref_planes = &get_dbg(&ref_gof.frames, 0).planes;
+        let src_planes = &semisafe_get(&src_gof.frames, 0).planes;
+        let ref_planes = &semisafe_get(&ref_gof.frames, 0).planes;
 
         let mut mask_full_y_b = vec![0u8; self.height_padded.get() * self.v_pitch_y.get()];
         let mut mask_full_y_f = vec![0u8; self.height_padded.get() * self.v_pitch_y.get()];
@@ -1132,11 +1134,11 @@ impl<'core> BlockFPS<'core> {
                 src_plane_y,
                 src_origin_y,
                 src_pitch_y,
-                get_dbg(src_planes, 0),
+                semisafe_get(src_planes, 0),
                 ref_plane_y,
                 ref_origin_y,
                 ref_pitch_y,
-                get_dbg(ref_planes, 0),
+                semisafe_get(ref_planes, 0),
                 &mask_full_y_b,
                 &mask_full_y_f,
                 &mask_occ_y,
@@ -1146,9 +1148,9 @@ impl<'core> BlockFPS<'core> {
             );
         } else {
             blend_plane(
-                get_dbg_mut(dst_plane_y, width_b.get()..),
-                get_dbg(src_plane_y, src_origin_y + width_b.get()..),
-                get_dbg(ref_plane_y, ref_origin_y + width_b.get()..),
+                semisafe_get_mut(dst_plane_y, width_b.get()..),
+                semisafe_get(src_plane_y, src_origin_y + width_b.get()..),
+                semisafe_get(ref_plane_y, ref_origin_y + width_b.get()..),
                 dst_pitch_y,
                 src_pitch_y,
                 ref_pitch_y,
@@ -1157,9 +1159,9 @@ impl<'core> BlockFPS<'core> {
                 window.time256,
             );
             blend_plane(
-                get_dbg_mut(dst_plane_y, height_b.get() * dst_pitch_y..),
-                get_dbg(src_plane_y, src_origin_y + height_b.get() * src_pitch_y..),
-                get_dbg(ref_plane_y, ref_origin_y + height_b.get() * ref_pitch_y..),
+                semisafe_get_mut(dst_plane_y, height_b.get() * dst_pitch_y..),
+                semisafe_get(src_plane_y, src_origin_y + height_b.get() * src_pitch_y..),
+                semisafe_get(ref_plane_y, ref_origin_y + height_b.get() * ref_pitch_y..),
                 dst_pitch_y,
                 src_pitch_y,
                 ref_pitch_y,
@@ -1173,10 +1175,10 @@ impl<'core> BlockFPS<'core> {
                 NonZeroUsize::new(dst_stride_y_bytes).expect("non-zero stride"),
                 src_plane_y,
                 src_origin_y,
-                get_dbg(src_planes, 0),
+                semisafe_get(src_planes, 0),
                 ref_plane_y,
                 ref_origin_y,
-                get_dbg(ref_planes, 0),
+                semisafe_get(ref_planes, 0),
                 &mask_full_y_b,
                 &mask_full_y_f,
                 &mask_occ_y,
@@ -1226,11 +1228,11 @@ impl<'core> BlockFPS<'core> {
                         src_plane_uv,
                         src_origin_uv,
                         src_pitch_uv,
-                        get_dbg(src_planes, plane),
+                        semisafe_get(src_planes, plane),
                         ref_plane_uv,
                         ref_origin_uv,
                         ref_pitch_uv,
-                        get_dbg(ref_planes, plane),
+                        semisafe_get(ref_planes, plane),
                         mask_b_uv,
                         mask_f_uv,
                         mask_o_uv,
@@ -1240,9 +1242,9 @@ impl<'core> BlockFPS<'core> {
                     );
                 } else {
                     blend_plane(
-                        get_dbg_mut(dst_plane_uv, width_b_uv.get()..),
-                        get_dbg(src_plane_uv, src_origin_uv + width_b_uv.get()..),
-                        get_dbg(ref_plane_uv, ref_origin_uv + width_b_uv.get()..),
+                        semisafe_get_mut(dst_plane_uv, width_b_uv.get()..),
+                        semisafe_get(src_plane_uv, src_origin_uv + width_b_uv.get()..),
+                        semisafe_get(ref_plane_uv, ref_origin_uv + width_b_uv.get()..),
                         dst_pitch_uv,
                         src_pitch_uv,
                         ref_pitch_uv,
@@ -1251,12 +1253,12 @@ impl<'core> BlockFPS<'core> {
                         window.time256,
                     );
                     blend_plane(
-                        get_dbg_mut(dst_plane_uv, height_b_uv.get() * dst_pitch_uv..),
-                        get_dbg(
+                        semisafe_get_mut(dst_plane_uv, height_b_uv.get() * dst_pitch_uv..),
+                        semisafe_get(
                             src_plane_uv,
                             src_origin_uv + height_b_uv.get() * src_pitch_uv..,
                         ),
-                        get_dbg(
+                        semisafe_get(
                             ref_plane_uv,
                             ref_origin_uv + height_b_uv.get() * ref_pitch_uv..,
                         ),
@@ -1273,10 +1275,10 @@ impl<'core> BlockFPS<'core> {
                         NonZeroUsize::new(dst_stride_uv_bytes).expect("non-zero stride"),
                         src_plane_uv,
                         src_origin_uv,
-                        get_dbg(src_planes, plane),
+                        semisafe_get(src_planes, plane),
                         ref_plane_uv,
                         ref_origin_uv,
-                        get_dbg(ref_planes, plane),
+                        semisafe_get(ref_planes, plane),
                         mask_b_uv,
                         mask_f_uv,
                         mask_o_uv,

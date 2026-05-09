@@ -7,7 +7,9 @@ use std::{
 
 use num_traits::{One, PrimInt, WrappingAdd};
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
+use crate::util::Pixel;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 #[cfg(test)]
 #[must_use]
@@ -251,8 +253,8 @@ fn satd_4x4<
         let ref_row = unsafe { slice::from_raw_parts(ref_.add(ref_offset), 4) };
 
         let diff = |idx: usize| -> SUM2 {
-            let s: i32 = get_dbg(src_row, idx).as_();
-            let r: i32 = get_dbg(ref_row, idx).as_();
+            let s: i32 = semisafe_get(src_row, idx).as_();
+            let r: i32 = semisafe_get(ref_row, idx).as_();
             SUM2::from_diff(s - r)
         };
 
@@ -262,8 +264,8 @@ fn satd_4x4<
         a[2] = diff(2);
         a[3] = diff(3);
         b[1] = (a[2] + a[3]) + ((a[2] - a[3]) << bits_per_sum);
-        *get_dbg_mut(get_dbg_mut(&mut tmp, i), 0) = b[0] + b[1];
-        *get_dbg_mut(get_dbg_mut(&mut tmp, i), 1) = b[0] - b[1];
+        *semisafe_get_mut(semisafe_get_mut(&mut tmp, i), 0) = b[0] + b[1];
+        *semisafe_get_mut(semisafe_get_mut(&mut tmp, i), 1) = b[0] - b[1];
     }
 
     let one = SUM2::one();
@@ -275,10 +277,10 @@ fn satd_4x4<
             d1,
             d2,
             d3,
-            *get_dbg(get_dbg(&tmp, 0), i),
-            *get_dbg(get_dbg(&tmp, 1), i),
-            *get_dbg(get_dbg(&tmp, 2), i),
-            *get_dbg(get_dbg(&tmp, 3), i),
+            *semisafe_get(semisafe_get(&tmp, 0), i),
+            *semisafe_get(semisafe_get(&tmp, 1), i),
+            *semisafe_get(semisafe_get(&tmp, 2), i),
+            *semisafe_get(semisafe_get(&tmp, 3), i),
         );
         a[0] = abs2::<SUM1, SUM2>(a[0])
             + abs2::<SUM1, SUM2>(a[1])
@@ -330,8 +332,8 @@ fn satd_8x4<
         let ref_row = unsafe { slice::from_raw_parts(ref_.add(ref_offset), 8) };
 
         let diff = |idx: usize| -> SUM2 {
-            let s: i32 = get_dbg(src_row, idx).as_();
-            let r: i32 = get_dbg(ref_row, idx).as_();
+            let s: i32 = semisafe_get(src_row, idx).as_();
+            let r: i32 = semisafe_get(ref_row, idx).as_();
             SUM2::from_diff(s - r)
         };
 
@@ -339,7 +341,7 @@ fn satd_8x4<
         a[1] = diff(1).wrapping_add(&(diff(5) << bits_per_sum));
         a[2] = diff(2).wrapping_add(&(diff(6) << bits_per_sum));
         a[3] = diff(3).wrapping_add(&(diff(7) << bits_per_sum));
-        let [d0, d1, d2, d3] = get_dbg_mut(&mut tmp, i);
+        let [d0, d1, d2, d3] = semisafe_get_mut(&mut tmp, i);
         hadamard4(d0, d1, d2, d3, a[0], a[1], a[2], a[3]);
     }
 
@@ -350,10 +352,10 @@ fn satd_8x4<
             d1,
             d2,
             d3,
-            *get_dbg(get_dbg(&tmp, 0), i),
-            *get_dbg(get_dbg(&tmp, 1), i),
-            *get_dbg(get_dbg(&tmp, 2), i),
-            *get_dbg(get_dbg(&tmp, 3), i),
+            *semisafe_get(semisafe_get(&tmp, 0), i),
+            *semisafe_get(semisafe_get(&tmp, 1), i),
+            *semisafe_get(semisafe_get(&tmp, 2), i),
+            *semisafe_get(semisafe_get(&tmp, 3), i),
         );
         sum += abs2::<SUM1, SUM2>(a[0])
             + abs2::<SUM1, SUM2>(a[1])

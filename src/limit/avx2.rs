@@ -5,7 +5,7 @@
 use std::{arch::x86_64::*, mem::size_of, num::NonZeroUsize};
 
 #[cfg(any(test, feature = "experimental"))]
-use crate::util::res_unwrap_dbg;
+use semisafe::result::unwrap as semisafe_res_unwrap;
 
 #[target_feature(enable = "avx2")]
 #[cfg(any(test, feature = "experimental"))]
@@ -23,7 +23,7 @@ pub(super) unsafe fn limit_changes_u8(
     let height = height.get();
     let dest_stride = dest_stride_bytes.get();
     let src_stride = src_stride_bytes.get();
-    let limit = res_unwrap_dbg(u8::try_from(limit));
+    let limit = semisafe_res_unwrap(u8::try_from(limit));
 
     let limit256 = _mm256_set1_epi8(i8::from_ne_bytes([limit]));
     let limit128 = _mm_set1_epi8(i8::from_ne_bytes([limit]));

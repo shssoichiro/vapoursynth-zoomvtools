@@ -25,8 +25,10 @@ use crate::{
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
+    util::{Pixel, plane_with_padding, plane_with_padding_mut},
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 use super::mv_flow_shared::{
     check_and_pad_small_vectors, make_vector_small_masks, read_flow_super_props,
@@ -93,8 +95,8 @@ fn flow_fetch<T: Pixel>(
 
     for y in 0..height {
         for x in 0..width {
-            let vx = ((*get_dbg(vx_full, y * vector_pitch + x) as i32) * time256 + 128) >> 8;
-            let vy = ((*get_dbg(vy_full, y * vector_pitch + x) as i32) * time256 + 128) >> 8;
+            let vx = ((*semisafe_get(vx_full, y * vector_pitch + x) as i32) * time256 + 128) >> 8;
+            let vy = ((*semisafe_get(vy_full, y * vector_pitch + x) as i32) * time256 + 128) >> 8;
             let row_base = ((y * ref_stride) << pel_log) as isize;
             let src_index = ref_origin_offset
                 + row_base
@@ -103,7 +105,7 @@ fn flow_fetch<T: Pixel>(
                 + (x << pel_log) as isize;
             let src_index =
                 usize::try_from(src_index).expect("flow fetch index must stay within padded plane");
-            *get_dbg_mut(dst, y * dst_stride + x) = *get_dbg(reference, src_index);
+            *semisafe_get_mut(dst, y * dst_stride + x) = *semisafe_get(reference, src_index);
         }
     }
 }
@@ -128,10 +130,10 @@ fn flow_shift<T: Pixel>(
 
     for y in 0..height {
         for x in 0..width {
-            let vx =
-                (-(*get_dbg(vx_full, y * vector_pitch + x) as i32) * time256 + rounding) >> shift;
-            let vy =
-                (-(*get_dbg(vy_full, y * vector_pitch + x) as i32) * time256 + rounding) >> shift;
+            let vx = (-(*semisafe_get(vx_full, y * vector_pitch + x) as i32) * time256 + rounding)
+                >> shift;
+            let vy = (-(*semisafe_get(vy_full, y * vector_pitch + x) as i32) * time256 + rounding)
+                >> shift;
             let href = y as i32 + vy;
             let wref = x as i32 + vx;
             if (0..height as i32).contains(&href) && (0..width as i32).contains(&wref) {
@@ -141,7 +143,7 @@ fn flow_shift<T: Pixel>(
                     + (x << pel_log) as isize;
                 let src_index = usize::try_from(src_index)
                     .expect("flow shift source index must stay within padded plane");
-                *get_dbg_mut(dst, dst_index) = *get_dbg(reference, src_index);
+                *semisafe_get_mut(dst, dst_index) = *semisafe_get(reference, src_index);
             }
         }
     }

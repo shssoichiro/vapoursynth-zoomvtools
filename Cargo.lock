@@ -1331,6 +1331,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "semisafe"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488ad6b36c41ed659f579ac68df82e3e970f88698641cab40465270a3b8bd67e"
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1713,6 +1719,7 @@ dependencies = [
  "quickcheck_macros",
  "rand 0.10.1",
  "rand_xoshiro",
+ "semisafe",
  "smallvec",
  "tracing",
  "tracing-perfetto",

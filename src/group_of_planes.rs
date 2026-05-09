@@ -4,6 +4,8 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 use vapoursynth::frame::Frame;
 
 use crate::{
@@ -13,7 +15,7 @@ use crate::{
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MotionFlags, PenaltyScaling, SearchType, Subpel},
     plane_of_blocks::{MvsOutput, PlaneOfBlocks},
-    util::{Pixel, get_dbg, get_dbg_mut, median},
+    util::{Pixel, median},
 };
 
 #[allow(dead_code)]
@@ -133,16 +135,16 @@ impl<T: Pixel> GroupOfPlanes<T> {
             block_data: vec![0; size].into_boxed_slice(),
         };
         // write group size
-        get_dbg_mut(
-            get_dbg_mut(&mut vectors.block_data, out_idx..),
+        semisafe_get_mut(
+            semisafe_get_mut(&mut vectors.block_data, out_idx..),
             ..size_of::<i32>(),
         )
         .copy_from_slice(&(size as i32).to_le_bytes());
         out_idx += size_of::<i32>();
         // write validity
         let validity = vectors.validity;
-        get_dbg_mut(
-            get_dbg_mut(&mut vectors.block_data, out_idx..),
+        semisafe_get_mut(
+            semisafe_get_mut(&mut vectors.block_data, out_idx..),
             ..size_of::<i32>(),
         )
         .copy_from_slice(&(validity as i32).to_le_bytes());
@@ -174,11 +176,11 @@ impl<T: Pixel> GroupOfPlanes<T> {
             search_param
         };
         let try_many_level = try_many && self.level_count > 1;
-        get_dbg_mut(&mut self.planes, self.level_count - 1).search_mvs(
+        semisafe_get_mut(&mut self.planes, self.level_count - 1).search_mvs(
             out_idx,
-            get_dbg(&src_gof.frames, self.level_count - 1),
+            semisafe_get(&src_gof.frames, self.level_count - 1),
             src_frame_data,
-            get_dbg(&ref_gof.frames, self.level_count - 1),
+            semisafe_get(&ref_gof.frames, self.level_count - 1),
             ref_frame_data,
             search_type_smallest,
             search_param_smallest,
@@ -198,7 +200,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
             meander,
             try_many_level,
         )?;
-        out_idx += get_dbg(&self.planes, self.level_count - 1)
+        out_idx += semisafe_get(&self.planes, self.level_count - 1)
             .get_array_size(self.divide_extra)
             .get();
 
@@ -218,8 +220,8 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
             // Use split_at_mut to avoid borrowing conflicts
             let (planes_left, planes_right) = self.planes.split_at_mut(i + 1);
-            let plane_i = get_dbg_mut(planes_left, i);
-            let plane_i_plus_1 = get_dbg_mut(planes_right, 0);
+            let plane_i = semisafe_get_mut(planes_left, i);
+            let plane_i_plus_1 = semisafe_get_mut(planes_right, 0);
 
             if global {
                 // get updated global MV (doubled)
@@ -233,9 +235,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
             plane_i.search_mvs(
                 out_idx,
-                get_dbg(&src_gof.frames, i),
+                semisafe_get(&src_gof.frames, i),
                 src_frame_data,
-                get_dbg(&ref_gof.frames, i),
+                semisafe_get(&ref_gof.frames, i),
                 ref_frame_data,
                 search_type_level,
                 search_param_level,
@@ -255,7 +257,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
                 meander,
                 try_many_level,
             )?;
-            out_idx += get_dbg(&self.planes, i)
+            out_idx += semisafe_get(&self.planes, i)
                 .get_array_size(self.divide_extra)
                 .get();
         }
@@ -292,16 +294,16 @@ impl<T: Pixel> GroupOfPlanes<T> {
             block_data: vec![0; size].into_boxed_slice(),
         };
         // write group size
-        get_dbg_mut(
-            get_dbg_mut(&mut vectors.block_data, out_idx..),
+        semisafe_get_mut(
+            semisafe_get_mut(&mut vectors.block_data, out_idx..),
             ..size_of::<i32>(),
         )
         .copy_from_slice(&(size as i32).to_le_bytes());
         out_idx += size_of::<i32>();
         // write validity
         let validity = vectors.validity;
-        get_dbg_mut(
-            get_dbg_mut(&mut vectors.block_data, out_idx..),
+        semisafe_get_mut(
+            semisafe_get_mut(&mut vectors.block_data, out_idx..),
             ..size_of::<i32>(),
         )
         .copy_from_slice(&(validity as i32).to_le_bytes());
@@ -309,12 +311,12 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
         // Search the motion vectors, for the low details interpolations first
         // Refining the search until we reach the highest detail interpolation.
-        get_dbg_mut(&mut self.planes, 0).recalculate_mvs(
+        semisafe_get_mut(&mut self.planes, 0).recalculate_mvs(
             out_idx,
             fake_gop,
-            get_dbg(&src_gof.frames, 0),
+            semisafe_get(&src_gof.frames, 0),
             src_frame_data,
-            get_dbg(&ref_gof.frames, 0),
+            semisafe_get(&ref_gof.frames, 0),
             ref_frame_data,
             search_type,
             search_param,
@@ -335,18 +337,21 @@ impl<T: Pixel> GroupOfPlanes<T> {
         let mut start_idx = 2 * size_of::<i32>();
         // skip all levels up to finest estimated
         for i in (1..self.level_count).rev() {
-            start_idx += get_dbg(&self.planes, i)
+            start_idx += semisafe_get(&self.planes, i)
                 .get_array_size(DivideMode::None)
                 .get();
         }
 
         let size = i32::from_le_bytes(
-            get_dbg(get_dbg(&out.block_data, start_idx..), ..size_of::<i32>())
-                .try_into()
-                .expect("slice with incorrect length"),
+            semisafe_get(
+                semisafe_get(&out.block_data, start_idx..),
+                ..size_of::<i32>(),
+            )
+            .try_into()
+            .expect("slice with incorrect length"),
         ) as usize;
-        let blk_y = get_dbg(&self.planes, 0).blk_y.get();
-        let blk_x = get_dbg(&self.planes, 0).blk_x.get();
+        let blk_y = semisafe_get(&self.planes, 0).blk_y.get();
+        let blk_x = semisafe_get(&self.planes, 0).blk_x.get();
         // finest estimated plane
         let mut in_idx = start_idx + size_of::<u32>();
         // position for divided subblocks data
@@ -425,7 +430,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
     fn get_array_size(&self) -> usize {
         let mut size = 2 * size_of::<u32>();
         for i in 0..self.level_count {
-            size += get_dbg(&self.planes, i)
+            size += semisafe_get(&self.planes, i)
                 .get_array_size(self.divide_extra)
                 .get();
         }
@@ -442,18 +447,22 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
         // Store the size as i32 for compatibility with C plugin
         let i32_size = size_of::<i32>();
-        get_dbg_mut(&mut vectors.block_data, ..i32_size)
+        semisafe_get_mut(&mut vectors.block_data, ..i32_size)
             .copy_from_slice(&(array_size as i32).to_le_bytes());
 
         // Store the validity as i32 for compatibility with C plugin
-        get_dbg_mut(get_dbg_mut(&mut vectors.block_data, i32_size..), ..i32_size)
-            .copy_from_slice(&(vectors.validity as i32).to_le_bytes());
+        semisafe_get_mut(
+            semisafe_get_mut(&mut vectors.block_data, i32_size..),
+            ..i32_size,
+        )
+        .copy_from_slice(&(vectors.validity as i32).to_le_bytes());
 
         let mut start = i32_size * 2;
         for i in (0..self.level_count).rev() {
-            let plane_array = get_dbg(&self.planes, i).write_default_to_array(self.divide_extra);
-            get_dbg_mut(
-                get_dbg_mut(&mut vectors.block_data, start..),
+            let plane_array =
+                semisafe_get(&self.planes, i).write_default_to_array(self.divide_extra);
+            semisafe_get_mut(
+                semisafe_get_mut(&mut vectors.block_data, start..),
                 ..plane_array.len(),
             )
             .copy_from_slice(&plane_array);
@@ -474,29 +483,33 @@ fn extra_divide_block_data(
     // SAFETY: Size is checked
     let mut block: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            get_dbg(get_dbg(&out.block_data, in_idx + bx * MV_SIZE..), ..MV_SIZE)
-                .try_into()
-                .expect("slice with incorrect length"),
+            semisafe_get(
+                semisafe_get(&out.block_data, in_idx + bx * MV_SIZE..),
+                ..MV_SIZE,
+            )
+            .try_into()
+            .expect("slice with incorrect length"),
         )
     };
     block.sad >>= 2;
 
     let block_bytes = block.bytes();
-    let data = get_dbg_mut(&mut out.block_data, out_idx..);
+    let data = semisafe_get_mut(&mut out.block_data, out_idx..);
     // top left subblock
-    get_dbg_mut(get_dbg_mut(data, bx * 2 * MV_SIZE..), ..MV_SIZE).copy_from_slice(block_bytes);
+    semisafe_get_mut(semisafe_get_mut(data, bx * 2 * MV_SIZE..), ..MV_SIZE)
+        .copy_from_slice(block_bytes);
     // top right subblock
-    get_dbg_mut(get_dbg_mut(data, (bx * 2 + 1) * MV_SIZE..), ..MV_SIZE)
+    semisafe_get_mut(semisafe_get_mut(data, (bx * 2 + 1) * MV_SIZE..), ..MV_SIZE)
         .copy_from_slice(block_bytes);
     // bottom left subblock
-    get_dbg_mut(
-        get_dbg_mut(data, (bx * 2 + blk_x * 2) * MV_SIZE..),
+    semisafe_get_mut(
+        semisafe_get_mut(data, (bx * 2 + blk_x * 2) * MV_SIZE..),
         ..MV_SIZE,
     )
     .copy_from_slice(block_bytes);
     // bottom right subblock
-    get_dbg_mut(
-        get_dbg_mut(data, (bx * 2 + blk_x * 2 + 1) * MV_SIZE..),
+    semisafe_get_mut(
+        semisafe_get_mut(data, (bx * 2 + blk_x * 2 + 1) * MV_SIZE..),
         ..MV_SIZE,
     )
     .copy_from_slice(block_bytes);
@@ -530,8 +543,8 @@ fn assign_median(
     // SAFETY: block data is always transmuted to and from `MotionVector`s
     let blkin_1: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            get_dbg(
-                get_dbg(&out.block_data, in_idx + in_1_offset * MV_SIZE..),
+            semisafe_get(
+                semisafe_get(&out.block_data, in_idx + in_1_offset * MV_SIZE..),
                 ..MV_SIZE,
             )
             .try_into()
@@ -541,8 +554,8 @@ fn assign_median(
     // SAFETY: block data is always transmuted to and from `MotionVector`s
     let blkin_2: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            get_dbg(
-                get_dbg(&out.block_data, in_idx + in_2_offset * MV_SIZE..),
+            semisafe_get(
+                semisafe_get(&out.block_data, in_idx + in_2_offset * MV_SIZE..),
                 ..MV_SIZE,
             )
             .try_into()
@@ -553,7 +566,7 @@ fn assign_median(
     let blkin_3: MotionVector = unsafe {
         let start_idx = (in_idx as isize + in_3_offset * MV_SIZE as isize) as usize;
         transmute::<[u8; MV_SIZE], _>(
-            get_dbg(get_dbg(&out.block_data, start_idx..), ..MV_SIZE)
+            semisafe_get(semisafe_get(&out.block_data, start_idx..), ..MV_SIZE)
                 .try_into()
                 .expect("slice with incorrect length"),
         )
@@ -561,8 +574,8 @@ fn assign_median(
     // SAFETY: block data is always transmuted to and from `MotionVector`s
     let mut blkout: MotionVector = unsafe {
         transmute::<[u8; MV_SIZE], _>(
-            get_dbg(
-                get_dbg(&out.block_data, out_idx + out_offset * MV_SIZE..),
+            semisafe_get(
+                semisafe_get(&out.block_data, out_idx + out_offset * MV_SIZE..),
                 ..MV_SIZE,
             )
             .try_into()
@@ -570,8 +583,8 @@ fn assign_median(
         )
     };
     get_median(&mut blkout, blkin_1, blkin_2, blkin_3);
-    get_dbg_mut(
-        get_dbg_mut(&mut out.block_data, out_idx + out_offset * MV_SIZE..),
+    semisafe_get_mut(
+        semisafe_get_mut(&mut out.block_data, out_idx + out_offset * MV_SIZE..),
         ..MV_SIZE,
     )
     .copy_from_slice(blkout.bytes());

@@ -6,6 +6,8 @@ use std::{
 
 use anyhow::Result;
 use bitflags::bitflags;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 use vapoursynth::frame::Frame;
 
 use crate::{
@@ -14,10 +16,7 @@ use crate::{
     mv::{CheckMVFlags, MotionVector},
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
-    util::{
-        BlockFunctions, Pixel, get_dbg, get_dbg_mut, median, plane_with_padding,
-        select_block_functions,
-    },
+    util::{BlockFunctions, Pixel, median, plane_with_padding, select_block_functions},
 };
 
 // right now 5 should be enough (TSchniede)
@@ -386,8 +385,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // write the plane's header
         let plane_data_size =
             (size_of::<i32>() + self.blk_count.get() * size_of::<MotionVector>()) as i32;
-        get_dbg_mut(
-            get_dbg_mut(&mut out.block_data, out_idx..),
+        semisafe_get_mut(
+            semisafe_get_mut(&mut out.block_data, out_idx..),
             ..size_of::<i32>(),
         )
         .copy_from_slice(&plane_data_size.to_le_bytes());
@@ -403,28 +402,28 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // SAFETY: We only modify the contents of this data within this function,
         // so we control the layout.
         let blk_data: &mut [MotionVector] = unsafe {
-            let data = get_dbg_mut(&mut out.block_data, (out_idx + size_of::<i32>())..);
+            let data = semisafe_get_mut(&mut out.block_data, (out_idx + size_of::<i32>())..);
             &mut *slice_from_raw_parts_mut(
                 data.as_mut_ptr().cast(),
                 data.len() / size_of::<MotionVector>(),
             )
         };
-        self.y[0] = get_dbg(&src_frame.planes, 0).vpad as i32;
+        self.y[0] = semisafe_get(&src_frame.planes, 0).vpad as i32;
         if (src_frame.yuv_mode & MVPlaneSet::UPLANE).bits() > 0 {
-            self.y[1] = get_dbg(&src_frame.planes, 1).vpad as i32;
+            self.y[1] = semisafe_get(&src_frame.planes, 1).vpad as i32;
         }
         if (src_frame.yuv_mode & MVPlaneSet::VPLANE).bits() > 0 {
-            self.y[2] = get_dbg(&src_frame.planes, 2).vpad as i32;
+            self.y[2] = semisafe_get(&src_frame.planes, 2).vpad as i32;
         }
-        self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
+        self.src_pitch[0] = semisafe_get(&src_frame.planes, 0).stride;
         if self.chroma {
-            self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
-            self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
+            self.src_pitch[1] = semisafe_get(&src_frame.planes, 1).stride;
+            self.src_pitch[2] = semisafe_get(&src_frame.planes, 2).stride;
         }
-        self.ref_pitch[0] = get_dbg(&ref_frame.planes, 0).stride;
+        self.ref_pitch[0] = semisafe_get(&ref_frame.planes, 0).stride;
         if self.chroma {
-            self.ref_pitch[1] = get_dbg(&ref_frame.planes, 1).stride;
-            self.ref_pitch[2] = get_dbg(&ref_frame.planes, 2).stride;
+            self.ref_pitch[1] = semisafe_get(&ref_frame.planes, 1).stride;
+            self.ref_pitch[2] = semisafe_get(&ref_frame.planes, 2).stride;
         }
         let mut lambda_level = lambda / (1u32 << LOG_PEL).pow(2);
         if penalty_level == PenaltyScaling::Linear {
@@ -453,21 +452,21 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             };
             if self.blk_scan_dir == 1 {
                 // start with leftmost block
-                self.x[0] = get_dbg(&src_frame.planes, 0).hpad as i32;
+                self.x[0] = semisafe_get(&src_frame.planes, 0).hpad as i32;
                 if self.chroma {
-                    self.x[1] = get_dbg(&src_frame.planes, 1).hpad as i32;
-                    self.x[2] = get_dbg(&src_frame.planes, 2).hpad as i32;
+                    self.x[1] = semisafe_get(&src_frame.planes, 1).hpad as i32;
+                    self.x[2] = semisafe_get(&src_frame.planes, 2).hpad as i32;
                 }
             } else {
                 // start with rightmost block, but it is already set at prev row
-                self.x[0] = (get_dbg(&src_frame.planes, 0).hpad
+                self.x[0] = (semisafe_get(&src_frame.planes, 0).hpad
                     + (self.blk_size_x.get() - self.overlap_x) * (self.blk_x.get() - 1))
                     as i32;
                 if self.chroma {
-                    self.x[1] = (get_dbg(&src_frame.planes, 1).hpad
+                    self.x[1] = (semisafe_get(&src_frame.planes, 1).hpad
                         + (self.blk_size_x.get() - self.overlap_x) / self.x_ratio_uv.get() as usize
                             * (self.blk_x.get() - 1)) as i32;
-                    self.x[2] = (get_dbg(&src_frame.planes, 2).hpad
+                    self.x[2] = (semisafe_get(&src_frame.planes, 2).hpad
                         + (self.blk_size_x.get() - self.overlap_x) / self.x_ratio_uv.get() as usize
                             * (self.blk_x.get() - 1)) as i32;
                 }
@@ -480,20 +479,20 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.blk_idx = (self.blk_y_i * self.blk_x.get()) + blk_x;
 
                 self.src_offset[0] =
-                    get_dbg(&src_frame.planes, 0).get_pel_pix_offset(self.x[0], self.y[0]);
+                    semisafe_get(&src_frame.planes, 0).get_pel_pix_offset(self.x[0], self.y[0]);
                 if self.chroma {
                     self.src_offset[1] =
-                        get_dbg(&src_frame.planes, 1).get_pel_pix_offset(self.x[1], self.y[1]);
+                        semisafe_get(&src_frame.planes, 1).get_pel_pix_offset(self.x[1], self.y[1]);
                     self.src_offset[2] =
-                        get_dbg(&src_frame.planes, 2).get_pel_pix_offset(self.x[2], self.y[2]);
+                        semisafe_get(&src_frame.planes, 2).get_pel_pix_offset(self.x[2], self.y[2]);
                 }
                 // In the C version they copy to a temp aligned array here.
                 // I don't think we need that since we are not using x264's ASM,
                 // and it's probably better for performance to not need to copy the data.
-                self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
+                self.src_pitch[0] = semisafe_get(&src_frame.planes, 0).stride;
                 if self.chroma {
-                    self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
-                    self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
+                    self.src_pitch[1] = semisafe_get(&src_frame.planes, 1).stride;
+                    self.src_pitch[2] = semisafe_get(&src_frame.planes, 2).stride;
                 }
 
                 // TODO: (from C) should these be scaled by pel?
@@ -502,31 +501,31 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.lambda_sad = lambda_sad;
 
                 // decreased padding of coarse levels
-                let hpad_scaled = get_dbg(&src_frame.planes, 0).hpad >> self.log_scale;
-                let vpad_scaled = get_dbg(&src_frame.planes, 0).vpad >> self.log_scale;
+                let hpad_scaled = semisafe_get(&src_frame.planes, 0).hpad >> self.log_scale;
+                let vpad_scaled = semisafe_get(&src_frame.planes, 0).vpad >> self.log_scale;
 
                 // compute search boundaries
-                self.dx_max = (get_dbg(&src_frame.planes, 0).padded_width.get() as i32
+                self.dx_max = (semisafe_get(&src_frame.planes, 0).padded_width.get() as i32
                     - self.x[0]
                     - self.blk_size_x.get() as i32
-                    - get_dbg(&src_frame.planes, 0).hpad as i32
+                    - semisafe_get(&src_frame.planes, 0).hpad as i32
                     + hpad_scaled as i32)
                     << LOG_PEL;
-                self.dy_max = (get_dbg(&src_frame.planes, 0).padded_height.get() as i32
+                self.dy_max = (semisafe_get(&src_frame.planes, 0).padded_height.get() as i32
                     - self.y[0]
                     - self.blk_size_y.get() as i32
-                    - get_dbg(&src_frame.planes, 0).vpad as i32
+                    - semisafe_get(&src_frame.planes, 0).vpad as i32
                     + vpad_scaled as i32)
                     << LOG_PEL;
-                self.dx_min = -((self.x[0] - get_dbg(&src_frame.planes, 0).hpad as i32
+                self.dx_min = -((self.x[0] - semisafe_get(&src_frame.planes, 0).hpad as i32
                     + hpad_scaled as i32)
                     << LOG_PEL);
-                self.dy_min = -((self.y[0] - get_dbg(&src_frame.planes, 0).vpad as i32
+                self.dy_min = -((self.y[0] - semisafe_get(&src_frame.planes, 0).vpad as i32
                     + vpad_scaled as i32)
                     << LOG_PEL);
 
                 // search the MV
-                self.predictor = self.clip_mv(*get_dbg(&self.vectors, self.blk_idx));
+                self.predictor = self.clip_mv(*semisafe_get(&self.vectors, self.blk_idx));
                 self.predictors[4] = self.clip_mv(MotionVector::zero());
 
                 self.pseudo_epz_search::<DCT_MODE, LOG_PEL>(
@@ -536,7 +535,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 )?;
 
                 // write the results
-                *get_dbg_mut(blk_data, self.blk_idx) = self.best_mv;
+                *semisafe_get_mut(blk_data, self.blk_idx) = self.best_mv;
 
                 if self.smallest_plane {
                     // SAFETY: dispatch decided via safe lookup table
@@ -548,7 +547,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                             self.ref_pitch[0],
                         ) as i64
                             - (self.block_fns.luma_sum)(
-                                get_dbg(src_plane_y, self.src_offset[0]..).as_ptr().cast(),
+                                semisafe_get(src_plane_y, self.src_offset[0]..)
+                                    .as_ptr()
+                                    .cast(),
                                 self.src_pitch[0],
                             ) as i64;
                     }
@@ -714,8 +715,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // write the plane's header
         let plane_data_size =
             (size_of::<i32>() + self.blk_count.get() * size_of::<MotionVector>()) as i32;
-        get_dbg_mut(
-            get_dbg_mut(&mut out.block_data, out_idx..),
+        semisafe_get_mut(
+            semisafe_get_mut(&mut out.block_data, out_idx..),
             ..size_of::<i32>(),
         )
         .copy_from_slice(&plane_data_size.to_le_bytes());
@@ -723,28 +724,28 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // SAFETY: We only modify the contents of this data within this function,
         // so we control the layout.
         let blk_data: &mut [MotionVector] = unsafe {
-            let data = get_dbg_mut(&mut out.block_data, (out_idx + size_of::<i32>())..);
+            let data = semisafe_get_mut(&mut out.block_data, (out_idx + size_of::<i32>())..);
             &mut *slice_from_raw_parts_mut(
                 data.as_mut_ptr().cast(),
                 data.len() / size_of::<MotionVector>(),
             )
         };
-        self.y[0] = get_dbg(&src_frame.planes, 0).vpad as i32;
+        self.y[0] = semisafe_get(&src_frame.planes, 0).vpad as i32;
         if (src_frame.yuv_mode & MVPlaneSet::UPLANE).bits() > 0 {
-            self.y[1] = get_dbg(&src_frame.planes, 1).vpad as i32;
+            self.y[1] = semisafe_get(&src_frame.planes, 1).vpad as i32;
         }
         if (src_frame.yuv_mode & MVPlaneSet::VPLANE).bits() > 0 {
-            self.y[2] = get_dbg(&src_frame.planes, 2).vpad as i32;
+            self.y[2] = semisafe_get(&src_frame.planes, 2).vpad as i32;
         }
-        self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
+        self.src_pitch[0] = semisafe_get(&src_frame.planes, 0).stride;
         if self.chroma {
-            self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
-            self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
+            self.src_pitch[1] = semisafe_get(&src_frame.planes, 1).stride;
+            self.src_pitch[2] = semisafe_get(&src_frame.planes, 2).stride;
         }
-        self.ref_pitch[0] = get_dbg(&ref_frame.planes, 0).stride;
+        self.ref_pitch[0] = semisafe_get(&ref_frame.planes, 0).stride;
         if self.chroma {
-            self.ref_pitch[1] = get_dbg(&ref_frame.planes, 1).stride;
-            self.ref_pitch[2] = get_dbg(&ref_frame.planes, 2).stride;
+            self.ref_pitch[1] = semisafe_get(&ref_frame.planes, 1).stride;
+            self.ref_pitch[2] = semisafe_get(&ref_frame.planes, 2).stride;
         }
         self.search_type = search_type;
         self.search_param = search_param;
@@ -775,7 +776,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         };
 
         // get old vectors plane
-        let plane = get_dbg(&fake_gop.planes, 0);
+        let plane = semisafe_get(&fake_gop.planes, 0);
         let blk_x_old = plane.blk_x.get();
         let blk_y_old = plane.blk_y.get();
         let blk_size_x_old = plane.blk_size_x.get();
@@ -797,21 +798,21 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             };
             if self.blk_scan_dir == 1 {
                 // start with leftmost block
-                self.x[0] = get_dbg(&src_frame.planes, 0).hpad as i32;
+                self.x[0] = semisafe_get(&src_frame.planes, 0).hpad as i32;
                 if self.chroma {
-                    self.x[1] = get_dbg(&src_frame.planes, 1).hpad as i32;
-                    self.x[2] = get_dbg(&src_frame.planes, 2).hpad as i32;
+                    self.x[1] = semisafe_get(&src_frame.planes, 1).hpad as i32;
+                    self.x[2] = semisafe_get(&src_frame.planes, 2).hpad as i32;
                 }
             } else {
                 // start with rightmost block, but it is already set at prev row
-                self.x[0] = (get_dbg(&src_frame.planes, 0).hpad
+                self.x[0] = (semisafe_get(&src_frame.planes, 0).hpad
                     + (self.blk_size_x.get() - self.overlap_x) * (self.blk_x.get() - 1))
                     as i32;
                 if self.chroma {
-                    self.x[1] = (get_dbg(&src_frame.planes, 1).hpad
+                    self.x[1] = (semisafe_get(&src_frame.planes, 1).hpad
                         + (self.blk_size_x.get() - self.overlap_x) / self.x_ratio_uv.get() as usize
                             * (self.blk_x.get() - 1)) as i32;
-                    self.x[2] = (get_dbg(&src_frame.planes, 2).hpad
+                    self.x[2] = (semisafe_get(&src_frame.planes, 2).hpad
                         + (self.blk_size_x.get() - self.overlap_x) / self.x_ratio_uv.get() as usize
                             * (self.blk_x.get() - 1)) as i32;
                 }
@@ -823,20 +824,20 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.blk_idx = (self.blk_y_i * self.blk_x.get()) + self.blk_x_i;
 
                 self.src_offset[0] =
-                    get_dbg(&src_frame.planes, 0).get_pel_pix_offset(self.x[0], self.y[0]);
+                    semisafe_get(&src_frame.planes, 0).get_pel_pix_offset(self.x[0], self.y[0]);
                 if self.chroma {
                     self.src_offset[1] =
-                        get_dbg(&src_frame.planes, 1).get_pel_pix_offset(self.x[1], self.y[1]);
+                        semisafe_get(&src_frame.planes, 1).get_pel_pix_offset(self.x[1], self.y[1]);
                     self.src_offset[2] =
-                        get_dbg(&src_frame.planes, 2).get_pel_pix_offset(self.x[2], self.y[2]);
+                        semisafe_get(&src_frame.planes, 2).get_pel_pix_offset(self.x[2], self.y[2]);
                 }
                 // In the C version they copy to a temp aligned array here.
                 // I don't think we need that since we are not using x264's ASM,
                 // and it's probably better for performance to not need to copy the data.
-                self.src_pitch[0] = get_dbg(&src_frame.planes, 0).stride;
+                self.src_pitch[0] = semisafe_get(&src_frame.planes, 0).stride;
                 if self.chroma {
-                    self.src_pitch[1] = get_dbg(&src_frame.planes, 1).stride;
-                    self.src_pitch[2] = get_dbg(&src_frame.planes, 2).stride;
+                    self.src_pitch[1] = semisafe_get(&src_frame.planes, 1).stride;
+                    self.src_pitch[2] = semisafe_get(&src_frame.planes, 2).stride;
                 }
 
                 // TODO: (from C) should these be scaled by pel?
@@ -844,11 +845,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.penalty_new = penalty_new;
 
                 // compute search boundaries
-                self.dx_max = (get_dbg(&src_frame.planes, 0).padded_width.get() as i32
+                self.dx_max = (semisafe_get(&src_frame.planes, 0).padded_width.get() as i32
                     - self.x[0]
                     - self.blk_size_x.get() as i32)
                     << LOG_PEL;
-                self.dy_max = (get_dbg(&src_frame.planes, 0).padded_height.get() as i32
+                self.dy_max = (semisafe_get(&src_frame.planes, 0).padded_height.get() as i32
                     - self.y[0]
                     - self.blk_size_y.get() as i32)
                     << LOG_PEL;
@@ -957,14 +958,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     / (blk_size_x_old * blk_size_y_old) as i64;
                 self.best_mv = self.predictor;
 
-                let src_block_y = get_dbg(src_plane_y, self.src_offset[0]..);
+                let src_block_y = semisafe_get(src_plane_y, self.src_offset[0]..);
                 let src_block_u = if self.chroma {
-                    get_dbg(src_plane_u, self.src_offset[1]..)
+                    semisafe_get(src_plane_u, self.src_offset[1]..)
                 } else {
                     &[]
                 };
                 let src_block_v = if self.chroma {
-                    get_dbg(src_plane_v, self.src_offset[2]..)
+                    semisafe_get(src_plane_v, self.src_offset[2]..)
                 } else {
                     &[]
                 };
@@ -1047,8 +1048,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 }
 
                 // store the result
-                *get_dbg_mut(&mut self.vectors, self.blk_idx) = self.best_mv;
-                *get_dbg_mut(blk_data, self.blk_idx) = self.best_mv;
+                *semisafe_get_mut(&mut self.vectors, self.blk_idx) = self.best_mv;
+                *semisafe_get_mut(blk_data, self.blk_idx) = self.best_mv;
 
                 // increment indexes
                 if iblk_x < self.blk_x.get() - 1 {
@@ -1123,7 +1124,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let mut mean_vy = 0;
         let mut num = 0;
         for i in 0..self.blk_count.get() {
-            let vector = get_dbg(&self.vectors, i);
+            let vector = semisafe_get(&self.vectors, i);
             if (vector.x - median_x).abs() < 6 && (vector.y - median_y).abs() < 6 {
                 mean_vx += vector.x;
                 mean_vy += vector.y;
@@ -1150,10 +1151,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let mut ind_min = self.freq_size.get() - 1;
         let mut ind_max = 0;
         for i in 0..self.blk_count.get() {
-            let ind = (self.freq_size.get() >> 1) as i32 + component_fn(get_dbg(&self.vectors, i));
+            let ind =
+                (self.freq_size.get() >> 1) as i32 + component_fn(semisafe_get(&self.vectors, i));
             if ind >= 0 && ind < self.freq_size.get() as i32 {
                 let ind = ind as usize;
-                *get_dbg_mut(&mut self.freq_array, ind) += 1;
+                *semisafe_get_mut(&mut self.freq_array, ind) += 1;
                 if ind > ind_max {
                     ind_max = ind;
                 }
@@ -1163,11 +1165,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             }
         }
 
-        let mut count = *get_dbg(&self.freq_array, ind_min);
+        let mut count = *semisafe_get(&self.freq_array, ind_min);
         let mut index = ind_min;
         for i in (ind_min + 1)..=ind_max {
-            if *get_dbg(&self.freq_array, i) > count {
-                count = *get_dbg(&self.freq_array, i);
+            if *semisafe_get(&self.freq_array, i) > count {
+                count = *semisafe_get(&self.freq_array, i);
                 index = i;
             }
         }
@@ -1217,13 +1219,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 if (i == 0) || (i >= 2 * blk_x_2 - 1) {
                     if (j == 0) || (j >= 2 * blk_y_2 - 1) {
                         let idx = (i / 2 + (j / 2) * blk_x_2) as usize;
-                        let new_vec = *get_dbg(&other.vectors, idx);
+                        let new_vec = *semisafe_get(&other.vectors, idx);
                         vecs.iter_mut().for_each(|vec| *vec = new_vec);
                     } else {
                         let idx1 = (i / 2 + (j / 2) * blk_x_2) as usize;
                         let idx2 = (i / 2 + (j / 2 + offy) * blk_x_2) as usize;
-                        let new_vec1 = *get_dbg(&other.vectors, idx1);
-                        let new_vec2 = *get_dbg(&other.vectors, idx2);
+                        let new_vec1 = *semisafe_get(&other.vectors, idx1);
+                        let new_vec2 = *semisafe_get(&other.vectors, idx2);
                         vecs[0] = new_vec1;
                         vecs[1] = new_vec1;
                         vecs[2] = new_vec2;
@@ -1232,8 +1234,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 } else if (j == 0) || (j >= 2 * blk_y_2 - 1) {
                     let idx1 = (i / 2 + (j / 2) * blk_x_2) as usize;
                     let idx2 = (i / 2 + offx + (j / 2) * blk_x_2) as usize;
-                    let new_vec1 = *get_dbg(&other.vectors, idx1);
-                    let new_vec2 = *get_dbg(&other.vectors, idx2);
+                    let new_vec1 = *semisafe_get(&other.vectors, idx1);
+                    let new_vec2 = *semisafe_get(&other.vectors, idx2);
                     vecs[0] = new_vec1;
                     vecs[1] = new_vec1;
                     vecs[2] = new_vec2;
@@ -1243,10 +1245,10 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     let idx2 = (i / 2 + offx + (j / 2) * blk_x_2) as usize;
                     let idx3 = (i / 2 + (j / 2 + offy) * blk_x_2) as usize;
                     let idx4 = (i / 2 + offx + (j / 2 + offy) * blk_x_2) as usize;
-                    let new_vec1 = *get_dbg(&other.vectors, idx1);
-                    let new_vec2 = *get_dbg(&other.vectors, idx2);
-                    let new_vec3 = *get_dbg(&other.vectors, idx3);
-                    let new_vec4 = *get_dbg(&other.vectors, idx4);
+                    let new_vec1 = *semisafe_get(&other.vectors, idx1);
+                    let new_vec2 = *semisafe_get(&other.vectors, idx2);
+                    let new_vec3 = *semisafe_get(&other.vectors, idx3);
+                    let new_vec4 = *semisafe_get(&other.vectors, idx4);
                     vecs[0] = new_vec1;
                     vecs[1] = new_vec2;
                     vecs[2] = new_vec3;
@@ -1255,7 +1257,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
                 let temp_sad;
                 if overlap_x_1 == 0 && overlap_y_1 == 0 {
-                    let cur_vec = get_dbg_mut(&mut self.vectors, index);
+                    let cur_vec = semisafe_get_mut(&mut self.vectors, index);
                     cur_vec.x = 9 * vecs[0].x + 3 * vecs[1].x + 3 * vecs[2].x + vecs[3].x;
                     cur_vec.y = 9 * vecs[0].y + 3 * vecs[1].y + 3 * vecs[2].y + vecs[3].y;
                     temp_sad =
@@ -1274,7 +1276,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     let a21 = ax2 * ay1;
                     let a22 = ax2 * ay2;
 
-                    let cur_vec = get_dbg_mut(&mut self.vectors, index);
+                    let cur_vec = semisafe_get_mut(&mut self.vectors, index);
                     cur_vec.x = ((a11 * vecs[0].x as i64
                         + a21 * vecs[1].x as i64
                         + a12 * vecs[2].x as i64
@@ -1295,13 +1297,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
                     // Dead branch. The overlap is no longer allowed to be more than
                     // half the block size.
-                    let cur_vec = get_dbg_mut(&mut self.vectors, index);
+                    let cur_vec = semisafe_get_mut(&mut self.vectors, index);
                     cur_vec.x = (vecs[0].x + vecs[1].x + vecs[2].x + vecs[3].x) << 2;
                     cur_vec.y = (vecs[0].y + vecs[1].y + vecs[2].y + vecs[3].y) << 2;
                     temp_sad = (vecs[0].sad + vecs[1].sad + vecs[2].sad + vecs[3].sad + 2) << 2;
                 }
 
-                let cur_vec = get_dbg_mut(&mut self.vectors, index);
+                let cur_vec = semisafe_get_mut(&mut self.vectors, index);
                 cur_vec.x = (cur_vec.x >> norm_factor) * (1 << mul_factor);
                 cur_vec.y = (cur_vec.y >> norm_factor) * (1 << mul_factor);
                 cur_vec.sad = temp_sad >> 4;
@@ -1347,9 +1349,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             &[]
         };
         let src_planes = [
-            get_dbg(src_plane_y, self.src_offset[0]..),
-            get_dbg(src_plane_u, self.src_offset[1]..),
-            get_dbg(src_plane_v, self.src_offset[2]..),
+            semisafe_get(src_plane_y, self.src_offset[0]..),
+            semisafe_get(src_plane_u, self.src_offset[1]..),
+            semisafe_get(src_plane_v, self.src_offset[2]..),
         ];
 
         let ref_plane_y: &[T] = plane_with_padding(ref_frame_data, 0)?;
@@ -1537,7 +1539,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             if self.try_many {
                 self.min_cost = self.very_big_sad.get() as i64 + 1;
             }
-            let predictor = get_dbg(&self.predictors, i);
+            let predictor = semisafe_get(&self.predictors, i);
             self.check_mv0::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
@@ -1549,17 +1551,17 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             if self.try_many {
                 // refine around predictor
                 self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
-                *get_dbg_mut(&mut best_mv_many, i + 3) = self.best_mv;
-                *get_dbg_mut(&mut min_cost_many, i + 3) = self.min_cost;
+                *semisafe_get_mut(&mut best_mv_many, i + 3) = self.best_mv;
+                *semisafe_get_mut(&mut min_cost_many, i + 3) = self.min_cost;
             }
         }
 
         if self.try_many {
             self.min_cost = self.very_big_sad.get() as i64 + 1;
             for i in 0..(npred + 3) {
-                if *get_dbg(&min_cost_many, i) < self.min_cost {
-                    self.best_mv = *get_dbg(&best_mv_many, i);
-                    self.min_cost = *get_dbg(&min_cost_many, i);
+                if *semisafe_get(&min_cost_many, i) < self.min_cost {
+                    self.best_mv = *semisafe_get(&best_mv_many, i);
+                    self.min_cost = *semisafe_get(&min_cost_many, i);
                 }
             }
         } else {
@@ -1620,7 +1622,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
 
         // store the result
-        *get_dbg_mut(&mut self.vectors, self.blk_idx) = self.best_mv;
+        *semisafe_get_mut(&mut self.vectors, self.blk_idx) = self.best_mv;
         Ok(())
     }
 
@@ -1631,14 +1633,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         vx: i32,
         vy: i32,
     ) -> &'a [T] {
-        let mvplane = get_dbg(&ref_frame.planes, 0);
+        let mvplane = semisafe_get(&ref_frame.planes, 0);
         let offset = match LOG_PEL {
             0 => mvplane.get_absolute_pix_offset_pel1(self.x[0] + vx, self.y[0] + vy),
             1 => mvplane.get_absolute_pix_offset_pel2(self.x[0] * 2 + vx, self.y[0] * 2 + vy),
             2 => mvplane.get_absolute_pix_offset_pel4(self.x[0] * 4 + vx, self.y[0] * 4 + vy),
             _ => unreachable!(),
         };
-        get_dbg(ref_plane, offset..)
+        semisafe_get(ref_plane, offset..)
     }
 
     fn get_ref_block_u<'a, const LOG_PEL: usize>(
@@ -1680,23 +1682,23 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             0
         };
 
-        let mvplane = get_dbg(&ref_frame.planes, plane_idx);
+        let mvplane = semisafe_get(&ref_frame.planes, plane_idx);
         let offset = match LOG_PEL {
             0 => mvplane.get_absolute_pix_offset_pel1(
-                get_dbg(&self.x, plane_idx) + ((vx + xbias) >> self.log_x_ratio_uv),
-                get_dbg(&self.y, plane_idx) + ((vy + ybias) >> self.log_y_ratio_uv),
+                semisafe_get(&self.x, plane_idx) + ((vx + xbias) >> self.log_x_ratio_uv),
+                semisafe_get(&self.y, plane_idx) + ((vy + ybias) >> self.log_y_ratio_uv),
             ),
             1 => mvplane.get_absolute_pix_offset_pel2(
-                get_dbg(&self.x, plane_idx) * 2 + ((vx + xbias) >> self.log_x_ratio_uv),
-                get_dbg(&self.y, plane_idx) * 2 + ((vy + ybias) >> self.log_y_ratio_uv),
+                semisafe_get(&self.x, plane_idx) * 2 + ((vx + xbias) >> self.log_x_ratio_uv),
+                semisafe_get(&self.y, plane_idx) * 2 + ((vy + ybias) >> self.log_y_ratio_uv),
             ),
             2 => mvplane.get_absolute_pix_offset_pel4(
-                get_dbg(&self.x, plane_idx) * 4 + ((vx + xbias) >> self.log_x_ratio_uv),
-                get_dbg(&self.y, plane_idx) * 4 + ((vy + ybias) >> self.log_y_ratio_uv),
+                semisafe_get(&self.x, plane_idx) * 4 + ((vx + xbias) >> self.log_x_ratio_uv),
+                semisafe_get(&self.y, plane_idx) * 4 + ((vy + ybias) >> self.log_y_ratio_uv),
             ),
             _ => unreachable!(),
         };
-        get_dbg(ref_plane, offset..)
+        semisafe_get(ref_plane, offset..)
     }
 
     fn fetch_predictors(&mut self) {
@@ -1704,7 +1706,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if (self.blk_scan_dir == 1 && self.blk_x_i > 0)
             || (self.blk_scan_dir == -1 && self.blk_x_i < self.blk_x.get() - 1)
         {
-            self.predictors[1] = self.clip_mv(*get_dbg(
+            self.predictors[1] = self.clip_mv(*semisafe_get(
                 &self.vectors,
                 (self.blk_idx as isize - self.blk_scan_dir as isize) as usize,
             ));
@@ -1714,8 +1716,10 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
         // Up predictor
         if self.blk_y_i > 0 {
-            self.predictors[2] =
-                self.clip_mv(*get_dbg(&self.vectors, self.blk_idx - self.blk_x.get()));
+            self.predictors[2] = self.clip_mv(*semisafe_get(
+                &self.vectors,
+                self.blk_idx - self.blk_x.get(),
+            ));
         } else {
             self.predictors[2] = self.clip_mv(self.zero_mv_field_shifted);
         }
@@ -1725,7 +1729,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             && ((self.blk_scan_dir == 1 && self.blk_x_i < self.blk_x.get() - 1)
                 || (self.blk_scan_dir == -1 && self.blk_x_i > 0))
         {
-            self.predictors[3] = self.clip_mv(*get_dbg(
+            self.predictors[3] = self.clip_mv(*semisafe_get(
                 &self.vectors,
                 ((self.blk_idx + self.blk_x.get()) as isize + self.blk_scan_dir as isize) as usize,
             ));
@@ -1734,7 +1738,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 || (self.blk_scan_dir == -1 && self.blk_x_i > 0))
         {
             // Up-right predictor
-            self.predictors[3] = self.clip_mv(*get_dbg(
+            self.predictors[3] = self.clip_mv(*semisafe_get(
                 &self.vectors,
                 (self.blk_idx as isize - self.blk_x.get() as isize + self.blk_scan_dir as isize)
                     as usize,
@@ -2020,8 +2024,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             .expect("dct should not fail with valid params");
 
         // correct reduced DC component
-        let src0: i64 = get_dbg(&self.dct_src, 0).as_();
-        let ref0: i64 = get_dbg(&self.dct_ref, 0).as_();
+        let src0: i64 = semisafe_get(&self.dct_src, 0).as_();
+        let ref0: i64 = semisafe_get(&self.dct_ref, 0).as_();
         // SAFETY: dispatch decided via safe lookup table
         unsafe {
             (self.block_fns.luma_sad)(
@@ -2885,23 +2889,23 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             )?;
 
             if direction != -2 {
-                bmx += get_dbg(&HEX2, (direction + 1) as usize)[0];
-                bmy += get_dbg(&HEX2, (direction + 1) as usize)[1];
+                bmx += semisafe_get(&HEX2, (direction + 1) as usize)[0];
+                bmy += semisafe_get(&HEX2, (direction + 1) as usize)[1];
                 // half hexagon, not overlapping the previous iteration
                 for _ in 1..(i_me_range / 2) {
                     if !self.is_vector_ok(bmx, bmy) {
                         break;
                     }
 
-                    let odir = *get_dbg(&MOD6M1, (direction + 1) as usize);
+                    let odir = *semisafe_get(&MOD6M1, (direction + 1) as usize);
                     direction = -2;
 
                     self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
                         ref_planes,
-                        bmx + get_dbg(&HEX2, odir as usize)[0],
-                        bmy + get_dbg(&HEX2, odir as usize)[1],
+                        bmx + semisafe_get(&HEX2, odir as usize)[0],
+                        bmy + semisafe_get(&HEX2, odir as usize)[1],
                         &mut direction,
                         odir - 1,
                     )?;
@@ -2909,8 +2913,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         src_planes,
                         ref_frame,
                         ref_planes,
-                        bmx + get_dbg(&HEX2, odir as usize + 1)[0],
-                        bmy + get_dbg(&HEX2, odir as usize + 1)[1],
+                        bmx + semisafe_get(&HEX2, odir as usize + 1)[0],
+                        bmy + semisafe_get(&HEX2, odir as usize + 1)[1],
                         &mut direction,
                         odir,
                     )?;
@@ -2918,8 +2922,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         src_planes,
                         ref_frame,
                         ref_planes,
-                        bmx + get_dbg(&HEX2, odir as usize + 2)[0],
-                        bmy + get_dbg(&HEX2, odir as usize + 2)[1],
+                        bmx + semisafe_get(&HEX2, odir as usize + 2)[0],
+                        bmy + semisafe_get(&HEX2, odir as usize + 2)[1],
                         &mut direction,
                         odir + 1,
                     )?;
@@ -2927,8 +2931,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     if direction == -2 {
                         break;
                     }
-                    bmx += get_dbg(&HEX2, (direction + 1) as usize)[0];
-                    bmy += get_dbg(&HEX2, (direction + 1) as usize)[1];
+                    bmx += semisafe_get(&HEX2, (direction + 1) as usize)[0];
+                    bmy += semisafe_get(&HEX2, (direction + 1) as usize)[1];
                 }
             }
 
@@ -2981,8 +2985,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let mut i = 1;
         loop {
             for j in 0..16 {
-                let mx = omx + get_dbg(&HEX4, j)[0] * i;
-                let my = omy + get_dbg(&HEX4, j)[1] * i;
+                let mx = omx + semisafe_get(&HEX4, j)[0] * i;
+                let my = omy + semisafe_get(&HEX4, j)[1] * i;
                 self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mx, my)?;
             }
 

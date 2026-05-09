@@ -135,6 +135,7 @@ coz = { version = "0.1.3", optional = true }
 fftw = { git = "https://github.com/shssoichiro/fftw", default-features = false }
 itertools = "0.14.0"
 num-traits = "0.2.19"
+semisafe = "0.1.0"
 smallvec = "1.15.0"
 tracing = { version = "0.1.41", optional = true }
 tracing-perfetto = { version = "0.1.5", optional = true }

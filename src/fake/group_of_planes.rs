@@ -6,8 +6,9 @@ use crate::{
     fake::{block_data::FakeBlockData, plane_of_blocks::FakePlaneOfBlocks},
     filters::MVAnalysisData,
     params::Subpel,
-    util::{get_dbg, get_dbg_mut},
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub struct FakeGroupOfPlanes {
     pub level_count: usize,
@@ -82,11 +83,12 @@ impl FakeGroupOfPlanes {
 
         let mut offset = 2 * size_of::<i32>();
         for i in (0..self.level_count).rev() {
-            get_dbg_mut(&mut self.planes, i)
-                .update(get_dbg(vectors_data, (offset + size_of::<i32>())..));
+            semisafe_get_mut(&mut self.planes, i)
+                .update(semisafe_get(vectors_data, (offset + size_of::<i32>())..));
 
             let size = i32::from_le_bytes(
-                get_dbg(get_dbg(vectors_data, offset..), ..size_of::<i32>()).try_into()?,
+                semisafe_get(semisafe_get(vectors_data, offset..), ..size_of::<i32>())
+                    .try_into()?,
             );
             offset += size as usize;
         }
@@ -95,13 +97,13 @@ impl FakeGroupOfPlanes {
     }
 
     pub(crate) fn get_block(&self, level: usize, blk: usize) -> &FakeBlockData {
-        get_dbg(&self.planes, level).get_block(blk)
+        semisafe_get(&self.planes, level).get_block(blk)
     }
 
     fn get_validity(vectors_data: &[u8]) -> Result<bool> {
         let validity = i32::from_le_bytes(
-            get_dbg(
-                get_dbg(vectors_data, size_of::<i32>()..),
+            semisafe_get(
+                semisafe_get(vectors_data, size_of::<i32>()..),
                 ..size_of::<i32>(),
             )
             .try_into()?,
@@ -114,7 +116,7 @@ impl FakeGroupOfPlanes {
     }
 
     fn is_scenechange(&self, thscd1: u64, thscd2: u64) -> bool {
-        get_dbg(&self.planes, 0).is_scenechange(thscd1, thscd2)
+        semisafe_get(&self.planes, 0).is_scenechange(thscd1, thscd2)
     }
 
     const fn is_valid(&self) -> bool {

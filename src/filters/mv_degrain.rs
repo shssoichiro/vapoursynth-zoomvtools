@@ -31,10 +31,11 @@ use crate::{
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, PlaneSelection, Subpel},
     util::{
-        Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut,
-        uninit_vec, vs_bitblt,
+        Pixel, PlaneSizeTuple, plane_with_padding, plane_with_padding_mut, uninit_vec, vs_bitblt,
     },
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 struct DegrainFunctions {
     overlaps: OverlapsFn,
@@ -117,7 +118,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         }
 
         let scd1_old = scd1;
-        get_dbg(&vectors_data, 0).scale_thscd(&mut scd1, &mut scd2, "Degrain")?;
+        semisafe_get(&vectors_data, 0).scale_thscd(&mut scd1, &mut scd2, "Degrain")?;
 
         for r in 1..(RADIUS * 2) {
             let name1 = "mvbw";
@@ -130,8 +131,8 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             } else {
                 format!("mvfw{}", r / 2)
             };
-            get_dbg(&vectors_data, 0).check_similarity(
-                get_dbg(&vectors_data, r),
+            semisafe_get(&vectors_data, 0).check_similarity(
+                semisafe_get(&vectors_data, r),
                 "Degrain",
                 name1,
                 &name2,
@@ -154,8 +155,8 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         }
 
         validate_vector_pair_direction_and_ref_type(
-            get_dbg(&vectors_data, 0),
-            get_dbg(&vectors_data, 1),
+            semisafe_get(&vectors_data, 0),
+            semisafe_get(&vectors_data, 1),
             "Degrain",
         )?;
 
@@ -192,7 +193,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             Property::Constant(res) => res,
         };
         let super_width = super_resolution.width;
-        let vec_data_0 = get_dbg(&vectors_data, 0);
+        let vec_data_0 = semisafe_get(&vectors_data, 0);
         let super_props_for_geometry =
             SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
         validate_vector_super_geometry_with_message(
@@ -383,10 +384,10 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             SmallVec::with_capacity(RADIUS * 2);
 
         for r in 0..(RADIUS * 2) {
-            let frame = get_dbg(&self.vectors, r)
+            let frame = semisafe_get(&self.vectors, r)
                 .get_frame_filter(context, n)
                 .expect("frame should exist");
-            let vector_data = get_dbg(&self.vectors_data, r);
+            let vector_data = semisafe_get(&self.vectors_data, r);
             let mut fake_gop = FakeGroupOfPlanes::new(vector_data);
             let mvprops = frame.props();
             fake_gop.update(mvprops.get_data(PROP_VECTORS)?)?;
@@ -430,7 +431,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             fake_gops.push(fake_gop);
         }
 
-        let first_vectors_data = get_dbg(&self.vectors_data, 0);
+        let first_vectors_data = semisafe_get(&self.vectors_data, 0);
         let x_ratio_uv = first_vectors_data.x_ratio_uv;
         let y_ratio_uv = first_vectors_data.y_ratio_uv;
         let x_ratio_uv_usize = first_vectors_data.x_ratio_uv.get() as usize;
@@ -487,7 +488,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
                 x_ratio_uv,
                 y_ratio_uv,
                 bits_per_sample,
-                get_dbg(&ref_strides_pixels, 0).unwrap_or(src_strides_pixels),
+                semisafe_get(&ref_strides_pixels, 0).unwrap_or(src_strides_pixels),
                 self.info.format,
             )?);
         }
@@ -495,15 +496,17 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         let mut planes: SmallVec<[Option<&[MVPlane]>; MAX_REFS_SIZE]> =
             SmallVec::with_capacity(RADIUS * 2);
         for r in 0..(RADIUS * 2) {
-            if *get_dbg(&is_usable, r) {
-                get_dbg_mut(&mut ref_gof, r)
-                    .update(get_dbg(&ref_strides_pixels, r).expect("ref is usable"));
+            if *semisafe_get(&is_usable, r) {
+                semisafe_get_mut(&mut ref_gof, r)
+                    .update(semisafe_get(&ref_strides_pixels, r).expect("ref is usable"));
             }
         }
         for r in 0..(RADIUS * 2) {
-            if *get_dbg(&is_usable, r) {
+            if *semisafe_get(&is_usable, r) {
                 // We do this in a separate loop from above to avoid cloning
-                planes.push(Some(&get_dbg(&get_dbg(&ref_gof, r).frames, 0).planes));
+                planes.push(Some(
+                    &semisafe_get(&semisafe_get(&ref_gof, r).frames, 0).planes,
+                ));
             } else {
                 planes.push(None);
             }
@@ -525,7 +528,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         for plane in 0..self.info.format.plane_count() {
             let dest_plane = plane_with_padding_mut::<T>(&mut dest, plane)?;
             let src_plane = plane_with_padding(&src, plane)?;
-            if !get_dbg(&self.process, plane) {
+            if !semisafe_get(&self.process, plane) {
                 dest_plane.copy_from_slice(src_plane);
                 continue;
             }
@@ -778,10 +781,10 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             return Ok(());
         }
 
-        let backward_n = get_dbg(vectors_data, thr * 2);
-        let forward_n = get_dbg(vectors_data, thr * 2 + 1);
-        let backward_p = get_dbg(vectors_data, (thr - 1) * 2);
-        let forward_p = get_dbg(vectors_data, (thr - 1) * 2 + 1);
+        let backward_n = semisafe_get(vectors_data, thr * 2);
+        let forward_n = semisafe_get(vectors_data, thr * 2 + 1);
+        let backward_p = semisafe_get(vectors_data, (thr - 1) * 2);
+        let forward_p = semisafe_get(vectors_data, (thr - 1) * 2 + 1);
 
         ensure!(
             backward_n.is_backward,
@@ -883,10 +886,10 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
                         &mut refs,
                         &mut strides,
                         &mut w_refs,
-                        *get_dbg(is_usable, r),
-                        get_dbg(fake_gops, r),
+                        *semisafe_get(is_usable, r),
+                        semisafe_get(fake_gops, r),
                         i,
-                        get_dbg(mv_planes, r).map(|p| get_dbg(p, PLANE)),
+                        semisafe_get(mv_planes, r).map(|p| semisafe_get(p, PLANE)),
                         src_current_offset,
                         xx,
                         src_stride_bytes,
@@ -894,7 +897,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
                         x_sub_uv,
                         y_sub_uv,
                         th_sad,
-                        *get_dbg(ref_planes, r),
+                        *semisafe_get(ref_planes, r),
                         src_plane,
                     );
                 }
@@ -936,9 +939,9 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
                 if bx == blk_x - 1 && width > width_b {
                     // right non-covered region
                     vs_bitblt(
-                        get_dbg_mut(dest_plane, (dest_current_offset + width_b.get())..),
+                        semisafe_get_mut(dest_plane, (dest_current_offset + width_b.get())..),
                         dest_stride_pixels,
-                        get_dbg(src_plane, (src_current_offset + width_b.get())..),
+                        semisafe_get(src_plane, (src_current_offset + width_b.get())..),
                         src_stride_pixels,
                         // SAFETY: `if` guarantees `width` is larger than `width_b`
                         unsafe { NonZeroUsize::new_unchecked(width.get() - width_b.get()) },
@@ -953,9 +956,9 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             if by == blk_y - 1 && height > height_b {
                 // bottom uncovered region
                 vs_bitblt(
-                    get_dbg_mut(dest_plane, dest_current_offset..),
+                    semisafe_get_mut(dest_plane, dest_current_offset..),
                     dest_stride_pixels,
-                    get_dbg(src_plane, src_current_offset..),
+                    semisafe_get(src_plane, src_current_offset..),
                     src_stride_pixels,
                     width,
                     // SAFETY: `if` guarantees `height` is larger than `height_b`
@@ -1031,10 +1034,10 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
                         &mut refs,
                         &mut strides,
                         &mut w_refs,
-                        *get_dbg(is_usable, r),
-                        get_dbg(fake_gops, r),
+                        *semisafe_get(is_usable, r),
+                        semisafe_get(fake_gops, r),
                         i,
-                        get_dbg(mv_planes, r).map(|p| get_dbg(p, PLANE)),
+                        semisafe_get(mv_planes, r).map(|p| semisafe_get(p, PLANE)),
                         src_current_offset,
                         xx,
                         src_stride_bytes,
@@ -1042,7 +1045,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
                         x_sub_uv,
                         y_sub_uv,
                         th_sad,
-                        *get_dbg(ref_planes, r),
+                        *semisafe_get(ref_planes, r),
                         src_plane,
                     );
                 }
@@ -1132,9 +1135,9 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         if width > width_b {
             // right non-covered region
             vs_bitblt(
-                get_dbg_mut(dest_plane, width_b.get()..),
+                semisafe_get_mut(dest_plane, width_b.get()..),
                 dest_stride_pixels,
-                get_dbg(src_plane, width_b.get()..),
+                semisafe_get(src_plane, width_b.get()..),
                 src_stride_pixels,
                 // SAFETY: `if` guarantees `width` is larger than `width_b`
                 unsafe { NonZeroUsize::new_unchecked(width.get() - width_b.get()) },
@@ -1145,9 +1148,9 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         if height > height_b {
             // bottom uncovered region
             vs_bitblt(
-                get_dbg_mut(dest_plane, (dest_stride_pixels.get() * height_b.get())..),
+                semisafe_get_mut(dest_plane, (dest_stride_pixels.get() * height_b.get())..),
                 dest_stride_pixels,
-                get_dbg(src_plane, (src_stride_pixels.get() * height_b.get())..),
+                semisafe_get(src_plane, (src_stride_pixels.get() * height_b.get())..),
                 src_stride_pixels,
                 width,
                 // SAFETY: `if` guarantees `height` is larger than `height_b`
@@ -1196,11 +1199,11 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             let ref_stride_bytes =
                 unsafe { NonZeroUsize::new_unchecked(mv_plane.stride.get() * size_of::<T>()) };
             strides.push(ref_stride_bytes);
-            refs.push(get_dbg(ref_plane.expect("ref is usable"), offset..));
+            refs.push(semisafe_get(ref_plane.expect("ref is usable"), offset..));
             let block_sad = block.vector.sad;
             w_refs.push(degrain_weight(th_sad as i64, block_sad));
         } else {
-            refs.push(get_dbg(src_plane, (src_offset + xx)..));
+            refs.push(semisafe_get(src_plane, (src_offset + xx)..));
             strides.push(src_stride_bytes);
             w_refs.push(0);
         }
@@ -1221,14 +1224,14 @@ fn normalize_weights<const RADIUS: usize>(w_src: &mut i32, w_refs: &mut [i32]) {
     *w_src = 256;
     let mut w_sum = *w_src + 1;
     for r in 0..(RADIUS * 2) {
-        let w_ref = get_dbg(w_refs, r);
+        let w_ref = semisafe_get(w_refs, r);
         w_sum += *w_ref;
     }
 
     let scale = 256.0 / w_sum as f64;
 
     for r in 0..(RADIUS * 2) {
-        let w_ref = get_dbg_mut(w_refs, r);
+        let w_ref = semisafe_get_mut(w_refs, r);
         *w_ref = (*w_ref as f64 * scale) as _;
         *w_src -= *w_ref;
     }
@@ -1253,20 +1256,20 @@ impl<'core, const RADIUS: usize> Filter<'core> for Degrain<'core, RADIUS> {
     ) -> anyhow::Result<Option<FrameRef<'core>>> {
         for r in (0..(RADIUS * 2)).step_by(2) {
             // Backward
-            get_dbg(&self.vectors, r).request_frame_filter(context, n);
+            semisafe_get(&self.vectors, r).request_frame_filter(context, n);
             // Forward
-            get_dbg(&self.vectors, r + 1).request_frame_filter(context, n);
+            semisafe_get(&self.vectors, r + 1).request_frame_filter(context, n);
 
             let n = n as isize;
             // Backward
-            let off_b = get_dbg(&self.vectors_data, r).delta_frame;
+            let off_b = semisafe_get(&self.vectors_data, r).delta_frame;
             if n + off_b < self.info.num_frames as isize {
                 self.super_clip
                     .request_frame_filter(context, (n + off_b) as usize);
             }
 
             // Forward
-            let off_f = -get_dbg(&self.vectors_data, r + 1).delta_frame;
+            let off_f = -semisafe_get(&self.vectors_data, r + 1).delta_frame;
             if n + off_f >= 0 {
                 self.super_clip
                     .request_frame_filter(context, (n + off_f) as usize);

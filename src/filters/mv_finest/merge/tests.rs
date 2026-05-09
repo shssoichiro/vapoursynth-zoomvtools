@@ -1,11 +1,12 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
+#![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use pastey::paste;
 
-use crate::{mv_plane::MVPlane, params::Subpel, tests::should_run, util::get_dbg};
+use crate::{mv_plane::MVPlane, params::Subpel, tests::should_run};
 
 fn make_test_plane(pel: Subpel, width: usize, height: usize) -> MVPlane {
     make_test_plane_with_pitch(pel, width, height, width)
@@ -60,7 +61,7 @@ fn expected_merge_without_padding<T: Copy, const PEL: usize>(
                 for sub_x in 0..PEL {
                     let plane_idx = sub_x | (sub_y * PEL);
                     let src_idx = plane_idx * plane_area + y * width + x;
-                    dst.push(*get_dbg(src, src_idx));
+                    dst.push(src[src_idx]);
                 }
             }
         }

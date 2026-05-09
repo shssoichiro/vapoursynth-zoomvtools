@@ -11,7 +11,9 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use crate::util::{Pixel, assume_init_vec, get_dbg, get_dbg_mut, uninit_vec};
+use crate::util::{Pixel, assume_init_vec, uninit_vec};
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 #[derive(Debug, Clone)]
 pub struct OverlapWindows {
@@ -81,15 +83,16 @@ impl OverlapWindows {
                 .enumerate()
             {
                 let idx = row_offset + i;
-                get_dbg_mut(win_over_uvtl, idx).write(Self::quantize_window(y_first * x_first));
-                get_dbg_mut(win_over_uvtm, idx).write(Self::quantize_window(y_first * x));
-                get_dbg_mut(win_over_uvtr, idx).write(Self::quantize_window(y_first * x_last));
-                get_dbg_mut(win_over_uvml, idx).write(Self::quantize_window(y * x_first));
-                get_dbg_mut(win_over_uvmm, idx).write(Self::quantize_window(y * x));
-                get_dbg_mut(win_over_uvmr, idx).write(Self::quantize_window(y * x_last));
-                get_dbg_mut(win_over_uvbl, idx).write(Self::quantize_window(y_last * x_first));
-                get_dbg_mut(win_over_uvbm, idx).write(Self::quantize_window(y_last * x));
-                get_dbg_mut(win_over_uvbr, idx).write(Self::quantize_window(y_last * x_last));
+                semisafe_get_mut(win_over_uvtl, idx)
+                    .write(Self::quantize_window(y_first * x_first));
+                semisafe_get_mut(win_over_uvtm, idx).write(Self::quantize_window(y_first * x));
+                semisafe_get_mut(win_over_uvtr, idx).write(Self::quantize_window(y_first * x_last));
+                semisafe_get_mut(win_over_uvml, idx).write(Self::quantize_window(y * x_first));
+                semisafe_get_mut(win_over_uvmm, idx).write(Self::quantize_window(y * x));
+                semisafe_get_mut(win_over_uvmr, idx).write(Self::quantize_window(y * x_last));
+                semisafe_get_mut(win_over_uvbl, idx).write(Self::quantize_window(y_last * x_first));
+                semisafe_get_mut(win_over_uvbm, idx).write(Self::quantize_window(y_last * x));
+                semisafe_get_mut(win_over_uvbr, idx).write(Self::quantize_window(y_last * x_last));
             }
         }
 
@@ -130,15 +133,15 @@ impl OverlapWindows {
         for i in 0..overlap {
             let phase = (i as f32 - overlap_f + 0.5) / denominator;
             let value = Self::cosine_squared(phase);
-            *get_dbg_mut(&mut window, i) = value;
-            *get_dbg_mut(&mut window_last, i) = value;
+            *semisafe_get_mut(&mut window, i) = value;
+            *semisafe_get_mut(&mut window_last, i) = value;
         }
 
         for i in length - overlap..length {
             let phase = (i as f32 - length_f + overlap_f + 0.5) / denominator;
             let value = Self::cosine_squared(phase);
-            *get_dbg_mut(&mut window, i) = value;
-            *get_dbg_mut(&mut window_first, i) = value;
+            *semisafe_get_mut(&mut window, i) = value;
+            *semisafe_get_mut(&mut window_first, i) = value;
         }
 
         (window, window_first, window_last)
@@ -163,7 +166,7 @@ impl OverlapWindows {
     #[must_use]
     pub fn get_window(&self, i: usize) -> &[u16] {
         let size = self.size();
-        get_dbg(&self.overlap_9_windows, (size * i)..)
+        semisafe_get(&self.overlap_9_windows, (size * i)..)
     }
 }
 

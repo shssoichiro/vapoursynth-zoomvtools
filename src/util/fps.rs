@@ -2,9 +2,11 @@
 mod tests;
 
 use anyhow::{Result, anyhow, ensure};
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 use vapoursynth::video_info::Framerate;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, reduce_fraction};
+use crate::util::{Pixel, reduce_fraction};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FrameWindow {
@@ -67,14 +69,14 @@ pub fn blend_plane<T: Pixel>(
     for y in 0..height {
         for x in 0..width {
             let value =
-                (<T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(src, y * src_stride + x))
+                (<T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(src, y * src_stride + x))
                     * (256 - time256) as u32
-                    + <T as num_traits::AsPrimitive<u32>>::as_(*get_dbg(
+                    + <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
                         reference,
                         y * ref_stride + x,
                     )) * time256 as u32)
                     >> 8;
-            *get_dbg_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
+            *semisafe_get_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
         }
     }
 }

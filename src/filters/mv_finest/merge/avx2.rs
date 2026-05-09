@@ -1,9 +1,7 @@
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
-use crate::{
-    mv_plane::MVPlane,
-    util::{Pixel, get_dbg},
-};
+use crate::{mv_plane::MVPlane, util::Pixel};
+use semisafe::slice::get as semisafe_get;
 
 #[target_feature(enable = "avx2")]
 pub(super) fn merge_4_planes_to_big<T: Pixel>(
@@ -108,10 +106,10 @@ unsafe fn merge_4_planes_to_big_u8(
     let stride = plane.stride.get();
     let width = plane.padded_width.get();
     let height = plane.padded_height.get();
-    let plane0 = src.add(*get_dbg(&plane.subpel_window_offsets, 0));
-    let plane1 = src.add(*get_dbg(&plane.subpel_window_offsets, 1));
-    let plane2 = src.add(*get_dbg(&plane.subpel_window_offsets, 2));
-    let plane3 = src.add(*get_dbg(&plane.subpel_window_offsets, 3));
+    let plane0 = src.add(*semisafe_get(&plane.subpel_window_offsets, 0));
+    let plane1 = src.add(*semisafe_get(&plane.subpel_window_offsets, 1));
+    let plane2 = src.add(*semisafe_get(&plane.subpel_window_offsets, 2));
+    let plane3 = src.add(*semisafe_get(&plane.subpel_window_offsets, 3));
 
     const SIMD_WIDTH: usize = 32;
     const HALF_SIMD_WIDTH: usize = 16;
@@ -174,10 +172,10 @@ unsafe fn merge_4_planes_to_big_u16(
     let stride = plane.stride.get();
     let width = plane.padded_width.get();
     let height = plane.padded_height.get();
-    let plane0 = src.add(*get_dbg(&plane.subpel_window_offsets, 0));
-    let plane1 = src.add(*get_dbg(&plane.subpel_window_offsets, 1));
-    let plane2 = src.add(*get_dbg(&plane.subpel_window_offsets, 2));
-    let plane3 = src.add(*get_dbg(&plane.subpel_window_offsets, 3));
+    let plane0 = src.add(*semisafe_get(&plane.subpel_window_offsets, 0));
+    let plane1 = src.add(*semisafe_get(&plane.subpel_window_offsets, 1));
+    let plane2 = src.add(*semisafe_get(&plane.subpel_window_offsets, 2));
+    let plane3 = src.add(*semisafe_get(&plane.subpel_window_offsets, 3));
 
     const SIMD_WIDTH: usize = 16;
     const HALF_SIMD_WIDTH: usize = 8;
@@ -240,22 +238,22 @@ unsafe fn merge_16_planes_to_big_u8(
     let stride = plane.stride.get();
     let width = plane.padded_width.get();
     let height = plane.padded_height.get();
-    let plane0 = src.add(*get_dbg(&plane.subpel_window_offsets, 0));
-    let plane1 = src.add(*get_dbg(&plane.subpel_window_offsets, 1));
-    let plane2 = src.add(*get_dbg(&plane.subpel_window_offsets, 2));
-    let plane3 = src.add(*get_dbg(&plane.subpel_window_offsets, 3));
-    let plane4 = src.add(*get_dbg(&plane.subpel_window_offsets, 4));
-    let plane5 = src.add(*get_dbg(&plane.subpel_window_offsets, 5));
-    let plane6 = src.add(*get_dbg(&plane.subpel_window_offsets, 6));
-    let plane7 = src.add(*get_dbg(&plane.subpel_window_offsets, 7));
-    let plane8 = src.add(*get_dbg(&plane.subpel_window_offsets, 8));
-    let plane9 = src.add(*get_dbg(&plane.subpel_window_offsets, 9));
-    let plane10 = src.add(*get_dbg(&plane.subpel_window_offsets, 10));
-    let plane11 = src.add(*get_dbg(&plane.subpel_window_offsets, 11));
-    let plane12 = src.add(*get_dbg(&plane.subpel_window_offsets, 12));
-    let plane13 = src.add(*get_dbg(&plane.subpel_window_offsets, 13));
-    let plane14 = src.add(*get_dbg(&plane.subpel_window_offsets, 14));
-    let plane15 = src.add(*get_dbg(&plane.subpel_window_offsets, 15));
+    let plane0 = src.add(*semisafe_get(&plane.subpel_window_offsets, 0));
+    let plane1 = src.add(*semisafe_get(&plane.subpel_window_offsets, 1));
+    let plane2 = src.add(*semisafe_get(&plane.subpel_window_offsets, 2));
+    let plane3 = src.add(*semisafe_get(&plane.subpel_window_offsets, 3));
+    let plane4 = src.add(*semisafe_get(&plane.subpel_window_offsets, 4));
+    let plane5 = src.add(*semisafe_get(&plane.subpel_window_offsets, 5));
+    let plane6 = src.add(*semisafe_get(&plane.subpel_window_offsets, 6));
+    let plane7 = src.add(*semisafe_get(&plane.subpel_window_offsets, 7));
+    let plane8 = src.add(*semisafe_get(&plane.subpel_window_offsets, 8));
+    let plane9 = src.add(*semisafe_get(&plane.subpel_window_offsets, 9));
+    let plane10 = src.add(*semisafe_get(&plane.subpel_window_offsets, 10));
+    let plane11 = src.add(*semisafe_get(&plane.subpel_window_offsets, 11));
+    let plane12 = src.add(*semisafe_get(&plane.subpel_window_offsets, 12));
+    let plane13 = src.add(*semisafe_get(&plane.subpel_window_offsets, 13));
+    let plane14 = src.add(*semisafe_get(&plane.subpel_window_offsets, 14));
+    let plane15 = src.add(*semisafe_get(&plane.subpel_window_offsets, 15));
 
     for y in 0..height {
         let src_row = y * stride;
@@ -352,22 +350,22 @@ unsafe fn merge_16_planes_to_big_u16(
     let stride = plane.stride.get();
     let width = plane.padded_width.get();
     let height = plane.padded_height.get();
-    let plane0 = src.add(*get_dbg(&plane.subpel_window_offsets, 0));
-    let plane1 = src.add(*get_dbg(&plane.subpel_window_offsets, 1));
-    let plane2 = src.add(*get_dbg(&plane.subpel_window_offsets, 2));
-    let plane3 = src.add(*get_dbg(&plane.subpel_window_offsets, 3));
-    let plane4 = src.add(*get_dbg(&plane.subpel_window_offsets, 4));
-    let plane5 = src.add(*get_dbg(&plane.subpel_window_offsets, 5));
-    let plane6 = src.add(*get_dbg(&plane.subpel_window_offsets, 6));
-    let plane7 = src.add(*get_dbg(&plane.subpel_window_offsets, 7));
-    let plane8 = src.add(*get_dbg(&plane.subpel_window_offsets, 8));
-    let plane9 = src.add(*get_dbg(&plane.subpel_window_offsets, 9));
-    let plane10 = src.add(*get_dbg(&plane.subpel_window_offsets, 10));
-    let plane11 = src.add(*get_dbg(&plane.subpel_window_offsets, 11));
-    let plane12 = src.add(*get_dbg(&plane.subpel_window_offsets, 12));
-    let plane13 = src.add(*get_dbg(&plane.subpel_window_offsets, 13));
-    let plane14 = src.add(*get_dbg(&plane.subpel_window_offsets, 14));
-    let plane15 = src.add(*get_dbg(&plane.subpel_window_offsets, 15));
+    let plane0 = src.add(*semisafe_get(&plane.subpel_window_offsets, 0));
+    let plane1 = src.add(*semisafe_get(&plane.subpel_window_offsets, 1));
+    let plane2 = src.add(*semisafe_get(&plane.subpel_window_offsets, 2));
+    let plane3 = src.add(*semisafe_get(&plane.subpel_window_offsets, 3));
+    let plane4 = src.add(*semisafe_get(&plane.subpel_window_offsets, 4));
+    let plane5 = src.add(*semisafe_get(&plane.subpel_window_offsets, 5));
+    let plane6 = src.add(*semisafe_get(&plane.subpel_window_offsets, 6));
+    let plane7 = src.add(*semisafe_get(&plane.subpel_window_offsets, 7));
+    let plane8 = src.add(*semisafe_get(&plane.subpel_window_offsets, 8));
+    let plane9 = src.add(*semisafe_get(&plane.subpel_window_offsets, 9));
+    let plane10 = src.add(*semisafe_get(&plane.subpel_window_offsets, 10));
+    let plane11 = src.add(*semisafe_get(&plane.subpel_window_offsets, 11));
+    let plane12 = src.add(*semisafe_get(&plane.subpel_window_offsets, 12));
+    let plane13 = src.add(*semisafe_get(&plane.subpel_window_offsets, 13));
+    let plane14 = src.add(*semisafe_get(&plane.subpel_window_offsets, 14));
+    let plane15 = src.add(*semisafe_get(&plane.subpel_window_offsets, 15));
 
     for y in 0..height {
         let src_row = y * stride;

@@ -28,7 +28,7 @@ src/util/
 | Luma sum selection        | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels       |
 | Pixel trait + conversions | `util.rs`                        | Generic pixel API for `u8`/`u16`        |
 | CPU feature detection     | `cpu.rs`                         | AVX2/AVX-512 feature + capability gates |
-| Debug-checked indexing    | `util.rs`                        | `get_dbg()` / `get_dbg_mut()`           |
+| Debug-checked indexing    | `util.rs`                        | `semisafe_get()` / `semisafe_get_mut()` |
 
 ## CONVENTIONS (UTIL-SPECIFIC)
 
@@ -37,7 +37,7 @@ src/util/
 - Runtime dispatch: `#[cfg(feature = "avx2"/"avx512")]` + CPU gate at boundary, not inside inner loops.
 - `Pixel` trait is the generic seam for bit depth; helpers must support both `u8` and `u16`.
 - Keep function signatures dispatch-friendly (plain pointers/strides/dims), avoid closure-based hot-path APIs.
-- `get_dbg()` / `get_dbg_mut()` replace direct indexing: bounds-checked in debug, unchecked in release.
+- `semisafe_get()` / `semisafe_get_mut()` replace direct indexing: bounds-checked in debug, unchecked in release.
 
 ## ANTI-PATTERNS (UTIL)
 

@@ -6,6 +6,8 @@ mod tests;
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use anyhow::Result;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 use smallvec::SmallVec;
 use vapoursynth::{format::Format, frame::Frame};
 
@@ -13,7 +15,7 @@ use crate::{
     mv_frame::MVFrame,
     mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, PlaneSizeTuple, get_dbg, get_dbg_mut},
+    util::{Pixel, PlaneSizeTuple},
 };
 
 #[derive(Debug, Clone)]
@@ -78,10 +80,10 @@ impl MVGroupOfFrames {
 
                 let offset = plane_super_offset(
                     plane_idx > 0,
-                    *get_dbg(&this.height, plane_idx),
+                    *semisafe_get(&this.height, plane_idx),
                     i,
                     this.pel,
-                    *get_dbg(&this.vpad, plane_idx),
+                    *semisafe_get(&this.vpad, plane_idx),
                     match plane_idx {
                         0 => pitch.0,
                         1 => pitch.1.expect("should be set here"),
@@ -120,14 +122,14 @@ impl MVGroupOfFrames {
     pub fn reduce<T: Pixel>(&mut self, mode: MVPlaneSet, filter: ReduceFilter, frame: &mut Frame) {
         for i in 0..(self.level_count - 1) {
             let next_idx = i + 1;
-            let source_frame = get_dbg(&self.frames, i).clone();
+            let source_frame = semisafe_get(&self.frames, i).clone();
             source_frame.reduce_to::<T>(
-                get_dbg_mut(&mut self.frames, next_idx),
+                semisafe_get_mut(&mut self.frames, next_idx),
                 mode,
                 filter,
                 frame,
             );
-            get_dbg_mut(&mut self.frames, next_idx).pad::<T>(MVPlaneSet::YUVPLANES, frame);
+            semisafe_get_mut(&mut self.frames, next_idx).pad::<T>(MVPlaneSet::YUVPLANES, frame);
         }
     }
 
@@ -136,7 +138,7 @@ impl MVGroupOfFrames {
         tracing::instrument(skip_all, name = "mv_gof::pad")
     )]
     pub fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
-        get_dbg_mut(&mut self.frames, 0).pad::<T>(mode, frame);
+        semisafe_get_mut(&mut self.frames, 0).pad::<T>(mode, frame);
     }
 
     #[cfg_attr(
@@ -144,7 +146,7 @@ impl MVGroupOfFrames {
         tracing::instrument(skip_all, name = "mv_gof::refine")
     )]
     pub fn refine<T: Pixel>(&mut self, mode: MVPlaneSet, subpel: SubpelMethod, frame: &mut Frame) {
-        get_dbg_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
+        semisafe_get_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }
 
     pub(crate) fn update(&mut self, src_pitch: PlaneSizeTuple) {
@@ -157,19 +159,19 @@ impl MVGroupOfFrames {
                     2 => src_pitch.2,
                     _ => unreachable!(),
                 } {
-                    *get_dbg_mut(&mut plane_offsets, plane) = plane_super_offset(
+                    *semisafe_get_mut(&mut plane_offsets, plane) = plane_super_offset(
                         plane > 0,
-                        *get_dbg(&self.height, plane),
+                        *semisafe_get(&self.height, plane),
                         i,
                         self.pel,
-                        *get_dbg(&self.vpad, plane),
+                        *semisafe_get(&self.vpad, plane),
                         pitch,
                         self.y_ratio_uv,
                     );
                 }
             }
 
-            get_dbg_mut(&mut self.frames, i).update(plane_offsets, src_pitch);
+            semisafe_get_mut(&mut self.frames, i).update(plane_offsets, src_pitch);
         }
     }
 }

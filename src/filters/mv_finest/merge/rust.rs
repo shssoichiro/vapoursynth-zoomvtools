@@ -1,9 +1,8 @@
 use std::num::NonZeroUsize;
 
-use crate::{
-    mv_plane::MVPlane,
-    util::{Pixel, get_dbg, get_dbg_mut},
-};
+use crate::{mv_plane::MVPlane, util::Pixel};
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 fn merge_planes_to_big<T: Pixel, const PEL: usize>(
     dst: &mut [T],
@@ -22,7 +21,8 @@ fn merge_planes_to_big<T: Pixel, const PEL: usize>(
                         (x * PEL + sub_x) as i32,
                         (y * PEL + sub_y) as i32,
                     );
-                    *get_dbg_mut(dst, dst_row + x * PEL + sub_x) = *get_dbg(src, src_offset);
+                    *semisafe_get_mut(dst, dst_row + x * PEL + sub_x) =
+                        *semisafe_get(src, src_offset);
                 }
             }
         }

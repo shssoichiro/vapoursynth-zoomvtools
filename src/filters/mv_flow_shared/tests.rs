@@ -1,11 +1,11 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
+#![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
     filters::MVAnalysisData,
     mv::MotionVector,
     params::{MotionFlags, Subpel},
-    util::get_dbg_mut,
 };
 
 use super::{check_and_pad_small_vectors, make_vector_small_masks, vector_small_mask_y_to_uv};
@@ -37,7 +37,7 @@ fn fake_group_of_planes(blk_x: usize, blk_y: usize, vectors: &[(i32, i32)]) -> F
     };
 
     let mut fake_gop = FakeGroupOfPlanes::new(&analysis_data);
-    for (block, (x, y)) in get_dbg_mut(&mut fake_gop.planes, 0)
+    for (block, (x, y)) in &mut fake_gop.planes[0]
         .blocks
         .iter_mut()
         .zip(vectors.iter().copied())

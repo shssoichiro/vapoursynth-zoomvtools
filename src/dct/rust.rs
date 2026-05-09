@@ -2,7 +2,10 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use num_traits::clamp;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg, round_ties_to_even};
+use crate::util::{Pixel, round_ties_to_even};
+use semisafe::option::unwrap as semisafe_opt_unwrap;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 /// Scalar reference implementation of `DctHelper::float_src_to_pixels`.
 ///
@@ -28,13 +31,13 @@ pub(super) fn float_src_to_pixels<T: Pixel>(
     let pixel_half = 1 << (bits_per_sample.get() as usize - 1);
 
     for j in 0..size_y.get() {
-        let real_data = get_dbg(get_dbg(src_dct, j * size_x.get()..), ..size_x.get());
-        let dst = get_dbg_mut(get_dbg_mut(dst, j * dst_pitch.get()..), ..size_x.get());
+        let real_data = semisafe_get(semisafe_get(src_dct, j * size_x.get()..), ..size_x.get());
+        let dst = semisafe_get_mut(semisafe_get_mut(dst, j * dst_pitch.get()..), ..size_x.get());
         for (f, p) in real_data.iter().zip(dst.iter_mut()) {
             // to be compatible with integer DCTINT8
             let f = *f * sqrt_2_div_2;
             let integ = round_ties_to_even(f) as i32;
-            *p = opt_unwrap_dbg(T::from(clamp(
+            *p = semisafe_opt_unwrap(T::from(clamp(
                 (integ >> dct_shift) + pixel_half,
                 0,
                 pixel_max,
@@ -43,9 +46,9 @@ pub(super) fn float_src_to_pixels<T: Pixel>(
     }
 
     // to be compatible with integer DCTINT8
-    let f = *get_dbg(src_dct, 0) * 0.5;
+    let f = *semisafe_get(src_dct, 0) * 0.5;
     let integ = round_ties_to_even(f) as i32;
-    *get_dbg_mut(dst, 0) = opt_unwrap_dbg(T::from(clamp(
+    *semisafe_get_mut(dst, 0) = semisafe_opt_unwrap(T::from(clamp(
         (integ >> dct_shift0) + pixel_half,
         0,
         pixel_max,

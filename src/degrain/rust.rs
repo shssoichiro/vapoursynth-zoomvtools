@@ -2,7 +2,10 @@
 use std::mem::size_of;
 use std::num::NonZeroUsize;
 
-use crate::util::{Pixel, get_dbg, get_dbg_mut, opt_unwrap_dbg};
+use crate::util::Pixel;
+use semisafe::option::unwrap as semisafe_opt_unwrap;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
@@ -45,19 +48,19 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
             let mut sum = 128 + src_i32 * w_src;
 
             for r in 0..(RADIUS * 2) {
-                let ref_ = get_dbg(&refs, r);
-                let ref_ = ref_.add(get_dbg(&ref_offsets, r) + x);
+                let ref_ = semisafe_get(&refs, r);
+                let ref_ = ref_.add(semisafe_get(&ref_offsets, r) + x);
                 let ref_i32: i32 = (*ref_).as_();
-                sum += ref_i32 * get_dbg(w_refs, r);
+                sum += ref_i32 * semisafe_get(w_refs, r);
             }
 
-            *dest = opt_unwrap_dbg(T::from(sum >> 8));
+            *dest = semisafe_opt_unwrap(T::from(sum >> 8));
         }
 
         dest_offset += dest_stride_pixels.get();
         src_offset += src_stride_pixels.get();
         for r in 0..(RADIUS * 2) {
-            *get_dbg_mut(&mut ref_offsets, r) += get_dbg(&ref_strides_pixels, r).get();
+            *semisafe_get_mut(&mut ref_offsets, r) += semisafe_get(&ref_strides_pixels, r).get();
         }
     }
 }

@@ -1,9 +1,10 @@
 #[cfg(test)]
 mod tests;
 
+use crate::util::Pixel;
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 use std::num::NonZeroUsize;
-
-use crate::util::{Pixel, get_dbg, get_dbg_mut};
 
 /// Pads a reference frame by extending edge pixels to fill the padding areas.
 ///
@@ -41,11 +42,18 @@ pub fn pad_reference_frame<T: Pixel>(
     // SAFETY: bounds are checked above
     unsafe {
         // Up-Left
-        pad_corner(offset, *get_dbg(dest, pfoff), hpad, vpad, ref_pitch, dest);
+        pad_corner(
+            offset,
+            *semisafe_get(dest, pfoff),
+            hpad,
+            vpad,
+            ref_pitch,
+            dest,
+        );
         // Up-Right
         pad_corner(
             offset + hpad + width.get(),
-            *get_dbg(dest, pfoff + width.get() - 1),
+            *semisafe_get(dest, pfoff + width.get() - 1),
             hpad,
             vpad,
             ref_pitch,
@@ -54,7 +62,7 @@ pub fn pad_reference_frame<T: Pixel>(
         // Down-Left
         pad_corner(
             offset + (vpad + height.get()) * ref_pitch.get(),
-            *get_dbg(dest, pfoff + (height.get() - 1) * ref_pitch.get()),
+            *semisafe_get(dest, pfoff + (height.get() - 1) * ref_pitch.get()),
             hpad,
             vpad,
             ref_pitch,
@@ -63,7 +71,7 @@ pub fn pad_reference_frame<T: Pixel>(
         // Down-Right
         pad_corner(
             offset + hpad + width.get() + (vpad + height.get()) * ref_pitch.get(),
-            *get_dbg(
+            *semisafe_get(
                 dest,
                 pfoff + (height.get() - 1) * ref_pitch.get() + width.get() - 1,
             ),
@@ -75,34 +83,34 @@ pub fn pad_reference_frame<T: Pixel>(
 
         // Up
         for i in 0..width.get() {
-            let value = *get_dbg(dest, pfoff + i);
+            let value = *semisafe_get(dest, pfoff + i);
             let mut poff = offset + hpad + i;
             for _j in 0..vpad {
-                *get_dbg_mut(dest, poff) = value;
+                *semisafe_get_mut(dest, poff) = value;
                 poff += ref_pitch.get();
             }
         }
 
         // Left
         for i in 0..height.get() {
-            let value = *get_dbg(dest, pfoff + i * ref_pitch.get());
+            let value = *semisafe_get(dest, pfoff + i * ref_pitch.get());
             let poff = offset + (vpad + i) * ref_pitch.get();
-            get_dbg_mut(get_dbg_mut(dest, poff..), ..hpad).fill(value);
+            semisafe_get_mut(semisafe_get_mut(dest, poff..), ..hpad).fill(value);
         }
 
         // Right
         for i in 0..height.get() {
-            let value = *get_dbg(dest, pfoff + i * ref_pitch.get() + width.get() - 1);
+            let value = *semisafe_get(dest, pfoff + i * ref_pitch.get() + width.get() - 1);
             let poff = offset + (vpad + i) * ref_pitch.get() + width.get() + hpad;
-            get_dbg_mut(get_dbg_mut(dest, poff..), ..hpad).fill(value);
+            semisafe_get_mut(semisafe_get_mut(dest, poff..), ..hpad).fill(value);
         }
 
         // Down
         for i in 0..width.get() {
-            let value = *get_dbg(dest, pfoff + i + (height.get() - 1) * ref_pitch.get());
+            let value = *semisafe_get(dest, pfoff + i + (height.get() - 1) * ref_pitch.get());
             let mut poff = offset + hpad + i + (height.get() + vpad) * ref_pitch.get();
             for _j in 0..vpad {
-                *get_dbg_mut(dest, poff) = value;
+                *semisafe_get_mut(dest, poff) = value;
                 poff += ref_pitch.get();
             }
         }
@@ -122,7 +130,7 @@ unsafe fn pad_corner<T: Pixel>(
     dest: &mut [T],
 ) {
     for _i in 0..vpad {
-        get_dbg_mut(get_dbg_mut(dest, offset..), ..hpad).fill(val);
+        semisafe_get_mut(semisafe_get_mut(dest, offset..), ..hpad).fill(val);
         offset += ref_pitch.get();
     }
 }

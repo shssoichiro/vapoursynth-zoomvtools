@@ -17,8 +17,10 @@ use crate::{
     mv_gof::MVGroupOfFrames,
     mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut},
+    util::{Pixel, plane_with_padding, plane_with_padding_mut},
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 /// Get source clip and prepare special "super" clip with multilevel
 /// (hierarchical scaled) frames data. The super clip is used by both `MAnalyse`
@@ -323,7 +325,10 @@ impl<'core> Super<'core> {
         )?;
 
         for plane in 0..self.format.plane_count() {
-            if let Some(plane_ref) = get_dbg_mut(&mut src_gof.frames, 0).planes.get_mut(plane) {
+            if let Some(plane_ref) = semisafe_get_mut(&mut src_gof.frames, 0)
+                .planes
+                .get_mut(plane)
+            {
                 plane_ref.fill_plane(
                     plane_with_padding::<T>(&src, plane)
                         .expect("Super: source plane should exist but does not"),
@@ -340,7 +345,7 @@ impl<'core> Super<'core> {
         src_gof.pad::<T>(mode_yuv, &mut dest);
 
         if let Some(pel_clip) = src_pel.as_ref() {
-            let src_frames = get_dbg_mut(&mut src_gof.frames, 0);
+            let src_frames = semisafe_get_mut(&mut src_gof.frames, 0);
 
             for plane in 0..self.format.plane_count() {
                 let src_pel = plane_with_padding::<T>(pel_clip, plane)
@@ -349,8 +354,8 @@ impl<'core> Super<'core> {
                 let src_pel_pitch = unsafe {
                     NonZeroUsize::new_unchecked(pel_clip.stride(plane) / bytes_per_sample)
                 };
-                let src_plane = get_dbg_mut(&mut src_frames.planes, plane);
-                if !(mode_yuv & *get_dbg(&planes, plane)).is_empty() {
+                let src_plane = semisafe_get_mut(&mut src_frames.planes, plane);
+                if !(mode_yuv & *semisafe_get(&planes, plane)).is_empty() {
                     src_plane.refine_ext(
                         src_pel,
                         src_pel_pitch,

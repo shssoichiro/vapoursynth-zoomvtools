@@ -20,11 +20,11 @@ use crate::{
     mv::MotionVector,
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MaskKind, Subpel},
     resize::SimpleResize,
-    util::{
-        get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut,
-        planes_with_padding_mut_2, split_at_mut_dbg, vs_bitblt,
-    },
+    util::{plane_with_padding, plane_with_padding_mut, planes_with_padding_mut_2, vs_bitblt},
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
+use semisafe::slice::split_at_mut as semisafe_split_at_mut;
 
 pub struct Mask<'core> {
     /// Input clip
@@ -364,8 +364,8 @@ impl<'core> Mask<'core> {
             if kind == MaskKind::MotionColormap {
                 // do not change luma for kind=5
                 let len = src_stride_pixels.get() * height.get();
-                let dest = get_dbg_mut(plane_with_padding_mut::<u8>(&mut dest, 0)?, ..len);
-                let src = get_dbg(plane_with_padding::<u8>(&src, 0)?, ..len);
+                let dest = semisafe_get_mut(plane_with_padding_mut::<u8>(&mut dest, 0)?, ..len);
+                let src = semisafe_get(plane_with_padding::<u8>(&src, 0)?, ..len);
                 dest.copy_from_slice(src);
             } else {
                 let dest = plane_with_padding_mut::<u8>(&mut dest, 0)?;
@@ -373,17 +373,20 @@ impl<'core> Mask<'core> {
                 if width > width_b {
                     for h in 0..height.get() {
                         for w in width_b.get()..width.get() {
-                            let val =
-                                *get_dbg(dest, h * dest_strides_pixels.0.get() + width_b.get() - 1);
-                            let target = get_dbg_mut(dest, h * dest_strides_pixels.0.get() + w);
+                            let val = *semisafe_get(
+                                dest,
+                                h * dest_strides_pixels.0.get() + width_b.get() - 1,
+                            );
+                            let target =
+                                semisafe_get_mut(dest, h * dest_strides_pixels.0.get() + w);
                             *target = val;
                         }
                     }
                 }
                 if height > height_b {
                     let (before, target) =
-                        split_at_mut_dbg(dest, height_b.get() * dest_strides_pixels.0.get());
-                    let src = get_dbg(
+                        semisafe_split_at_mut(dest, height_b.get() * dest_strides_pixels.0.get());
+                    let src = semisafe_get(
                         before,
                         ((height_b.get() - 1) * dest_strides_pixels.0.get())..,
                     );
@@ -417,34 +420,34 @@ impl<'core> Mask<'core> {
                 );
             } else {
                 let len = height_uv.get() * dest_strides_pixels.1.get();
-                let dest2 = get_dbg_mut(dest2, ..len);
-                let dest1 = get_dbg(dest1, ..len);
+                let dest2 = semisafe_get_mut(dest2, ..len);
+                let dest1 = semisafe_get(dest1, ..len);
                 dest2.copy_from_slice(dest1);
             }
 
             if width_uv > width_b_uv {
                 for h in 0..height_uv.get() {
                     for w in width_b_uv.get()..width_uv.get() {
-                        let val = *get_dbg(
+                        let val = *semisafe_get(
                             dest1,
                             h * dest_strides_pixels.1.get() + width_b_uv.get() - 1,
                         );
-                        let target = get_dbg_mut(dest1, h * dest_strides_pixels.1.get() + w);
+                        let target = semisafe_get_mut(dest1, h * dest_strides_pixels.1.get() + w);
                         *target = val;
 
-                        let val = *get_dbg(
+                        let val = *semisafe_get(
                             dest2,
                             h * dest_strides_pixels.2.get() + width_b_uv.get() - 1,
                         );
-                        let target = get_dbg_mut(dest2, h * dest_strides_pixels.2.get() + w);
+                        let target = semisafe_get_mut(dest2, h * dest_strides_pixels.2.get() + w);
                         *target = val;
                     }
                 }
             }
             if height_uv > height_b_uv {
                 let (before, target) =
-                    split_at_mut_dbg(dest1, height_b_uv.get() * dest_strides_pixels.1.get());
-                let src = get_dbg(
+                    semisafe_split_at_mut(dest1, height_b_uv.get() * dest_strides_pixels.1.get());
+                let src = semisafe_get(
                     before,
                     ((height_b_uv.get() - 1) * dest_strides_pixels.1.get())..,
                 );
@@ -459,8 +462,8 @@ impl<'core> Mask<'core> {
                 );
 
                 let (before, target) =
-                    split_at_mut_dbg(dest2, height_b_uv.get() * dest_strides_pixels.2.get());
-                let src = get_dbg(
+                    semisafe_split_at_mut(dest2, height_b_uv.get() * dest_strides_pixels.2.get());
+                let src = semisafe_get(
                     before,
                     ((height_b_uv.get() - 1) * dest_strides_pixels.2.get())..,
                 );
@@ -479,24 +482,24 @@ impl<'core> Mask<'core> {
                 let dest = plane_with_padding_mut::<u8>(&mut dest, 0)?;
                 let src = plane_with_padding::<u8>(&src, 0)?;
                 let len = height.get() * src_stride_pixels.get();
-                let dest = get_dbg_mut(dest, ..len);
-                let src = get_dbg(src, ..len);
+                let dest = semisafe_get_mut(dest, ..len);
+                let src = semisafe_get(src, ..len);
                 dest.copy_from_slice(src);
             } else {
                 let dest = plane_with_padding_mut::<u8>(&mut dest, 0)?;
                 let len = height.get() * dest_strides_pixels.0.get();
-                let dest = get_dbg_mut(dest, ..len);
+                let dest = semisafe_get_mut(dest, ..len);
                 dest.fill(scene_change_value as u8);
             }
 
             let len = height_uv.get() * dest_strides_pixels.1.get();
             let dest1 = plane_with_padding_mut::<u8>(&mut dest, 1)?;
-            let dest1 = get_dbg_mut(dest1, ..len);
+            let dest1 = semisafe_get_mut(dest1, ..len);
             dest1.fill(scene_change_value as u8);
 
             let len = height_uv.get() * dest_strides_pixels.2.get();
             let dest2 = plane_with_padding_mut::<u8>(&mut dest, 2)?;
-            let dest2 = get_dbg_mut(dest2, ..len);
+            let dest2 = semisafe_get_mut(dest2, ..len);
             dest2.fill(scene_change_value as u8);
         }
 
@@ -551,7 +554,7 @@ impl<'core> Mask<'core> {
 
                 let i1 = bxi as usize + byi as usize * blk_x.get();
                 let sad = fake_gop.get_block(0, i1).vector.sad >> (bits_per_sample - 8);
-                *get_dbg_mut(&mut mask, bx + by * mask_pitch.get()) =
+                *semisafe_get_mut(&mut mask, bx + by * mask_pitch.get()) =
                     byte_norm(sad, sad_norm_factor, gamma);
             }
         }
@@ -609,7 +612,7 @@ impl<'core> Mask<'core> {
                             ) as usize
                         };
                         for bxi in min_b..=max_b {
-                            let mask_ptr = get_dbg_mut(&mut mask, bxi + by * mask_pitch.get());
+                            let mask_ptr = semisafe_get_mut(&mut mask, bxi + by * mask_pitch.get());
                             byte_occ_mask(mask_ptr, occlusion, occ_norm_x, gamma);
                         }
                     }
@@ -636,7 +639,7 @@ impl<'core> Mask<'core> {
                             ) as usize
                         };
                         for byi in min_b..=max_b {
-                            let mask_ptr = get_dbg_mut(&mut mask, bx + byi * mask_pitch.get());
+                            let mask_ptr = semisafe_get_mut(&mut mask, bx + byi * mask_pitch.get());
                             byte_occ_mask(mask_ptr, occlusion, occ_norm_y, gamma);
                         }
                     }

@@ -1,12 +1,9 @@
 use std::{arch::x86_64::*, mem::MaybeUninit, num::NonZeroUsize};
 
-use crate::{
-    resize::{
-        SIMPLE_RESIZE_WEIGHT_HALF, SIMPLE_RESIZE_WEIGHT_MAX, SIMPLE_RESIZE_WEIGHT_SHIFT,
-        SimpleResize,
-    },
-    util::get_dbg,
+use crate::resize::{
+    SIMPLE_RESIZE_WEIGHT_HALF, SIMPLE_RESIZE_WEIGHT_MAX, SIMPLE_RESIZE_WEIGHT_SHIFT, SimpleResize,
 };
+use semisafe::slice::get as semisafe_get;
 
 #[target_feature(enable = "avx2")]
 // NOTE: Ported from C implementation
@@ -44,10 +41,10 @@ pub(crate) unsafe fn simple_resize_u8(
     );
 
     for y in 0..resizer.dest_height.get() {
-        let weight_bottom = *get_dbg(&resizer.vertical_weights, y);
+        let weight_bottom = *semisafe_get(&resizer.vertical_weights, y);
         let weight_top = SIMPLE_RESIZE_WEIGHT_MAX - weight_bottom;
 
-        let srcp1 = src.add(*get_dbg(&resizer.vertical_offsets, y) * src_stride_bytes.get());
+        let srcp1 = src.add(*semisafe_get(&resizer.vertical_offsets, y) * src_stride_bytes.get());
         let srcp2 = srcp1.add(src_stride_bytes.get());
 
         let dwords_weights_v = _mm_set1_epi32((weight_top << 16) | weight_bottom);
@@ -137,9 +134,10 @@ unsafe fn simple_resize_u8_horizontal_8px_avx2(
     shuffle_mask: __m256i,
 ) {
     let dwords_weights_h =
-        _mm256_loadu_si256(get_dbg(&resizer.horizontal_weights, x) as *const _ as *const _);
-    let dwords_offsets =
-        _mm256_loadu_si256(get_dbg(&resizer.horizontal_offsets_avx2, x) as *const _ as *const _);
+        _mm256_loadu_si256(semisafe_get(&resizer.horizontal_weights, x) as *const _ as *const _);
+    let dwords_offsets = _mm256_loadu_si256(
+        semisafe_get(&resizer.horizontal_offsets_avx2, x) as *const _ as *const _
+    );
     // scale = size_of::<u8>()
     let mut pixels = _mm256_i32gather_epi32::<1>(workp.cast(), dwords_offsets);
 
@@ -229,10 +227,10 @@ pub(crate) unsafe fn simple_resize_i16(
     );
 
     for y in 0..resizer.dest_height.get() {
-        let weight_bottom = *get_dbg(&resizer.vertical_weights, y);
+        let weight_bottom = *semisafe_get(&resizer.vertical_weights, y);
         let weight_top = SIMPLE_RESIZE_WEIGHT_MAX - weight_bottom;
 
-        let srcp1 = src.add(*get_dbg(&resizer.vertical_offsets, y) * src_stride);
+        let srcp1 = src.add(*semisafe_get(&resizer.vertical_offsets, y) * src_stride);
         let srcp2 = srcp1.add(src_stride);
 
         let dwords_weights_v = _mm_set1_epi32((weight_top << 16) | weight_bottom);
@@ -344,9 +342,10 @@ unsafe fn simple_resize_i16_horizontal_8px(
     horizontal_step: __m256i,
 ) {
     let dwords_weights_h =
-        _mm256_loadu_si256(get_dbg(&resizer.horizontal_weights, x) as *const _ as *const _);
-    let dwords_offsets =
-        _mm256_loadu_si256(get_dbg(&resizer.horizontal_offsets_avx2, x) as *const _ as *const _);
+        _mm256_loadu_si256(semisafe_get(&resizer.horizontal_weights, x) as *const _ as *const _);
+    let dwords_offsets = _mm256_loadu_si256(
+        semisafe_get(&resizer.horizontal_offsets_avx2, x) as *const _ as *const _
+    );
     // scale = size_of::<i16>()
     let mut pixels = _mm256_i32gather_epi32::<2>(workp.cast(), dwords_offsets);
     pixels = _mm256_madd_epi16(pixels, dwords_weights_h);

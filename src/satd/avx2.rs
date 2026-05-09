@@ -7,7 +7,7 @@ use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
 use crate::util::Pixel;
-use crate::util::get_dbg_mut;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 #[cfg(test)]
 #[must_use]
@@ -214,7 +214,7 @@ unsafe fn satd_4x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pit
         let r = _mm_cvtepu8_epi16(_mm_cvtsi32_si128(
             (ref_.add(i * ref_pitch) as *const u32).read_unaligned() as i32,
         ));
-        *get_dbg_mut(&mut rows, i) = _mm_sub_epi16(s, r);
+        *semisafe_get_mut(&mut rows, i) = _mm_sub_epi16(s, r);
     }
 
     // Vertical Hadamard (4-point butterfly across rows)
@@ -251,7 +251,7 @@ unsafe fn satd_8x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pit
     for i in 0..4 {
         let s = _mm_cvtepu8_epi16(_mm_loadl_epi64(src.add(i * src_pitch) as *const __m128i));
         let r = _mm_cvtepu8_epi16(_mm_loadl_epi64(ref_.add(i * ref_pitch) as *const __m128i));
-        *get_dbg_mut(&mut rows, i) = _mm_sub_epi16(s, r);
+        *semisafe_get_mut(&mut rows, i) = _mm_sub_epi16(s, r);
     }
 
     // Vertical Hadamard
@@ -291,7 +291,7 @@ unsafe fn satd_16x4_u8(src: *const u8, src_pitch: usize, ref_: *const u8, ref_pi
     for i in 0..4 {
         let s = _mm256_cvtepu8_epi16(_mm_loadu_si128(src.add(i * src_pitch) as *const __m128i));
         let r = _mm256_cvtepu8_epi16(_mm_loadu_si128(ref_.add(i * ref_pitch) as *const __m128i));
-        *get_dbg_mut(&mut rows, i) = _mm256_sub_epi16(s, r);
+        *semisafe_get_mut(&mut rows, i) = _mm256_sub_epi16(s, r);
     }
 
     // Vertical Hadamard
@@ -466,7 +466,7 @@ unsafe fn satd_4x4_u16(
     for i in 0..4 {
         let s = _mm_cvtepu16_epi32(_mm_loadl_epi64(src.add(i * src_pitch) as *const __m128i));
         let r = _mm_cvtepu16_epi32(_mm_loadl_epi64(ref_.add(i * ref_pitch) as *const __m128i));
-        *get_dbg_mut(&mut rows, i) = _mm_sub_epi32(s, r);
+        *semisafe_get_mut(&mut rows, i) = _mm_sub_epi32(s, r);
     }
 
     // Vertical Hadamard (4-point butterfly across rows)
@@ -511,7 +511,7 @@ unsafe fn satd_8x4_u16(
     for i in 0..4 {
         let s = _mm256_cvtepu16_epi32(_mm_loadu_si128(src.add(i * src_pitch) as *const __m128i));
         let r = _mm256_cvtepu16_epi32(_mm_loadu_si128(ref_.add(i * ref_pitch) as *const __m128i));
-        *get_dbg_mut(&mut rows, i) = _mm256_sub_epi32(s, r);
+        *semisafe_get_mut(&mut rows, i) = _mm256_sub_epi32(s, r);
     }
 
     // Vertical Hadamard

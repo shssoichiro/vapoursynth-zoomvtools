@@ -8,11 +8,10 @@ use vapoursynth::node::Node;
 
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::validation_common::read_super_clip_basic_props,
-    params::Subpel,
-    resize::SimpleResize,
-    util::{get_dbg, get_dbg_mut},
+    filters::validation_common::read_super_clip_basic_props, params::Subpel, resize::SimpleResize,
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub(crate) struct ResizedVectorPair {
     pub(crate) vx_full: Vec<i16>,
@@ -39,8 +38,8 @@ pub(crate) fn make_vector_small_masks(
     for by in 0..blk_y {
         for bx in 0..blk_x {
             let block = fake_gop.get_block(0, bx + by * blk_x);
-            *get_dbg_mut(&mut vx, bx + by * blk_x_padded) = block.vector.x as i16;
-            *get_dbg_mut(&mut vy, bx + by * blk_x_padded) = block.vector.y as i16;
+            *semisafe_get_mut(&mut vx, bx + by * blk_x_padded) = block.vector.x as i16;
+            *semisafe_get_mut(&mut vy, bx + by * blk_x_padded) = block.vector.y as i16;
         }
     }
 
@@ -60,11 +59,11 @@ pub(crate) fn check_and_pad_small_vectors(
             // RATIONALE: Match C `CheckAndPadSmallY`: cloned cells past right edge must not point
             // farther right than last real block, so copied horizontal component is clamped to a
             // non-positive value while vertical component is preserved.
-            let vx_right = (*get_dbg(vx_small, row * blk_x_padded + blk_x - 1)).min(0);
-            let vy_right = *get_dbg(vy_small, row * blk_x_padded + blk_x - 1);
+            let vx_right = (*semisafe_get(vx_small, row * blk_x_padded + blk_x - 1)).min(0);
+            let vy_right = *semisafe_get(vy_small, row * blk_x_padded + blk_x - 1);
             for col in blk_x..blk_x_padded {
-                *get_dbg_mut(vx_small, row * blk_x_padded + col) = vx_right;
-                *get_dbg_mut(vy_small, row * blk_x_padded + col) = vy_right;
+                *semisafe_get_mut(vx_small, row * blk_x_padded + col) = vx_right;
+                *semisafe_get_mut(vy_small, row * blk_x_padded + col) = vy_right;
             }
         }
     }
@@ -74,11 +73,11 @@ pub(crate) fn check_and_pad_small_vectors(
             // RATIONALE: Match C `CheckAndPadSmallY`: cloned cells past bottom edge must not
             // point farther down than last real block, so copied vertical component is clamped to
             // a non-positive value while horizontal component is preserved.
-            let vx_bottom = *get_dbg(vx_small, blk_x_padded * (blk_y - 1) + col);
-            let vy_bottom = (*get_dbg(vy_small, blk_x_padded * (blk_y - 1) + col)).min(0);
+            let vx_bottom = *semisafe_get(vx_small, blk_x_padded * (blk_y - 1) + col);
+            let vy_bottom = (*semisafe_get(vy_small, blk_x_padded * (blk_y - 1) + col)).min(0);
             for row in blk_y..blk_y_padded {
-                *get_dbg_mut(vx_small, blk_x_padded * row + col) = vx_bottom;
-                *get_dbg_mut(vy_small, blk_x_padded * row + col) = vy_bottom;
+                *semisafe_get_mut(vx_small, blk_x_padded * row + col) = vx_bottom;
+                *semisafe_get_mut(vy_small, blk_x_padded * row + col) = vy_bottom;
             }
         }
     }

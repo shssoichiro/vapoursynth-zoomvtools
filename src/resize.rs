@@ -13,8 +13,9 @@ use std::{
 
 use crate::{
     params::Subpel,
-    util::{assume_init_vec, get_dbg_mut, uninit_vec},
+    util::{assume_init_vec, uninit_vec},
 };
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub(crate) const SIMPLE_RESIZE_WEIGHT_SHIFT: i32 = 14;
 pub(crate) const SIMPLE_RESIZE_WEIGHT_MAX: i32 = 1 << SIMPLE_RESIZE_WEIGHT_SHIFT;
@@ -85,7 +86,7 @@ impl SimpleResize {
         if crate::util::has_avx2() {
             // scale weights for avx2 implementations
             for i in 0..dest_width.get() {
-                let i = get_dbg_mut(&mut horizontal_weights, i);
+                let i = semisafe_get_mut(&mut horizontal_weights, i);
                 let w = *i;
                 *i = (w << 16) | (SIMPLE_RESIZE_WEIGHT_MAX - w);
             }
@@ -161,7 +162,7 @@ impl SimpleResize {
         for y in 0..height {
             let row_offset = y * stride;
             for x in width..stride {
-                get_dbg_mut(dest, row_offset + x).write(value);
+                semisafe_get_mut(dest, row_offset + x).write(value);
             }
         }
     }

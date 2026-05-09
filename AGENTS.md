@@ -55,19 +55,19 @@ vapoursynth-zoomvtools/
 
 ## CODE MAP
 
-| Symbol            | Type   | File                          | Role                                  |
-| ----------------- | ------ | ----------------------------- | ------------------------------------- |
-| `PlaneOfBlocks`   | struct | `src/plane_of_blocks.rs`      | Core motion search engine             |
-| `Super`           | filter | `src/filters/mv_super.rs`     | Multi-resolution pyramid creation     |
-| `Analyse`         | filter | `src/filters/mv_analyse.rs`   | Motion vector estimation              |
-| `MVGroupOfFrames` | struct | `src/mv_gof.rs`               | Temporal frame management             |
-| `Pixel`           | trait  | `src/util.rs`                 | Generic u8/u16 pixel abstraction      |
-| `SearchType`      | enum   | `src/params.rs`               | Algorithm selection (Hex2, UMH, etc.) |
-| `BlockFunctions`  | struct | `src/util/block_functions.rs` | Per-block function pointer dispatch   |
-| `MVAnalysisData`  | struct | `src/filters/mv_analyse.rs`   | Serialized vector clip metadata       |
-| `DctHelper`       | struct | `src/dct.rs`                  | FFTW-based DCT via R2RPlan32          |
-| `OverlapWindows`  | struct | `src/overlaps.rs`             | 9-window cosine-squared overlap system|
-| `SimpleResize`    | struct | `src/resize.rs`               | Table-driven vector-field resizer     |
+| Symbol            | Type   | File                          | Role                                   |
+| ----------------- | ------ | ----------------------------- | -------------------------------------- |
+| `PlaneOfBlocks`   | struct | `src/plane_of_blocks.rs`      | Core motion search engine              |
+| `Super`           | filter | `src/filters/mv_super.rs`     | Multi-resolution pyramid creation      |
+| `Analyse`         | filter | `src/filters/mv_analyse.rs`   | Motion vector estimation               |
+| `MVGroupOfFrames` | struct | `src/mv_gof.rs`               | Temporal frame management              |
+| `Pixel`           | trait  | `src/util.rs`                 | Generic u8/u16 pixel abstraction       |
+| `SearchType`      | enum   | `src/params.rs`               | Algorithm selection (Hex2, UMH, etc.)  |
+| `BlockFunctions`  | struct | `src/util/block_functions.rs` | Per-block function pointer dispatch    |
+| `MVAnalysisData`  | struct | `src/filters/mv_analyse.rs`   | Serialized vector clip metadata        |
+| `DctHelper`       | struct | `src/dct.rs`                  | FFTW-based DCT via R2RPlan32           |
+| `OverlapWindows`  | struct | `src/overlaps.rs`             | 9-window cosine-squared overlap system |
+| `SimpleResize`    | struct | `src/resize.rs`               | Table-driven vector-field resizer      |
 
 ## CONVENTIONS (DEVIATIONS FROM STANDARD RUST)
 
@@ -79,7 +79,7 @@ vapoursynth-zoomvtools/
 
 **Bench Feature Gate:** Modules declared twice in `lib.rs` - `pub mod` under `bench` feature, `mod` otherwise. Exposes internals for Criterion benchmarks. Applied to ~20 modules uniformly.
 
-**Debug-Checked Indexing:** Use `get_dbg()`/`get_dbg_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release. Enforced by clippy lint.
+**Debug-Checked Indexing:** Use `semisafe_get()`/`semisafe_get_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release. Enforced by clippy lint.
 
 **Test Structure:** Unit tests in `#[cfg(test)] mod tests` in separate files (e.g., `src/pad/tests.rs`). Integration tests use `#[macro_use] mod tests` in `src/tests.rs`. Test generator macros per module (`get_sad_tests!`, `degrain_tests!`, etc.).
 
@@ -89,16 +89,16 @@ vapoursynth-zoomvtools/
 
 ## ANTI-PATTERNS (FORBIDDEN)
 
-| Pattern                         | Status      | Replacement                       |
-| ------------------------------- | ----------- | --------------------------------- |
-| `Frame::plane()`                | DENIED      | `plane_with_padding()`            |
-| `Frame::plane_mut()`            | DENIED      | `plane_with_padding_mut()`        |
-| `LinkedList`                    | DENIED      | `VecDeque`                        |
-| Direct indexing `arr[i]`        | WARN        | `get_dbg(arr, i)`                 |
-| `parameterized` inside `paste!` | FORBIDDEN   | Use `for` loops over const arrays |
-| `--no-default-features` in production | DISCOURAGED | Testing only                 |
-| `slice::get_unchecked`          | DENIED      | `get_dbg`                         |
-| `slice::get_unchecked_mut`      | DENIED      | `get_dbg_mut`                     |
+| Pattern                               | Status      | Replacement                       |
+| ------------------------------------- | ----------- | --------------------------------- |
+| `Frame::plane()`                      | DENIED      | `plane_with_padding()`            |
+| `Frame::plane_mut()`                  | DENIED      | `plane_with_padding_mut()`        |
+| `LinkedList`                          | DENIED      | `VecDeque`                        |
+| Direct indexing `arr[i]`              | WARN        | `semisafe_get(arr, i)`            |
+| `parameterized` inside `paste!`       | FORBIDDEN   | Use `for` loops over const arrays |
+| `--no-default-features` in production | DISCOURAGED | Testing only                      |
+| `slice::get_unchecked`                | DENIED      | `get_dbg`                         |
+| `slice::get_unchecked_mut`            | DENIED      | `get_dbg_mut`                     |
 
 ## UNIQUE STYLES
 

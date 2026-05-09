@@ -13,11 +13,9 @@ pub use bilinear::{
 };
 pub use wiener::{refine_horizontal_wiener, refine_vertical_wiener};
 
-use crate::{
-    mv_plane::MVPlane,
-    pad::pad_reference_frame,
-    util::{Pixel, get_dbg, get_dbg_mut},
-};
+use crate::{mv_plane::MVPlane, pad::pad_reference_frame, util::Pixel};
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 /// Function pointer type for sub-pixel refinement functions.
 ///
@@ -51,9 +49,9 @@ impl MVPlane {
         is_ext_padded: bool,
         dest: &mut [T],
     ) {
-        let mut p1 = *get_dbg(&self.subpel_window_offsets, 1);
-        let mut p2 = *get_dbg(&self.subpel_window_offsets, 2);
-        let mut p3 = *get_dbg(&self.subpel_window_offsets, 3);
+        let mut p1 = *semisafe_get(&self.subpel_window_offsets, 1);
+        let mut p2 = *semisafe_get(&self.subpel_window_offsets, 2);
+        let mut p3 = *semisafe_get(&self.subpel_window_offsets, 3);
 
         // pel clip may be already padded (i.e. is finest clip)
         if !is_ext_padded {
@@ -65,20 +63,22 @@ impl MVPlane {
 
         for _h in 0..self.height.get() {
             for w in 0..self.width.get() {
-                *get_dbg_mut(dest, p1 + w) = *get_dbg(src_2x, (w << 1) + 1);
-                *get_dbg_mut(dest, p2 + w) = *get_dbg(src_2x, (w << 1) + src_2x_pitch.get());
-                *get_dbg_mut(dest, p3 + w) = *get_dbg(src_2x, (w << 1) + src_2x_pitch.get() + 1);
+                *semisafe_get_mut(dest, p1 + w) = *semisafe_get(src_2x, (w << 1) + 1);
+                *semisafe_get_mut(dest, p2 + w) =
+                    *semisafe_get(src_2x, (w << 1) + src_2x_pitch.get());
+                *semisafe_get_mut(dest, p3 + w) =
+                    *semisafe_get(src_2x, (w << 1) + src_2x_pitch.get() + 1);
             }
             p1 += self.stride.get();
             p2 += self.stride.get();
             p3 += self.stride.get();
-            src_2x = get_dbg(src_2x, src_2x_pitch.get() * 2..);
+            src_2x = semisafe_get(src_2x, src_2x_pitch.get() * 2..);
         }
 
         if !is_ext_padded {
             for i in 1..4 {
                 pad_reference_frame(
-                    *get_dbg(&self.subpel_window_offsets, i),
+                    *semisafe_get(&self.subpel_window_offsets, i),
                     self.stride,
                     self.hpad,
                     self.vpad,
@@ -135,39 +135,44 @@ impl MVPlane {
 
         for _h in 0..self.height.get() {
             for w in 0..self.width.get() {
-                *get_dbg_mut(dest, pp[1] + w) = *get_dbg(src_2x, (w << 2) + 1);
-                *get_dbg_mut(dest, pp[2] + w) = *get_dbg(src_2x, (w << 2) + 2);
-                *get_dbg_mut(dest, pp[3] + w) = *get_dbg(src_2x, (w << 2) + 3);
-                *get_dbg_mut(dest, pp[4] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get());
-                *get_dbg_mut(dest, pp[5] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() + 1);
-                *get_dbg_mut(dest, pp[6] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() + 2);
-                *get_dbg_mut(dest, pp[7] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() + 3);
-                *get_dbg_mut(dest, pp[8] + w) = *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2);
-                *get_dbg_mut(dest, pp[9] + w) =
-                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 1);
-                *get_dbg_mut(dest, pp[10] + w) =
-                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 2);
-                *get_dbg_mut(dest, pp[11] + w) =
-                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 3);
-                *get_dbg_mut(dest, pp[12] + w) =
-                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3);
-                *get_dbg_mut(dest, pp[13] + w) =
-                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 1);
-                *get_dbg_mut(dest, pp[14] + w) =
-                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 2);
-                *get_dbg_mut(dest, pp[15] + w) =
-                    *get_dbg(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 3);
+                *semisafe_get_mut(dest, pp[1] + w) = *semisafe_get(src_2x, (w << 2) + 1);
+                *semisafe_get_mut(dest, pp[2] + w) = *semisafe_get(src_2x, (w << 2) + 2);
+                *semisafe_get_mut(dest, pp[3] + w) = *semisafe_get(src_2x, (w << 2) + 3);
+                *semisafe_get_mut(dest, pp[4] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get());
+                *semisafe_get_mut(dest, pp[5] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() + 1);
+                *semisafe_get_mut(dest, pp[6] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() + 2);
+                *semisafe_get_mut(dest, pp[7] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() + 3);
+                *semisafe_get_mut(dest, pp[8] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 2);
+                *semisafe_get_mut(dest, pp[9] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 1);
+                *semisafe_get_mut(dest, pp[10] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 2);
+                *semisafe_get_mut(dest, pp[11] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 2 + 3);
+                *semisafe_get_mut(dest, pp[12] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 3);
+                *semisafe_get_mut(dest, pp[13] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 1);
+                *semisafe_get_mut(dest, pp[14] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 2);
+                *semisafe_get_mut(dest, pp[15] + w) =
+                    *semisafe_get(src_2x, (w << 2) + src_2x_pitch.get() * 3 + 3);
             }
             for ppi in pp[1..16].iter_mut() {
                 *ppi += self.stride.get();
             }
-            src_2x = get_dbg(src_2x, src_2x_pitch.get() * 4..);
+            src_2x = semisafe_get(src_2x, src_2x_pitch.get() * 4..);
         }
 
         if !is_ext_padded {
             for i in 1..16 {
                 pad_reference_frame(
-                    *get_dbg(&self.subpel_window_offsets, i),
+                    *semisafe_get(&self.subpel_window_offsets, i),
                     self.stride,
                     self.hpad,
                     self.vpad,

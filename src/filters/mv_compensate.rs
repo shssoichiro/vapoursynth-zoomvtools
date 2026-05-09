@@ -26,8 +26,10 @@ use crate::{
     mv_plane::MVPlane,
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, SceneChangeBehavior, Subpel},
-    util::{Pixel, get_dbg, get_dbg_mut, plane_with_padding, plane_with_padding_mut, vs_bitblt},
+    util::{Pixel, plane_with_padding, plane_with_padding_mut, vs_bitblt},
 };
+use semisafe::slice::get as semisafe_get;
+use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub struct Compensate<'core> {
     node: Node<'core>,
@@ -433,8 +435,8 @@ impl<'core> Compensate<'core> {
             ref_gof.update(ref_strides_pixels);
             src_gof.update(src_strides_pixels);
 
-            let ref_planes = &get_dbg(&ref_gof.frames, 0).planes;
-            let src_planes = &get_dbg(&src_gof.frames, 0).planes;
+            let ref_planes = &semisafe_get(&ref_gof.frames, 0).planes;
+            let src_planes = &semisafe_get(&src_gof.frames, 0).planes;
 
             let field_shift = if fields && pel > Subpel::Full && ((nref - n as isize) % 2 != 0) {
                 let mut src_top_field = false;
@@ -499,9 +501,9 @@ impl<'core> Compensate<'core> {
                                 blk_size_y,
                                 blk_x,
                                 blk_y,
-                                get_dbg(src_planes, 0),
+                                semisafe_get(src_planes, 0),
                                 plane_with_padding::<T>(&src, 0)?,
-                                get_dbg(ref_planes, 0),
+                                semisafe_get(ref_planes, 0),
                                 plane_with_padding::<T>(&ref_, 0)?,
                                 plane_with_padding_mut::<T>(&mut dest, 0)?,
                                 dest_strides_bytes.0,
@@ -521,9 +523,9 @@ impl<'core> Compensate<'core> {
                                 blk_size_y_uv,
                                 blk_x,
                                 blk_y,
-                                get_dbg(src_planes, 1),
+                                semisafe_get(src_planes, 1),
                                 plane_with_padding::<T>(&src, 1)?,
-                                get_dbg(ref_planes, 1),
+                                semisafe_get(ref_planes, 1),
                                 plane_with_padding::<T>(&ref_, 1)?,
                                 plane_with_padding_mut::<T>(&mut dest, 1)?,
                                 dest_strides_bytes.1.expect("should have chroma planes"),
@@ -543,9 +545,9 @@ impl<'core> Compensate<'core> {
                                 blk_size_y_uv,
                                 blk_x,
                                 blk_y,
-                                get_dbg(src_planes, 2),
+                                semisafe_get(src_planes, 2),
                                 plane_with_padding::<T>(&src, 2)?,
-                                get_dbg(ref_planes, 2),
+                                semisafe_get(ref_planes, 2),
                                 plane_with_padding::<T>(&ref_, 2)?,
                                 plane_with_padding_mut::<T>(&mut dest, 2)?,
                                 dest_strides_bytes.2.expect("should have chroma planes"),
@@ -575,9 +577,9 @@ impl<'core> Compensate<'core> {
                                 blk_y,
                                 overlap_x,
                                 overlap_y,
-                                get_dbg(src_planes, 0),
+                                semisafe_get(src_planes, 0),
                                 plane_with_padding::<T>(&src, 0)?,
-                                get_dbg(ref_planes, 0),
+                                semisafe_get(ref_planes, 0),
                                 plane_with_padding::<T>(&ref_, 0)?,
                                 plane_with_padding_mut::<T>(&mut dest, 0)?,
                                 dest_strides_bytes.0,
@@ -604,9 +606,9 @@ impl<'core> Compensate<'core> {
                                 blk_y,
                                 overlap_x_uv,
                                 overlap_y_uv,
-                                get_dbg(src_planes, 1),
+                                semisafe_get(src_planes, 1),
                                 plane_with_padding::<T>(&src, 1)?,
-                                get_dbg(ref_planes, 1),
+                                semisafe_get(ref_planes, 1),
                                 plane_with_padding::<T>(&ref_, 1)?,
                                 plane_with_padding_mut::<T>(&mut dest, 1)?,
                                 dest_strides_bytes.1.expect("has chroma plane"),
@@ -633,9 +635,9 @@ impl<'core> Compensate<'core> {
                                 blk_y,
                                 overlap_x_uv,
                                 overlap_y_uv,
-                                get_dbg(src_planes, 2),
+                                semisafe_get(src_planes, 2),
                                 plane_with_padding::<T>(&src, 2)?,
-                                get_dbg(ref_planes, 2),
+                                semisafe_get(ref_planes, 2),
                                 plane_with_padding::<T>(&ref_, 2)?,
                                 plane_with_padding_mut::<T>(&mut dest, 2)?,
                                 dest_strides_bytes.2.expect("has chroma plane"),
@@ -687,12 +689,12 @@ impl<'core> Compensate<'core> {
                 if width_b < width {
                     // padding of right non-covered region
                     vs_bitblt(
-                        get_dbg_mut(
+                        semisafe_get_mut(
                             plane_with_padding_mut::<T>(&mut dest, plane)?,
                             cur_width_b.get()..,
                         ),
                         cur_dest_stride_pixels,
-                        get_dbg(
+                        semisafe_get(
                             plane_with_padding::<T>(&sc_src, plane)?,
                             (cur_width_b.get()
                                 + cur_h_padding
@@ -708,12 +710,12 @@ impl<'core> Compensate<'core> {
                 if height_b < height {
                     // padding of bottom non-covered region
                     vs_bitblt(
-                        get_dbg_mut(
+                        semisafe_get_mut(
                             plane_with_padding_mut::<T>(&mut dest, plane)?,
                             (cur_height_b.get() * cur_dest_stride_pixels.get())..,
                         ),
                         cur_dest_stride_pixels,
-                        get_dbg(
+                        semisafe_get(
                             plane_with_padding::<T>(&sc_src, plane)?,
                             (cur_h_padding
                                 + (cur_height_b.get() + cur_v_padding)
@@ -758,7 +760,7 @@ impl<'core> Compensate<'core> {
                     vs_bitblt(
                         dest_plane,
                         NonZeroUsize::new_unchecked(dest_stride_bytes / size_of::<T>()),
-                        get_dbg(src_plane, offset..),
+                        semisafe_get(src_plane, offset..),
                         NonZeroUsize::new_unchecked(src_stride_pixels),
                         if plane == 0 { width } else { width_uv },
                         if plane == 0 { height } else { height_uv },
@@ -831,11 +833,11 @@ impl<'core> Compensate<'core> {
                 unsafe {
                     if PLANE == 0 {
                         (self.functions.blit)(
-                            get_dbg_mut(dest_plane_data, (dest_cur_offset + xx)..)
+                            semisafe_get_mut(dest_plane_data, (dest_cur_offset + xx)..)
                                 .as_mut_ptr()
                                 .cast(),
                             dest_stride_bytes,
-                            get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
+                            semisafe_get(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
                             // SAFETY: size of T cannot be zero
@@ -845,11 +847,11 @@ impl<'core> Compensate<'core> {
                         );
                     } else {
                         (self.functions.blit_uv)(
-                            get_dbg_mut(dest_plane_data, (dest_cur_offset + xx)..)
+                            semisafe_get_mut(dest_plane_data, (dest_cur_offset + xx)..)
                                 .as_mut_ptr()
                                 .cast(),
                             dest_stride_bytes,
-                            get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
+                            semisafe_get(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
                             // SAFETY: size of T cannot be zero
@@ -943,13 +945,13 @@ impl<'core> Compensate<'core> {
                     let temp_x_offset_bytes = xx * size_of::<T>() * 2;
                     if PLANE == 0 {
                         (self.functions.overlaps)(
-                            get_dbg_mut(
+                            semisafe_get_mut(
                                 &mut dest_temp,
                                 (dest_temp_offset_bytes + temp_x_offset_bytes)..,
                             )
                             .as_mut_ptr(),
                             dest_temp_stride_bytes,
-                            get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
+                            semisafe_get(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
                             // SAFETY: byte strides are non-zero and divisible by pixel size.
@@ -961,13 +963,13 @@ impl<'core> Compensate<'core> {
                         );
                     } else {
                         (self.functions.overlaps_uv)(
-                            get_dbg_mut(
+                            semisafe_get_mut(
                                 &mut dest_temp,
                                 (dest_temp_offset_bytes + temp_x_offset_bytes)..,
                             )
                             .as_mut_ptr(),
                             dest_temp_stride_bytes,
-                            get_dbg(plane_data, plane.get_pix_offset(blx, bly)..)
+                            semisafe_get(plane_data, plane.get_pix_offset(blx, bly)..)
                                 .as_ptr()
                                 .cast(),
                             // SAFETY: byte strides are non-zero and divisible by pixel size.

@@ -42,4 +42,4 @@ src/sad/
 
 - Diverging results between scalar and SIMD paths (validated by `verify_asm!` macro).
 - Missing edge case coverage for non-square blocks.
-- Using direct indexing instead of `get_dbg()` in test code.
+- Using direct indexing instead of `semisafe_get()` in test code.
