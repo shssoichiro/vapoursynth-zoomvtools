@@ -2,6 +2,8 @@ workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      variables:
+        CACHE_POLICY: pull-push
     - if: "$CI_COMMIT_TAG"
     - when: never
 
@@ -12,6 +14,7 @@ variables:
   CARGO_TARGET_DIR: "$CI_PROJECT_DIR/target"
   CARGO_TERM_COLOR: always
   RUST_VERSION: 1.95.0
+  CACHE_POLICY: pull
   RELEASE_PACKAGE_NAME: "vapoursynth-zoomvtools"
   RELEASE_PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${RELEASE_PACKAGE_NAME}/${CI_COMMIT_TAG}"
 
@@ -54,7 +57,7 @@ stages:
     - rustc --version
     - cargo --version
 
-.cache-push:
+.rust-cache:
   cache:
     key:
       files:
@@ -65,20 +68,7 @@ stages:
       - .cargo/git/
       - .rustup/
       - target/
-    policy: pull-push
-
-.cache-pull:
-  cache:
-    key:
-      files:
-        - Cargo.lock
-      prefix: $RUST_VERSION
-    paths:
-      - .cargo/registry/
-      - .cargo/git/
-      - .rustup/
-      - target/
-    policy: pull
+    policy: $CACHE_POLICY
 
 .validate-rules:
   rules:
@@ -93,7 +83,7 @@ stages:
 
 fmt:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .validate-rules
   script:
@@ -102,14 +92,14 @@ fmt:
 clippy-default:
   extends:
     - .rust-job
-    - .cache-push
+    - .rust-cache
     - .validate-rules
   script:
     - cargo clippy -- -D warnings
 
 clippy-no-default-features:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .validate-rules
   script:
@@ -117,7 +107,7 @@ clippy-no-default-features:
 
 clippy-avx2-only:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .validate-rules
   script:
@@ -125,7 +115,7 @@ clippy-avx2-only:
 
 clippy-static-simd:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .validate-rules
   script:
@@ -133,7 +123,7 @@ clippy-static-simd:
 
 clippy-tests:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .validate-rules
   script:
@@ -141,7 +131,7 @@ clippy-tests:
 
 bench-build:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .validate-rules
   script:
@@ -149,7 +139,7 @@ bench-build:
 
 coverage-codecov:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .validate-rules
   script:
@@ -177,7 +167,7 @@ coverage-codecov:
 
 build-linux-release:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-job
     - .release-rules
   stage: build
@@ -201,7 +191,7 @@ build-linux-release:
 
 build-windows-release:
   extends:
-    - .cache-pull
+    - .rust-cache
     - .rust-windows-cross-job
     - .release-rules
   parallel:
