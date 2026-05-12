@@ -9,7 +9,7 @@
 #![warn(clippy::large_types_passed_by_value)]
 #![deny(clippy::linkedlist)]
 #![deny(clippy::disallowed_methods)]
-#![warn(clippy::indexing_slicing, reason = "use get_dbg instead")]
+#![warn(clippy::indexing_slicing, reason = "use semisafe::slice::get instead")]
 #![allow(
     clippy::manual_div_ceil,
     reason = "Can result in worse code generation: https://github.com/rust-lang/rust-clippy/issues/14944"
