@@ -73,7 +73,7 @@ vapoursynth-zoomvtools/
 
 **Module Structure:** Uses `mod_module_files` - top-level modules stay as `src/util.rs`, NOT `src/util/mod.rs`. Nested modules (e.g., `reduce/average/`) DO use subdirectories. Enforced by `#![warn(clippy::mod_module_files)]`.
 
-**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `#[cfg]` and checking `crate::util::has_avx2()`. No build.rs - dispatch is runtime, not compile-time (unless `static_simd` feature).
+**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `#[cfg]` and checking `crate::util::has_avx2()`. No build.rs - dispatch is runtime, not compile-time.
 
 **Vector-field resize path:** `SimpleResize::resize()` is for `Pixel` component types (`u8`/`u16`). Signed motion vectors (`i16`) use `SimpleResize::resize_i16()` to preserve C-compatible vector clamping without relying on VapourSynth `Component` trait bounds.
 
@@ -139,7 +139,6 @@ python scripts/benchmark.py super
 - `e2e` - End-to-end tests vs C MVTools
 - `avx2` - Compile AVX2 backends (default)
 - `avx512` - Compile AVX-512 backends and imply `avx2` (default)
-- `static_simd` - Compile-time SIMD selection
 - `tracing` - Perfetto trace support
 
 `--no-default-features` disables all SIMD backends and is only intended for testing.

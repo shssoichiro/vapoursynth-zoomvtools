@@ -34,7 +34,7 @@ RUSTFLAGS="-C target-cpu=native" cargo build --release
 
 After this is complete, you can copy the built library from `target/release/libvapoursynth_zoomvtools.{so|dll}` (depending on OS) to your Vapoursynth libraries folder.
 
-Because this enables optimizations targeted for your specific CPU, it may have worse performance or not run at all on other CPUs, so it is not recommended to redistribute libraries build with these optimizations unless you know what you are doing. To compile a generic, distributable library, omit the `RUSTFLAGS` and `--features static_simd` portions of the build command.
+Because this enables optimizations targeted for your specific CPU, it may have worse performance or not run at all on other CPUs, so it is not recommended to redistribute libraries build with these optimizations unless you know what you are doing. To compile a generic, distributable library, omit the `RUSTFLAGS` portion of the build command.
 
 ## AI Disclosure
 
