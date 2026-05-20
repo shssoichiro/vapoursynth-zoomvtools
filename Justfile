@@ -19,7 +19,7 @@ codecov-upload:
 
 # Install optimized release build
 install:
-    RUSTFLAGS="-C target-cpu=native" cargo build --release --no-default-features --features static_simd,avx512,system_fftw
+    RUSTFLAGS="-C target-cpu=native" cargo build --release --no-default-features --features avx512,system_fftw
     sudo cp target/release/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/libzoomvtools.so
 
 # Install debug build
@@ -29,12 +29,12 @@ install-debug:
 
 # Install release-with-debuginfo build
 install-relwithdebug:
-    RUSTFLAGS="-C target-cpu=native -C force-frame-pointers=yes" cargo build --profile relwithdebug --no-default-features --features static_simd,avx512,system_fftw
+    RUSTFLAGS="-C target-cpu=native -C force-frame-pointers=yes" cargo build --profile relwithdebug --no-default-features --features avx512,system_fftw
     sudo cp target/relwithdebug/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/libzoomvtools.so
 
 # Install release build with tracing
 install-tracing:
-    cargo build --release --no-default-features --features static_simd,avx512,system_fftw,tracing
+    cargo build --release --no-default-features --features avx512,system_fftw,tracing
     sudo cp target/release/libvapoursynth_zoomvtools.so $(python3 -c "import vapoursynth; print(vapoursynth.get_plugin_dir())")/libzoomvtools.so
 
 # Run the benchmark suite
@@ -51,7 +51,7 @@ precommit:
     cargo clippy -- -D warnings
     cargo clippy --no-default-features -- -D warnings
     cargo clippy --no-default-features --features avx2 -- -D warnings
-    cargo clippy --features static_simd -- -D warnings
+    cargo clippy -- -D warnings
     cargo clippy --tests -- -D warnings
     just e2e
     just bench-build

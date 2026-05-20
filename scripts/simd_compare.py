@@ -17,11 +17,11 @@ DEFAULT_OUTPUT = Path("simd_compare.html")
 INHIBIT_ENV = "SIMD_COMPARE_INHIBITED"
 BASELINE_LABEL = "znver3 scalar"
 RUNS: list[tuple[str, str, str]] = [
-    ("znver3 scalar", "znver3", "bench,static_simd,experimental"),
-    ("znver3 avx2", "znver3", "bench,static_simd,experimental,avx2"),
-    ("znver4 scalar", "native", "bench,static_simd,experimental"),
-    ("znver4 avx2", "native", "bench,static_simd,experimental,avx2"),
-    ("znver4 avx512", "native", "bench,static_simd,experimental,avx512"),
+    ("znver3 scalar", "znver3", "bench,experimental"),
+    ("znver3 avx2", "znver3", "bench,experimental,avx2"),
+    ("znver4 scalar", "native", "bench,experimental"),
+    ("znver4 avx2", "native", "bench,experimental,avx2"),
+    ("znver4 avx512", "native", "bench,experimental,avx512"),
 ]
 AVX512_LABEL = "znver4 avx512"
 UNIT_TO_NS = {

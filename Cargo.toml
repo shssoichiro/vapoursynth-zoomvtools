@@ -156,8 +156,7 @@ rand_xoshiro = "0.8.0"
 default = ["avx2", "avx512", "fftw/source"]
 avx2 = []
 avx512 = ["avx2"]
-# Statically compile the best SIMD variant supported by the current system
-# instead of using runtime CPU detection
+# DEPRECATED: Static SIMD detection is now automatic.
 static_simd = []
 system_fftw = ["fftw/system"]
 bench = []

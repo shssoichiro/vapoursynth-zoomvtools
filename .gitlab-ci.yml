@@ -119,7 +119,7 @@ clippy-static-simd:
     - .rust-job
     - .validate-rules
   script:
-    - cargo clippy --features static_simd -- -D warnings
+    - cargo clippy -- -D warnings
 
 clippy-tests:
   extends:

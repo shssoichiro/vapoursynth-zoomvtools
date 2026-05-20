@@ -29,7 +29,7 @@ For the most optimized build, you can compile from source. This will require a r
 Once you have Rustup installed, you can clone this repository and change into the cloned directory. The following command will produce the most optimized possible library for your machine:
 
 ```bash
-RUSTFLAGS="-C target-cpu=native" cargo build --release --features static_simd
+RUSTFLAGS="-C target-cpu=native" cargo build --release
 ```
 
 After this is complete, you can copy the built library from `target/release/libvapoursynth_zoomvtools.{so|dll}` (depending on OS) to your Vapoursynth libraries folder.
