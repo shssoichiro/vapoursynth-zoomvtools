@@ -1,58 +1,68 @@
 # E2E TESTS KNOWLEDGE BASE
 
-**Generated:** 2026-04-17
+**Generated:** 2026-05-26
 
 ## OVERVIEW
 
-End-to-end tests comparing Rust zoomvtools vs C MVTools reference implementation. Feature-gated (`e2e`).
+Wrapper E2E tests. Feature-gated (`e2e`). Build VapourSynth scripts that compare installed C `core.mv.*` filters against installed Rust `core.zoomv.*`, then check frames and selected frame props.
 
 ## STRUCTURE
 
-```
+```text
 tests/
-├── e2e_super.rs        # Super filter comparison
-├── e2e_analyse.rs      # Analyse filter comparison
-├── e2e_recalculate.rs  # Recalculate filter comparison
-├── e2e_compensate.rs   # Compensate filter comparison
-├── e2e_degrain.rs      # Degrain filter comparison
-├── e2e_mask.rs         # Mask filter comparison
-├── e2e_finest.rs       # Finest filter comparison
-├── e2e_flow.rs         # Flow filter comparison
-├── e2e_flow_blur.rs    # FlowBlur filter comparison
+├── e2e_super.rs                    # Super parity; includes blank-equivalent Gradient/Checkerboard coverage
+├── e2e_analyse.rs                  # Analyse vector/property parity
+├── e2e_recalculate.rs              # Recalculate parity
+├── e2e_compensate.rs               # Compensate parity
+├── e2e_degrain.rs                  # Degrain parity
+├── e2e_mask.rs                     # Mask parity; effectively 8-bit-focused
+├── e2e_finest.rs                   # Finest parity
+├── e2e_flow.rs                     # Flow parity
+├── e2e_flow_blur.rs                # FlowBlur parity
+├── e2e_flow_fps.rs                 # FlowFPS parity + fps/frame-count/source-fallback probes
+├── e2e_block_fps.rs                # BlockFPS parity + fps/frame-count/source-fallback probes
+├── e2e_flow_inter.rs               # FlowInter parity + scene-change fallback checks
+├── e2e_sc_detection.rs             # SCDetection behavioral parity
+├── e2e_sc_detection_constructor.rs # SCDetection constructor/validation parity
 └── common/
-    ├── mod.rs          # Module root, require_mvtools! macro
-    ├── comparison.rs   # assert_frames_match, compare_frames, compare_frame_properties
-    ├── script_gen.rs   # TestClipConfig, FilterParams, generate_*_comparison_script helpers
-    └── detection.rs    # check_mvtools_available
+    ├── mod.rs                      # `require_mvtools!()` macro
+    ├── comparison.rs               # Pixel/property comparison helpers
+    ├── script_gen.rs               # Clip generators + `generate_*_comparison_script`
+    └── detection.rs                # C MVTools presence check
 ```
 
 ## WHERE TO LOOK
 
 | Task | Location | Notes |
 |------|----------|-------|
-| Add e2e test | `e2e_*.rs` | Follow existing parameterized patterns |
-| Test clip generation | `common/script_gen.rs` | Blank, Gradient, Checkerboard, MovingBox, Noise |
-| Frame comparison | `common/comparison.rs` | Pixel-level tolerance, mean tolerance, max different pixels |
-| C MVTools check | `common/detection.rs` | `require_mvtools!` guard macro |
+| Add or extend filter parity | `e2e_*.rs` | Follow existing parameterized format matrices and first-frame property checks |
+| Adjust generated VS scripts | `common/script_gen.rs` | Usually emits output `0`=C, `1`=Rust; some helpers also expose output `2`=source |
+| Change pixel/property assertions | `common/comparison.rs` | `assert_frames_match` for pixels, `compare_frame_properties` for props |
+| Update MVTools availability gate | `common/mod.rs`, `common/detection.rs` | Every E2E file calls `require_mvtools!()` |
+| Debug FPS/frame-count mismatches | `e2e_flow_fps.rs`, `e2e_block_fps.rs` | Separate probe subprocesses; frame-count expectations differ by filter |
+| Debug scene-change behavior | `e2e_flow_inter.rs`, `e2e_sc_detection*.rs` | Keep constructor validation separate from runtime behavior |
 
 ## CONVENTIONS
 
-- All e2e tests gated by `#![cfg(feature = "e2e")]`.
-- Uses `parameterized` crate for format matrix: `YUV420P8`, `YUV420P10`, `YUV420P16`.
-- Generates VapourSynth Python scripts applying BOTH C and Rust filters.
-- Two outputs: `-o 0` = C, `-o 1` = Rust. Compared via `assert_frames_match<T>()`.
-- `require_mvtools!()` panics early if C reference unavailable.
-- **MUST run `just install-debug` before `cargo test --features e2e`** — tests load system-installed plugin.
+- Every E2E file is `#![cfg(feature = "e2e")]` and guards each test with `require_mvtools!()`.
+- Tests instantiate scripts via `Environment::from_script(...)`; this loads installed plugins, not freshly built artifacts in `target/`.
+- `common/script_gen.rs` compares `core.mv.*` against `core.zoomv.*`; output wiring is often `0`=C, `1`=Rust, sometimes `2`=source clip for fallback/reference checks.
+- Most parity matrices cover `vs.YUV420P8`, `vs.YUV420P10`, `vs.YUV420P16`.
+- Motion-sensitive tests typically use `ClipContentType::MovingBox`; first-frame property parity is commonly checked before deeper frame probes.
 
 ## KNOWN CONSTRAINTS
 
-- C MVTools `core.mv.Mask` rejects >8-bit clips. Mask e2e tests for P10/P16 may fail unless script normalizes.
-- Test video files required at `test_files/flower_8bit.mkv` and `test_files/flower_10bit.mkv`.
-- C MVTools `core.mv.BlockFPS` currently defaults `mode` to `3` when omitted (source-of-truth: `vapoursynth-mvtools/src/MVBlockFPS.c`), even though `USAGE.md` documents default `0`. Keep e2e default-param expectations aligned with C behavior.
-- C MVTools `core.mv.FlowFPS` computes output `num_frames` as `input_frames * fb / fa` (truncating), while `core.mv.BlockFPS` uses `1 + (input_frames - 1) * fb / fa`. Keep FlowFPS and BlockFPS e2e expectations separate.
+- After any non-test code change, reinstall first (`just install-debug`) before rerunning E2E; otherwise `Environment::from_script` will exercise a stale installed plugin.
+- `ClipContentType::Gradient` and `ClipContentType::Checkerboard` currently emit blank clips. They do not create meaningful structure or motion.
+- Only `ClipContentType::MovingBox` and seeded `ClipContentType::Noise` currently produce meaningful test content.
+- `Mask` is effectively 8-bit-only in E2E. Keep strict assertions and new coverage aligned with C MVTools limits.
+- `FlowInter` strict source-fallback assertions should stay 8-bit-only; for `>8`-bit, C output may differ from source while still matching Rust parity.
+- `FlowFPS` and `BlockFPS` do not share frame-count math. `FlowFPS`: `input_frames * fb / fa`. `BlockFPS`: `1 + (input_frames - 1) * fb / fa`.
 
 ## ANTI-PATTERNS
 
-- Running e2e tests without `just install-debug` first (stale plugin loaded).
-- Assuming exact pixel match for floating-point operations (use tolerance).
-- Adding mask tests for >8-bit formats without normalization.
+- Rerunning E2E after wrapper/core changes without reinstalling the plugin first.
+- Using `Gradient` or `Checkerboard` for motion-sensitive assertions.
+- Assuming every generated script exposes only outputs `0` and `1`; probe helpers may require source at output `2`.
+- Reusing `FlowFPS` expected frame counts for `BlockFPS`, or vice versa.
+- Adding strict `Mask` or `FlowInter` fallback assertions for `>8`-bit paths.

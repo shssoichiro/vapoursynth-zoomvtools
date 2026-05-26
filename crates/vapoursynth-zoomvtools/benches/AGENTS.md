@@ -1,61 +1,53 @@
 # BENCHMARKS KNOWLEDGE BASE
 
-**Generated:** 2026-04-17
+**Generated:** 2026-05-26
 
 ## OVERVIEW
 
-Criterion performance benchmarks for SIMD kernels and utility functions. All gated behind `bench` feature, `harness = false`.
+Criterion microbench suites live here; wall-clock helpers live in `scripts/`.
+There are 23 bench files. Every suite is declared explicitly in `crates/vapoursynth-zoomvtools/Cargo.toml` as `[[bench]]` with `harness = false` and `required-features = ["bench"]`.
+This file is the source of truth for bench-local suite names and helper-script coverage.
 
 ## STRUCTURE
 
-```
+```text
 benches/
-├── average.rs    # Average kernel benchmarks
-├── pad.rs        # Padding operation benchmarks
-├── reduce.rs     # Downsampling filter benchmarks
-├── resize.rs     # Resize operation benchmarks
-├── refine.rs     # Sub-pixel interpolation benchmarks
-├── util.rs       # Utility function benchmarks
-├── luma.rs       # Luma sum benchmarks
-├── limit.rs      # Limit operation benchmarks
-├── overlaps.rs   # Overlap handling benchmarks
-├── dct.rs        # DctHelper conversion benchmarks
-├── sad.rs        # SAD kernel benchmarks
-├── satd.rs       # SATD kernel benchmarks
-└── degrain.rs    # Degrain benchmarks
+├── Kernels/util: average.rs bitblt.rs dct.rs limit.rs luma.rs merge_planes.rs pad.rs resize.rs to_pixels.rs
+├── Matching/interp: flow_interpolation.rs overlaps.rs sad.rs satd.rs
+├── Filtering: degrain.rs
+├── Reduce: reduce_average.rs reduce_bilinear.rs reduce_cubic.rs reduce_quadratic.rs reduce_triangle.rs
+└── Refine: refine_bicubic.rs refine_bilinear.rs refine_ext.rs refine_wiener.rs
 ```
-
-Plus Python hyperfine scripts at `scripts/benchmark.py` for wall-clock comparison vs C MVTools.
 
 ## WHERE TO LOOK
 
-| Benchmark | File | Notes |
-|-----------|------|-------|
-| DCT | `dct.rs` | `DctHelper::pixels_to_float_src` / `float_src_to_pixels`, u8/u16, 4x4 to 128x128, 8/10/16 bpp |
-| SAD/SATD | `sad.rs`, `satd.rs` | u8/u16, multiple block sizes (4x4 to 32x32) |
-| Degrain | `degrain.rs` | Generic `<RADIUS>`, see degrain benchmark gotchas in root AGENTS.md |
-| Reduce/Refine | `reduce.rs`, `refine.rs` | Pyramid and sub-pixel performance |
-| Hyperfine | `scripts/benchmark.py` | Rust vs C wall-clock, 8 filters, multiple configs |
+- `Cargo.toml`: add/remove/rename bench suites here and in `benches/`; no auto-discovery.
+- `degrain.rs`: radius-generic microbench; exercises `select_degrain` for `R=1` and `R=3` across square size sweeps.
+- `flow_interpolation.rs`: wrapper-side flow interpolation helpers; padded plane fixtures plus synthetic vector/mask inputs.
+- `dct.rs`, `to_pixels.rs`, `merge_planes.rs`, `bitblt.rs`, `pad.rs`, `resize.rs`: frame/plane utility hot paths.
+- `sad.rs`, `satd.rs`, `overlaps.rs`, `luma.rs`, `average.rs`, `limit.rs`: block metrics, overlap math, simple pixel kernels.
+- `reduce_*`: one file per reduction kernel variant; keep variant naming aligned with `Cargo.toml` bench names.
+- `refine_*`: one file per interpolation family; `refine_ext.rs` covers external subpel path, others cover filter families.
 
 ## CONVENTIONS
 
-- All 12 benches use `harness = false` with explicit `criterion_group!` / `criterion_main!`.
-- Deterministic seed: `Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes")`.
-- Benchmarks test both `u8` and `u16` pixel types across multiple block sizes.
-- Uses `std::hint::black_box()` for inputs to prevent optimization.
-- Run via `just bench` (`cargo bench --features bench`).
-- Build-only: `just bench-build` (`cargo bench --features bench --no-run`).
+- Deterministic fixtures use `Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes")`.
+- Inputs to timed code go through `std::hint::black_box()`.
+- Most suites benchmark both `u8` and `u16`, with explicit size/block sweeps rather than parameterized macro generation.
+- Every suite owns its own `criterion_group!` / `criterion_main!`; there is no shared aggregator bench.
+- Some benches call wrapper crate helpers, not just `zoomvtools` core symbols. Check imports before moving code across crates.
 
 ## HYPERFINE SCRIPTS
 
-`scripts/benchmark.py` tests: `super`, `finest`, `analyse`, `recalculate`, `compensate`, `mask`, `degrain1`, `degrain3`.
-Each filter has named configs: `default`, `blk4`, `search_umh`, `dct_satd`, etc.
-Requires test video at `test_files/flower_8bit.mkv` and `test_files/flower_10bit.mkv`.
-Uses `vspipe -o 0` (C) and `-o 1` (Rust) from same generated script.
+- `scripts/benchmark.py` covers `super`, `finest`, `analyse`, `recalculate`, `compensate`, `mask`, `flow`, `flowblur`, `flowinter`, `flowfps`, `blockfps`, `scdetection`, `degrain1`, `degrain3`.
+- It generates paired C/Rust VapourSynth scripts, then compares `vspipe -o 0` vs `vspipe -o 1` from the same script body.
+- Source inputs: `test_files/flower_8bit.mkv`, `test_files/flower_10bit.mkv`; helper auto-generates adjacent `.y4m` via `ffmpeg` if missing.
+- `scripts/simd_compare.py` runs `cargo bench` across CPU/feature matrices, writes temporary repo-local `.cargo/config.toml`, may re-exec under `systemd-inhibit`, and emits self-contained HTML (`simd_compare.html` by default).
 
 ## ANTI-PATTERNS
 
-- Non-deterministic seeds (breaks benchmark reproducibility).
-- Missing `black_box()` on inputs (compiler optimizes away work).
-- Degrain weights causing overflow in `T::from(sum >> 8)` (see root AGENTS.md gotchas).
-- Running hyperfine without test video files present.
+- Adding a new `benches/*.rs` file without the matching `[[bench]]` entry in `Cargo.toml`.
+- Renaming a suite without keeping file name, bench name, and `--bench <suite>` usage aligned.
+- Non-deterministic RNG seeds or missing `black_box()` around timed inputs.
+- Assuming `benchmark.py` still covers only the older subset; flow/flowblur/flowinter/flowfps/blockfps/scdetection are included.
+- Running `simd_compare.py` while depending on a hand-maintained repo-local `.cargo/config.toml`; the script overwrites that path temporarily.

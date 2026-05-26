@@ -1,168 +1,125 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-04-25
-**Commit:** f49d73e
+**Generated:** 2026-05-26
+**Commit:** 27b553e
 **Branch:** main
 
 ## OVERVIEW
 
-Cargo workspace with two crates:
-- `crates/zoomvtools`: reusable core library with no `vapoursynth` dependency
-- root `vapoursynth-zoomvtools`: thin VapourSynth plugin wrapper and E2E test target
+Rust Cargo workspace that ports VapourSynth MVTools from C to Rust while preserving C-facing behavior. The workspace splits into a host-neutral core crate (`crates/zoomvtools`) and a VapourSynth wrapper/plugin crate (`crates/vapoursynth-zoomvtools`) with E2E parity tests and benchmarks.
 
-Core stack: Rust, VapourSynth API at the wrapper boundary, AVX2 SIMD. Edition 2024, MSRV 1.95.
+Core stack: Rust 2024, VapourSynth plugin API, runtime-selected SIMD (`avx2`/`avx512`), FFTW, GitLab CI on Arch Linux, MSRV/Rust version 1.95.
 
 ## STRUCTURE
 
-```
+```text
 vapoursynth-zoomvtools/
+├── Cargo.toml                              # Workspace manifest only; no root crate
+├── Justfile                                # Canonical install/test/coverage/bench recipes
 ├── crates/
-│   └── zoomvtools/
-│       ├── src/lib.rs      # Core library entry and re-exports
-│       ├── src/frame.rs    # Host-neutral frame-plane views
-│       ├── src/analysis.rs # Vector metadata serialization and constants
-│       ├── src/util.rs     # Core Pixel trait, dispatch, math, CPU gating
-│       ├── src/util/       # Core utility submodules and tests
-│       └── src/...         # Core SIMD/search/reduce/refine implementation
-├── src/
-│   ├── lib.rs              # VapourSynth plugin entry and filter registration
-│   ├── filters/            # VapourSynth wrappers (Super, Analyse, Compensate, Recalculate, Degrain1-6, Mask, Flow, FlowBlur, FlowInter, BlockFPS, FlowFPS, Finest)
-│   ├── util.rs             # VapourSynth-specific adapter utilities and core re-exports
-│   ├── util/plane.rs       # VapourSynth plane access helpers
-│   └── trace_support.rs    # Plugin-scoped Perfetto dispatch wrapper
-├── benches/                # Criterion benchmarks (20 files, harness=false)
-├── tests/                  # E2E tests vs C MVTools (feature-gated)
-├── scripts/                # Python hyperfine benchmark scripts
-└── vapoursynth-mvtools/    # Submodule: C reference implementation
+│   ├── zoomvtools/
+│   │   ├── Cargo.toml                      # Core crate features and FFTW policy
+│   │   ├── AGENTS.md                       # Crate-level core boundaries
+│   │   └── src/                            # Motion search, pyramid, SIMD, metadata
+│   └── vapoursynth-zoomvtools/
+│       ├── Cargo.toml                      # cdylib+rlib wrapper crate, bench declarations
+│       ├── src/                            # Plugin registration, VS adapters, filters
+│       ├── tests/                          # Feature-gated E2E parity suite vs C MVTools
+│       └── benches/                        # Criterion benches behind `bench`
+├── scripts/                                # Python benchmark/report utilities + tests
+├── test_files/                             # Video inputs for wall-clock benchmarks/E2E helpers
+└── vapoursynth-mvtools/                    # Git submodule: C reference implementation
 ```
 
 ## WHERE TO LOOK
 
-| Task              | Location                                        | Notes                                           |
-| ----------------- | ----------------------------------------------- | ----------------------------------------------- |
-| Add filter        | `src/filters/`, `src/lib.rs`                    | Keep wrapper logic in root; reuse `zoomvtools` core APIs |
-| Motion algorithms | `crates/zoomvtools/src/plane_of_blocks.rs`                        | Shared core search engine |
-| SIMD optimization | `crates/zoomvtools/src/{sad,satd,degrain,reduce,refine}/`         | Core SIMD kernels          |
-| Multi-resolution  | `crates/zoomvtools/src/mv_plane.rs`, `crates/zoomvtools/src/reduce/`, `crates/zoomvtools/src/refine/` | Shared core modules owned by `zoomvtools`       |
-| FPS filters       | `src/filters/mv_block_fps.rs`, `mv_flow_fps.rs` | Frame rate conversion with motion interpolation |
-| Flow filters      | `src/filters/mv_flow{,_blur,_inter}.rs`         | Optical flow-based operations                   |
-| DCT search        | `src/dct/`, `src/plane_of_blocks.rs`            | FFTW-based DCT, modes 3-4                       |
-| Overlap handling  | `src/overlaps/`, `src/filters/mv_block_fps.rs`  | 9-window cosine-squared system                  |
-| Test patterns     | `src/tests.rs`                                  | `verify_asm!` macro for SIMD correctness        |
-| E2E tests         | `tests/e2e_*.rs`, `tests/common/`               | Script generation, frame comparison             |
-| Benchmarks        | `benches/*.rs`, `scripts/benchmark.py`          | Criterion + hyperfine, deterministic seed       |
+| Task | Location | Notes |
+| ---- | -------- | ----- |
+| Add or adjust a VapourSynth filter | `crates/vapoursynth-zoomvtools/src/filters/`, `crates/vapoursynth-zoomvtools/src/lib.rs` | Keep registration in `src/lib.rs`; keep implementation in filter files |
+| Change motion search behavior | `crates/zoomvtools/src/plane_of_blocks.rs`, `group_of_planes.rs`, `params.rs` | `plane_of_blocks.rs` is the main hotspot |
+| Change vector metadata/property ABI | `crates/zoomvtools/src/analysis.rs`, wrapper property readers/writers in `crates/vapoursynth-zoomvtools/src/filters/` | Keep serialized layout compatible |
+| Work on frame pyramid / subpel logic | `crates/zoomvtools/src/mv_{frame,gof,plane}.rs`, `reduce/`, `refine/` | Core owns all pyramid math |
+| SIMD or dispatch changes | `crates/zoomvtools/src/{sad,satd,degrain,reduce,refine,util}/` | Dispatch is runtime-selected in core |
+| Wrapper-side plane/frame adaptation | `crates/vapoursynth-zoomvtools/src/util.rs`, `src/util/plane.rs` | Use padded helpers only |
+| E2E parity tests | `crates/vapoursynth-zoomvtools/tests/`, `tests/common/` | Tests compare installed Rust plugin against installed C plugin |
+| Benchmarks | `crates/vapoursynth-zoomvtools/benches/`, `scripts/benchmark.py`, `scripts/simd_compare.py` | Criterion is build-only in CI; do not auto-run benchmarks in agent sessions |
+| Release/CI behavior | `.gitlab-ci.yml`, `Justfile` | Tag pipelines build Linux `.so` and Windows `.zip` artifacts |
 
-## CODE MAP
+## CONVENTIONS
 
-| Symbol            | Type   | File                          | Role                                   |
-| ----------------- | ------ | ----------------------------- | -------------------------------------- |
-| `PlaneOfBlocks`   | struct | `crates/zoomvtools/src/plane_of_blocks.rs`      | Core motion search engine |
-| `Super`           | filter | `src/filters/mv_super.rs`     | Multi-resolution pyramid creation      |
-| `Analyse`         | filter | `src/filters/mv_analyse.rs`   | Motion vector estimation               |
-| `MVGroupOfFrames` | struct | `crates/zoomvtools/src/mv_gof.rs`               | Temporal frame management              |
-| `Pixel`           | trait  | `crates/zoomvtools/src/util.rs` | Core u8/u16 pixel abstraction        |
-| `SearchType`      | enum   | `crates/zoomvtools/src/params.rs`               | Algorithm selection (Hex2, UMH, etc.)  |
-| `BlockFunctions`  | struct | `crates/zoomvtools/src/util/block_functions.rs` | Per-block function pointer dispatch    |
-| `MVAnalysisData`  | struct | `crates/zoomvtools/src/analysis.rs` | Serialized vector clip metadata   |
-| `FramePlanes`     | struct | `crates/zoomvtools/src/frame.rs` | Host-neutral frame view abstraction |
-| `DctHelper`       | struct | `crates/zoomvtools/src/dct.rs`                  | FFTW-based DCT via R2RPlan32           |
-| `OverlapWindows`  | struct | `crates/zoomvtools/src/overlaps.rs`             | 9-window cosine-squared overlap system |
-| `SimpleResize`    | struct | `crates/zoomvtools/src/resize.rs`               | Table-driven vector-field resizer      |
+- Workspace root is not a crate. All Rust code lives under `crates/`.
+- `crates/zoomvtools` must remain free of `vapoursynth` imports. It owns algorithm/data-path code, CPU gating, metadata serialization, and host-neutral frame abstractions.
+- `crates/vapoursynth-zoomvtools` owns all VapourSynth-facing concerns: `Node`/`FrameRef` handling, filter constructors, frame properties, plugin export, tracing glue, and E2E/bench harnesses.
+- Top-level Rust modules use flat `foo.rs` files (`util.rs`, `filters.rs`), not `foo/mod.rs`. Nested module families use subdirectories.
+- Filter registration is centralized in `crates/vapoursynth-zoomvtools/src/lib.rs` via `make_filter_function!`; filter modules define behavior and constructors, not registration.
+- Runtime SIMD dispatch belongs in core and is selected once at the boundary. Do not recheck CPU features inside hot loops.
+- Use `semisafe_get()` / `semisafe_get_mut()` instead of direct indexing in hot-path code. Debug builds keep bounds checks; release builds go unchecked.
+- Every `unsafe` block requires a `// SAFETY:` comment.
+- E2E/plugin-loaded validation depends on installing the shared library into VapourSynth's plugin directory; plain rebuilds are not enough.
 
-## CONVENTIONS (DEVIATIONS FROM STANDARD RUST)
+## ANTI-PATTERNS (THIS PROJECT)
 
-**Module Structure:** Uses `mod_module_files` - top-level modules stay as `src/util.rs`, NOT `src/util/mod.rs`. Nested modules (e.g., `reduce/average/`) DO use subdirectories. Enforced by `#![warn(clippy::mod_module_files)]`.
-
-**SIMD Pattern:** Every performance module follows `rust.rs` + `avx2.rs` structure. Runtime dispatch via `#[cfg]` and checking `crate::util::has_avx2()`. No build.rs - dispatch is runtime, not compile-time.
-
-**Vector-field resize path:** `SimpleResize::resize()` is for `Pixel` component types (`u8`/`u16`). Signed motion vectors (`i16`) use `SimpleResize::resize_i16()` to preserve C-compatible vector clamping without relying on VapourSynth `Component` trait bounds.
-
-**Workspace Split:** Root crate owns VapourSynth `Node`/`FrameRef`/property handling. `zoomvtools` owns algorithm/data-path code and must remain free of `vapoursynth` dependencies.
-
-**Debug-Checked Indexing:** Use `semisafe_get()`/`semisafe_get_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release. Enforced by clippy lint.
-
-**Test Structure:** Unit tests in `#[cfg(test)] mod tests` in separate files (e.g., `src/pad/tests.rs`). Integration tests use `#[macro_use] mod tests` in `src/tests.rs`. Test generator macros per module (`get_sad_tests!`, `degrain_tests!`, etc.).
-
-**Filter Registration:** All filter registration via `make_filter_function!` macro in `lib.rs`, not in filter modules. Filter modules define struct + `new()` constructor; VapourSynth parameter parsing is centralized.
-
-**Crate Type:** Dual `cdylib` + `rlib` - shared library for VapourSynth loading, rlib for benchmarks/tests.
-
-## ANTI-PATTERNS (FORBIDDEN)
-
-| Pattern                               | Status      | Replacement                       |
-| ------------------------------------- | ----------- | --------------------------------- |
-| `Frame::plane()`                      | DENIED      | `plane_with_padding()`            |
-| `Frame::plane_mut()`                  | DENIED      | `plane_with_padding_mut()`        |
-| `LinkedList`                          | DENIED      | `VecDeque`                        |
-| Direct indexing `arr[i]`              | WARN        | `semisafe_get(arr, i)`            |
-| `parameterized` inside `paste!`       | FORBIDDEN   | Use `for` loops over const arrays |
-| `--no-default-features` in production | DISCOURAGED | Testing only                      |
-| `slice::get_unchecked`                | DENIED      | `get_dbg`                         |
-| `slice::get_unchecked_mut`            | DENIED      | `get_dbg_mut`                     |
+| Pattern | Status | Replacement |
+| ------- | ------ | ----------- |
+| `Frame::plane()` / `Frame::plane_mut()` | DENIED | `plane_with_padding()` / `plane_with_padding_mut()` |
+| `LinkedList` | DENIED | `VecDeque` |
+| `slice::get_unchecked` / `_mut` | DENIED | `get_dbg`, `get_dbg_mut`, `semisafe_get*` |
+| Direct indexing in hot code | WARN | `semisafe_get()` / `semisafe_get_mut()` |
+| `parameterized` inside `paste!` | FORBIDDEN | `for` loops over const arrays |
+| Rechecking CPU features inside pixel/block loops | FORBIDDEN | Preselect function pointers once |
+| `--no-default-features` for production installs | DISCOURAGED | Default SIMD builds, or explicit release install recipes |
+| Importing `vapoursynth` into `crates/zoomvtools` | FORBIDDEN | Keep the core crate host-neutral |
 
 ## UNIQUE STYLES
 
-- **`verify_asm!` macro:** Single macro validates Rust vs SIMD equivalence across all performance modules (two arms: return-value vs mutable-dest)
-- **Test generator macros:** Each kernel module defines a macro generating tests for both rust and avx2 backends (`get_sad_tests!`, `degrain_tests!`, etc.)
-- **`pastey::paste!` for test names:** Dynamic test function names incorporating module identifier (uses `pastey` crate, not `paste`)
-- **`should_run()` runtime SIMD gate:** Tests skip at runtime if CPU lacks required flags, not just compile-time `#[cfg]`
-- **Deterministic benchmark seeds:** Fixed seed `*b"deadbeeflolcakes"` across all benchmarks
-- **E2E script generation:** Python VapourSynth scripts generated from Rust structs for C vs Rust comparison
-- **Extensive clippy config:** 123 lines of lint directives at top of `lib.rs`
-- **SAFETY comments:** Predominantly non-zero guarantees, SIMD dispatch safety, plane initialization
+- `verify_asm!` validates scalar vs SIMD equivalence across kernel families.
+- SIMD-heavy modules commonly use `rust.rs` + `avx2.rs` + optional `avx512.rs`, with runtime gating plus shared generated tests.
+- Test suites use `pastey::paste!` and per-module generator macros instead of repetitive handwritten backend tests.
+- Bench fixtures use deterministic `Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes")`.
+- E2E tests generate VapourSynth Python scripts and compare `core.mv.*` against `core.zoomv.*` output.
+- Wrapper filter constructors preserve C-compatible argument shapes, including compatibility-only parameters like `opt`.
 
 ## COMMANDS
 
 ```bash
-# Install (required after any code change before e2e tests)
+# Install debug plugin for plugin-loaded tests
 just install-debug
 
-# Run tests
+# Core/unit tests
 cargo test --workspace
-just install-debug && cargo test -p vapoursynth-zoomvtools --features e2e
 
-# Pre-commit (fmt, clippy, clippy --tests, e2e, bench-build)
+# E2E parity tests (preferred wrapper recipe)
+just e2e
+
+# Full local verification used by this repo
 just precommit
 
 # Coverage
 just coverage
 just coverage-e2e
 
-# Benchmarks
-just bench
-python scripts/benchmark.py super
+# Build benchmarks only (CI-style)
+just bench-build
 ```
 
 ## FEATURE FLAGS
 
-- `bench` - Expose internals for Criterion benchmarks
-- `e2e` - End-to-end tests vs C MVTools
-- `avx2` - Compile AVX2 backends (default)
-- `avx512` - Compile AVX-512 backends and imply `avx2` (default)
-- `tracing` - Perfetto trace support
+- `avx2` / `avx512` — core SIMD backends; `avx512` implies `avx2`
+- `bench` — exposes internals for Criterion benches
+- `e2e` — wrapper integration tests against installed C MVTools
+- `system_fftw` — use system FFTW instead of bundled/source FFTW
+- `tracing` — Perfetto tracing hooks
+- `experimental` — testing-only features not ready for production
 
-`--no-default-features` disables all SIMD backends and is only intended for testing.
+`static_simd` remains as a deprecated compatibility feature in the wrapper crate; runtime detection is automatic.
 
 ## NOTES
 
-**IMPORTANT** **E2E Test Requirement:** You MUST run `just install-debug` before rerunning `cargo test` if you changed non-test code, or else the changes will not be picked up. E2E tests load the system-installed plugin.
-
-**Safety Comments:** All `unsafe` blocks require `// SAFETY:` explaining why safe. SIMD is the primary unsafe usage. Enforced by `clippy::undocumented_unsafe_blocks`.
-
-**Clippy:** Extensive lint config at top of `lib.rs`. See `clippy.toml` for disallowed methods. Notable: `linkedlist` denied, `indexing_slicing` warned, `unwrap_used` warned.
-
-**C Plugin:** The code for the C plugin we are porting from is located in a submodule at `./vapoursynth-mvtools`. This can be used for reference.
-
-**Mask E2E Format Constraint:** C MVTools `core.mv.Mask` currently rejects >8-bit clips (`YUV420P10`/`YUV420P16`). Keep this in mind when adding mask e2e coverage: tests parameterized by higher bit depths may fail before reaching Rust-side behavior unless the script normalizes mask inputs.
-
-**Degrain Benchmark Gotchas:** `select_degrain::<T, RADIUS>(w, h)` requires `RADIUS * 2` refs, `RADIUS * 2` stride entries, and `RADIUS * 2` weights. Strides are byte-based (`width * size_of::<T>()`). In `src/degrain/rust.rs`, output conversion uses `T::from(sum >> 8).expect("fits in T")`, so benchmark weights must avoid overflow (safe baseline: `w_src = 256`, all ref weights `0`).
-
-**Precommit requires sudo:** `just precommit` runs `just e2e` which calls `just install-debug`, using `sudo cp` to install the plugin to `/usr/lib/vapoursynth/`.
-
-**`opt` parameter:** The C plugin has an `opt` parameter to its functions. The Rust plugin does not use this, instead automatically choosing the best available implementation based on auto-detected CPU flags, and allowing scalar-only builds via `--no-default-features`. It exists in the Rust `src/lib.rs` only for compatibility reasons.
-
-**FlowBlur parity behavior:** `FlowBlur` frame scheduling must request backward vectors from `mvbw` at `n - delta` and forward vectors from `mvfw` at `n + delta`, and only when both offsets stay in range. Runtime fallback must return source frame when either direction is unusable (scene change) or ref offsets are out of range, matching C `MVFlowBlur.c`.
-
-**FlowInter >8-bit scene-change test caveat:** In synthetic scene-change scripts with `blend=0` and very low scene thresholds, C `core.mv.FlowInter` may differ from source for 10/16-bit clips (while still matching Rust parity). Keep strict `src == flowinter` fallback assertions limited to 8-bit unless test setup is revised.
-
-**GitLab tag releases:** `.gitlab-ci.yml` tag pipelines build Linux and Windows release libraries in generic and `znver3` variants on Linux runners. Windows artifacts are cross-compiled with `x86_64-pc-windows-gnu` using `mingw-w64-gcc`, then uploaded to GitLab Generic Package Registry and attached to the GitLab release for the tag.
+- `just install-debug` is required before rerunning E2E tests after non-test code changes because VapourSynth loads the installed plugin, not the fresh build artifact in `target/`.
+- `just precommit` requires `sudo` because it runs `just e2e`, which copies the plugin into the system VapourSynth plugin directory.
+- Local optimized install recipes (`install`, `install-relwithdebug`, `install-tracing`) deliberately use `--no-default-features --features avx512,system_fftw`; they assume system FFTW is available.
+- CI validates `fmt`, several clippy feature matrices, tests/clippy for test targets, coverage upload preparation, and `cargo bench --features bench --no-run`.
+- Tag pipelines currently build one Linux release `.so` and one Windows cross-compiled `.zip`; older notes about extra `znver3` release variants are stale.
+- The bundled `fftw` dependency is a git fork with an inline rationale in `crates/zoomvtools/Cargo.toml`; do not assume crates.io behavior.
+- `vapoursynth-mvtools/` is reference source only. Editing the submodule does nothing for tests unless the C plugin is separately built and installed.
+- C MVTools parity caveats still matter: `Mask` is effectively 8-bit-only in E2E, `FlowInter` strict scene-change fallback assertions should stay 8-bit-only, and `FlowBlur` scheduling must match C `MVFlowBlur.c` behavior.
