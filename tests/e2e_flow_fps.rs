@@ -309,9 +309,9 @@ fn test_flow_fps_num_den_values(format: &'static str) -> Result<()> {
     require_mvtools!();
 
     for (num, den, expected_fps, expected_frames) in [
-        (48, 1, (48_u64, 1_u64), 39_usize),
+        (48, 1, (48_u64, 1_u64), 40_usize),
         (12, 1, (12_u64, 1_u64), 10_usize),
-        (0, 0, (48_u64, 1_u64), 39_usize),
+        (0, 0, (48_u64, 1_u64), 40_usize),
     ] {
         let clip_config = moving_box_clip(format);
         let script = generate_flow_fps_comparison_script(
@@ -366,7 +366,7 @@ fn test_flow_fps_mask_modes(format: &'static str) -> Result<()> {
             format,
             &format!("FlowFPS mask={mask}"),
             Some((48, 1)),
-            Some(39),
+            Some(40),
             &[1, 19, 37],
             None,
         )?;
@@ -402,7 +402,7 @@ fn test_flow_fps_ml_values(format: &'static str) -> Result<()> {
             format,
             &format!("FlowFPS ml={ml}"),
             Some((48, 1)),
-            Some(39),
+            Some(40),
             &[1, 19, 37],
             None,
         )?;
@@ -438,7 +438,7 @@ fn test_flow_fps_blend_values(format: &'static str) -> Result<()> {
             format,
             &format!("FlowFPS blend={blend}"),
             Some((48, 1)),
-            Some(39),
+            Some(40),
             &[1, 19, 37],
             None,
         )?;
@@ -475,7 +475,7 @@ fn test_flow_fps_scene_change_thresholds(format: &'static str) -> Result<()> {
             format,
             &format!("FlowFPS thscd1={thscd1} thscd2={thscd2}"),
             Some((48, 1)),
-            Some(39),
+            Some(40),
             &[1, 19, 37],
             None,
         )?;
@@ -526,7 +526,7 @@ clip.set_output(2)
         format,
         "FlowFPS scene-change blend=0",
         Some((48, 1)),
-        Some(39),
+        Some(40),
         &[19],
         Some(9),
     )

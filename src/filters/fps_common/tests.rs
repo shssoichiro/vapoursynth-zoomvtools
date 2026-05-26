@@ -9,7 +9,10 @@ use crate::{
     params::{MotionFlags, Subpel},
 };
 
-use super::{output_duration, resolve_output_timing, validate_fps_vector_pair};
+use super::{
+    output_duration, resolve_flow_fps_output_timing, resolve_output_timing,
+    validate_fps_vector_pair,
+};
 
 fn analysis_data(delta_frame: isize, is_backward: bool) -> MVAnalysisData {
     MVAnalysisData {
@@ -104,6 +107,32 @@ fn resolve_output_timing_matches_existing_ratio_math() {
         }
     );
     assert_eq!(timing.num_frames, 19);
+    assert_eq!(timing.fa, 1);
+    assert_eq!(timing.fb, 2);
+}
+
+#[test]
+fn resolve_flow_fps_output_timing_matches_c_frame_count_formula() {
+    let timing = resolve_flow_fps_output_timing(
+        Framerate {
+            numerator: 24,
+            denominator: 1,
+        },
+        20,
+        48,
+        1,
+        "FlowFPS",
+    )
+    .unwrap();
+
+    assert_eq!(
+        timing.framerate,
+        Framerate {
+            numerator: 48,
+            denominator: 1,
+        }
+    );
+    assert_eq!(timing.num_frames, 40);
     assert_eq!(timing.fa, 1);
     assert_eq!(timing.fb, 2);
 }

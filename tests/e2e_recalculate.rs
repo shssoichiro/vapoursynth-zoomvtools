@@ -558,23 +558,22 @@ fn test_recalculate_chroma(format: &str) -> Result<()> {
 }
 
 fn compare_analysis_data(c_analysis: &[u8], r_analysis: &[u8], test_no: usize) {
-    // Expected size difference of 12, to account for removed fields
     assert_eq!(
         c_analysis.len(),
-        r_analysis.len() + 12,
+        r_analysis.len(),
         "MVAnalysisData size mismatch, test {test_no}",
     );
-    for ((_, c_field), (i, r_field)) in c_analysis
+    for (i, (c_field, r_field)) in c_analysis
         .chunks_exact(4)
+        .zip(r_analysis.chunks_exact(4))
         .enumerate()
         .filter(|(i, _)| {
             // removed fields: magic number (0), version (1), cpu flags (8)
             ![0, 1, 8].contains(i)
         })
-        .zip(r_analysis.chunks_exact(4).enumerate())
     {
         let mut c_field = [c_field[0], c_field[1], c_field[2], c_field[3]];
-        if i == 6 {
+        if i == 9 {
             // ignore cpu flags field on motion flags field
             c_field[0] &= 0b11111110;
         };

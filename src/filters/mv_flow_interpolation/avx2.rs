@@ -102,15 +102,15 @@ unsafe fn build_lookup_addresses_scaled(
 
 #[inline]
 #[target_feature(enable = "avx2")]
-unsafe fn mul_shift8_u32(lhs: __m256i, rhs: __m256i) -> __m256i {
-    let qwords_255 = _mm256_set1_epi64x(255);
+unsafe fn mul_shift8_u32_round256(lhs: __m256i, rhs: __m256i) -> __m256i {
+    let qwords_256 = _mm256_set1_epi64x(256);
 
-    let even = _mm256_srli_epi64(_mm256_add_epi64(_mm256_mul_epu32(lhs, rhs), qwords_255), 8);
+    let even = _mm256_srli_epi64(_mm256_add_epi64(_mm256_mul_epu32(lhs, rhs), qwords_256), 8);
 
     let lhs_hi = _mm256_srli_epi64(lhs, 32);
     let rhs_hi = _mm256_srli_epi64(rhs, 32);
     let odd = _mm256_srli_epi64(
-        _mm256_add_epi64(_mm256_mul_epu32(lhs_hi, rhs_hi), qwords_255),
+        _mm256_add_epi64(_mm256_mul_epu32(lhs_hi, rhs_hi), qwords_256),
         8,
     );
 
@@ -640,7 +640,8 @@ unsafe fn flow_inter_u8(
     let width_avx2 = width & !7;
     let t = _mm256_set1_epi32(time256);
     let t_inv = _mm256_set1_epi32(256 - time256);
-    let c255 = _mm256_set1_epi32(255);
+    let c256 = _mm256_set1_epi32(256);
+    let c1 = _mm256_set1_epi32(1);
 
     for y in 0..height {
         let dst_row = dst.as_mut_ptr().add(y * dst_stride);
@@ -693,8 +694,8 @@ unsafe fn flow_inter_u8(
 
             let maskf = load_mask(mask_f_row, x);
             let maskb = load_mask(mask_b_row, x);
-            let maskf_inv = _mm256_sub_epi32(c255, maskf);
-            let maskb_inv = _mm256_sub_epi32(c255, maskb);
+            let maskf_inv = _mm256_sub_epi32(c256, maskf);
+            let maskb_inv = _mm256_sub_epi32(c256, maskb);
 
             let dst_f_maskf_inv = _mm256_mullo_epi32(dst_f, maskf_inv);
             let dst_b_maskb_inv = _mm256_mullo_epi32(dst_b, maskb_inv);
@@ -708,24 +709,27 @@ unsafe fn flow_inter_u8(
                 _mm256_mullo_epi32(dst_b0, maskf),
             );
 
-            let f_inner = mul_shift8_u32(f_base, maskf);
-            let b_inner = mul_shift8_u32(b_base, maskb);
+            let f_inner = mul_shift8_u32_round256(f_base, maskf);
+            let b_inner = mul_shift8_u32_round256(b_base, maskb);
 
             let mixed_f = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c256),
                 8,
             );
             let mixed_b = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c256),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(mixed_f, t_inv),
-                    _mm256_mullo_epi32(mixed_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(mixed_f, t_inv),
+                        _mm256_mullo_epi32(mixed_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u8(dst_row.add(x), out);
         }
@@ -766,8 +770,8 @@ unsafe fn flow_inter_u8(
 
             let maskf = load_mask(mask_f_row, x);
             let maskb = load_mask(mask_b_row, x);
-            let maskf_inv = _mm256_sub_epi32(c255, maskf);
-            let maskb_inv = _mm256_sub_epi32(c255, maskb);
+            let maskf_inv = _mm256_sub_epi32(c256, maskf);
+            let maskb_inv = _mm256_sub_epi32(c256, maskb);
 
             let dst_f_maskf_inv = _mm256_mullo_epi32(dst_f, maskf_inv);
             let dst_b_maskb_inv = _mm256_mullo_epi32(dst_b, maskb_inv);
@@ -781,24 +785,27 @@ unsafe fn flow_inter_u8(
                 _mm256_mullo_epi32(dst_b0, maskf),
             );
 
-            let f_inner = mul_shift8_u32(f_base, maskf);
-            let b_inner = mul_shift8_u32(b_base, maskb);
+            let f_inner = mul_shift8_u32_round256(f_base, maskf);
+            let b_inner = mul_shift8_u32_round256(b_base, maskb);
 
             let mixed_f = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c256),
                 8,
             );
             let mixed_b = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c256),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(mixed_f, t_inv),
-                    _mm256_mullo_epi32(mixed_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(mixed_f, t_inv),
+                        _mm256_mullo_epi32(mixed_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u8(dst_row.add(x), out);
         }
@@ -836,7 +843,8 @@ unsafe fn flow_inter_u16(
     let width_avx2 = width & !7;
     let t = _mm256_set1_epi32(time256);
     let t_inv = _mm256_set1_epi32(256 - time256);
-    let c255 = _mm256_set1_epi32(255);
+    let c256 = _mm256_set1_epi32(256);
+    let c1 = _mm256_set1_epi32(1);
 
     for y in 0..height {
         let dst_row = dst.as_mut_ptr().add(y * dst_stride);
@@ -889,8 +897,8 @@ unsafe fn flow_inter_u16(
 
             let maskf = load_mask(mask_f_row, x);
             let maskb = load_mask(mask_b_row, x);
-            let maskf_inv = _mm256_sub_epi32(c255, maskf);
-            let maskb_inv = _mm256_sub_epi32(c255, maskb);
+            let maskf_inv = _mm256_sub_epi32(c256, maskf);
+            let maskb_inv = _mm256_sub_epi32(c256, maskb);
 
             let dst_f_maskf_inv = _mm256_mullo_epi32(dst_f, maskf_inv);
             let dst_b_maskb_inv = _mm256_mullo_epi32(dst_b, maskb_inv);
@@ -904,24 +912,27 @@ unsafe fn flow_inter_u16(
                 _mm256_mullo_epi32(dst_b0, maskf),
             );
 
-            let f_inner = mul_shift8_u32(f_base, maskf);
-            let b_inner = mul_shift8_u32(b_base, maskb);
+            let f_inner = mul_shift8_u32_round256(f_base, maskf);
+            let b_inner = mul_shift8_u32_round256(b_base, maskb);
 
             let mixed_f = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c256),
                 8,
             );
             let mixed_b = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c256),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(mixed_f, t_inv),
-                    _mm256_mullo_epi32(mixed_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(mixed_f, t_inv),
+                        _mm256_mullo_epi32(mixed_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u16(dst_row.add(x), out);
         }
@@ -962,8 +973,8 @@ unsafe fn flow_inter_u16(
 
             let maskf = load_mask(mask_f_row, x);
             let maskb = load_mask(mask_b_row, x);
-            let maskf_inv = _mm256_sub_epi32(c255, maskf);
-            let maskb_inv = _mm256_sub_epi32(c255, maskb);
+            let maskf_inv = _mm256_sub_epi32(c256, maskf);
+            let maskb_inv = _mm256_sub_epi32(c256, maskb);
 
             let dst_f_maskf_inv = _mm256_mullo_epi32(dst_f, maskf_inv);
             let dst_b_maskb_inv = _mm256_mullo_epi32(dst_b, maskb_inv);
@@ -977,24 +988,27 @@ unsafe fn flow_inter_u16(
                 _mm256_mullo_epi32(dst_b0, maskf),
             );
 
-            let f_inner = mul_shift8_u32(f_base, maskf);
-            let b_inner = mul_shift8_u32(b_base, maskb);
+            let f_inner = mul_shift8_u32_round256(f_base, maskf);
+            let b_inner = mul_shift8_u32_round256(b_base, maskb);
 
             let mixed_f = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_f_maskf_inv, f_inner), c256),
                 8,
             );
             let mixed_b = _mm256_srai_epi32(
-                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c255),
+                _mm256_add_epi32(_mm256_add_epi32(dst_b_maskb_inv, b_inner), c256),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(mixed_f, t_inv),
-                    _mm256_mullo_epi32(mixed_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(mixed_f, t_inv),
+                        _mm256_mullo_epi32(mixed_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u16(dst_row.add(x), out);
         }
@@ -1036,7 +1050,8 @@ unsafe fn flow_inter_extra_u8(
     let width_avx2 = width & !7;
     let t = _mm256_set1_epi32(time256);
     let t_inv = _mm256_set1_epi32(256 - time256);
-    let c255 = _mm256_set1_epi32(255);
+    let c256 = _mm256_set1_epi32(256);
+    let c1 = _mm256_set1_epi32(1);
 
     for y in 0..height {
         let dst_row = dst.as_mut_ptr().add(y * dst_stride);
@@ -1120,9 +1135,9 @@ unsafe fn flow_inter_extra_u8(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_bb, maskf),
-                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c255, maskf)),
+                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c256, maskf)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
@@ -1130,19 +1145,22 @@ unsafe fn flow_inter_extra_u8(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_ff, maskb),
-                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c255, maskb)),
+                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c256, maskb)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(out_f, t_inv),
-                    _mm256_mullo_epi32(out_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(out_f, t_inv),
+                        _mm256_mullo_epi32(out_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u8(dst_row.add(x), out);
         }
@@ -1210,9 +1228,9 @@ unsafe fn flow_inter_extra_u8(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_bb, maskf),
-                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c255, maskf)),
+                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c256, maskf)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
@@ -1220,19 +1238,22 @@ unsafe fn flow_inter_extra_u8(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_ff, maskb),
-                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c255, maskb)),
+                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c256, maskb)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(out_f, t_inv),
-                    _mm256_mullo_epi32(out_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(out_f, t_inv),
+                        _mm256_mullo_epi32(out_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u8(dst_row.add(x), out);
         }
@@ -1274,7 +1295,8 @@ unsafe fn flow_inter_extra_u16(
     let width_avx2 = width & !7;
     let t = _mm256_set1_epi32(time256);
     let t_inv = _mm256_set1_epi32(256 - time256);
-    let c255 = _mm256_set1_epi32(255);
+    let c256 = _mm256_set1_epi32(256);
+    let c1 = _mm256_set1_epi32(1);
 
     for y in 0..height {
         let dst_row = dst.as_mut_ptr().add(y * dst_stride);
@@ -1358,9 +1380,9 @@ unsafe fn flow_inter_extra_u16(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_bb, maskf),
-                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c255, maskf)),
+                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c256, maskf)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
@@ -1368,19 +1390,22 @@ unsafe fn flow_inter_extra_u16(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_ff, maskb),
-                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c255, maskb)),
+                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c256, maskb)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(out_f, t_inv),
-                    _mm256_mullo_epi32(out_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(out_f, t_inv),
+                        _mm256_mullo_epi32(out_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u16(dst_row.add(x), out);
         }
@@ -1448,9 +1473,9 @@ unsafe fn flow_inter_extra_u16(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_bb, maskf),
-                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c255, maskf)),
+                        _mm256_mullo_epi32(dst_f, _mm256_sub_epi32(c256, maskf)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
@@ -1458,19 +1483,22 @@ unsafe fn flow_inter_extra_u16(
                 _mm256_add_epi32(
                     _mm256_add_epi32(
                         _mm256_mullo_epi32(median_ff, maskb),
-                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c255, maskb)),
+                        _mm256_mullo_epi32(dst_b, _mm256_sub_epi32(c256, maskb)),
                     ),
-                    c255,
+                    c256,
                 ),
                 8,
             );
 
-            let out = _mm256_srai_epi32(
-                _mm256_add_epi32(
-                    _mm256_mullo_epi32(out_f, t_inv),
-                    _mm256_mullo_epi32(out_b, t),
+            let out = _mm256_sub_epi32(
+                _mm256_srai_epi32(
+                    _mm256_add_epi32(
+                        _mm256_mullo_epi32(out_f, t_inv),
+                        _mm256_mullo_epi32(out_b, t),
+                    ),
+                    8,
                 ),
-                8,
+                c1,
             );
             store_8_u16(dst_row.add(x), out);
         }

@@ -378,16 +378,17 @@ pub(super) fn flow_inter_rust<T: Pixel>(
 
             let mask_f = *semisafe_get(mask_f, vector_index) as i64;
             let mask_b = *semisafe_get(mask_b, vector_index) as i64;
-            let mixed_f = (dst_f * (255 - mask_f)
-                + ((mask_f * (dst_b * (255 - mask_b) + mask_b * dst_f0) + 255) >> 8)
-                + 255)
+            let mixed_f = (dst_f * (256 - mask_f)
+                + ((mask_f * (dst_b * (256 - mask_b) + mask_b * dst_f0) + 256) >> 8)
+                + 256)
                 >> 8;
-            let mixed_b = (dst_b * (255 - mask_b)
-                + ((mask_b * (dst_f * (255 - mask_f) + mask_f * dst_b0) + 255) >> 8)
-                + 255)
+            let mixed_b = (dst_b * (256 - mask_b)
+                + ((mask_b * (dst_f * (256 - mask_f) + mask_f * dst_b0) + 256) >> 8)
+                + 256)
                 >> 8;
-            let value =
-                ((mixed_f * (256 - i64::from(time256)) + mixed_b * i64::from(time256)) >> 8) as u32;
+            let value = (((mixed_f * (256 - i64::from(time256)) + mixed_b * i64::from(time256))
+                >> 8)
+                - 1) as u32;
             *semisafe_get_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value);
         }
     }
@@ -562,10 +563,11 @@ pub(super) fn flow_inter_extra_rust<T: Pixel>(
             let median_ff = max(min_fb, min(dst_ff, max_fb));
             let mask_f = *semisafe_get(mask_f, vector_index) as i32;
             let mask_b = *semisafe_get(mask_b, vector_index) as i32;
-            let value = (((median_bb * mask_f + dst_f * (255 - mask_f) + 255) >> 8)
+            let value = ((((median_bb * mask_f + dst_f * (256 - mask_f) + 256) >> 8)
                 * (256 - time256)
-                + ((median_ff * mask_b + dst_b * (255 - mask_b) + 255) >> 8) * time256)
-                >> 8;
+                + ((median_ff * mask_b + dst_b * (256 - mask_b) + 256) >> 8) * time256)
+                >> 8)
+                - 1;
             *semisafe_get_mut(dst, y * dst_stride + x) = T::from_u32_or_max_value(value as u32);
         }
     }

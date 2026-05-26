@@ -21,8 +21,8 @@ use crate::{
     filters::{
         MVAnalysisData,
         fps_common::{
-            blended_fallback, copy_with_duration_props, resolve_output_timing, set_duration_props,
-            validate_fps_vector_pair,
+            blended_fallback, copy_with_duration_props, resolve_flow_fps_output_timing,
+            set_duration_props, validate_fps_vector_pair,
         },
         mv_analyse::PROP_VECTORS,
         validation_common::{SuperClipProps, validate_vector_super_geometry},
@@ -156,7 +156,7 @@ impl<'core> FlowFPS<'core> {
             }
         };
 
-        let timing = resolve_output_timing(
+        let timing = resolve_flow_fps_output_timing(
             source_fps,
             source_num_frames,
             num.unwrap_or(25),

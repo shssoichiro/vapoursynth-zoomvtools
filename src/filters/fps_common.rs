@@ -63,6 +63,40 @@ pub(crate) fn resolve_output_timing(
     })
 }
 
+pub(crate) fn resolve_flow_fps_output_timing(
+    source_fps: Framerate,
+    source_num_frames: usize,
+    requested_num: i64,
+    requested_den: i64,
+    filter_name: &str,
+) -> Result<OutputTiming> {
+    let (target_num, target_den) = resolve_target_fps(source_fps, requested_num, requested_den)?;
+    let fa = target_den
+        .checked_mul(source_fps.numerator)
+        .ok_or_else(|| anyhow!("{filter_name}: fps ratio overflow."))?;
+    let fb = target_num
+        .checked_mul(source_fps.denominator)
+        .ok_or_else(|| anyhow!("{filter_name}: fps ratio overflow."))?;
+    let (fa, fb) = reduce_fraction(fa, fb);
+    let num_frames = usize::try_from(
+        (source_num_frames as u128)
+            .checked_mul(u128::from(fb))
+            .ok_or_else(|| anyhow!("{filter_name}: output frame count overflow."))?
+            / u128::from(fa),
+    )
+    .map_err(|_| anyhow!("{filter_name}: output frame count overflow."))?;
+
+    Ok(OutputTiming {
+        framerate: Framerate {
+            numerator: target_num,
+            denominator: target_den,
+        },
+        num_frames,
+        fa,
+        fb,
+    })
+}
+
 pub(crate) fn output_duration(
     framerate: Property<Framerate>,
     filter_name: &str,

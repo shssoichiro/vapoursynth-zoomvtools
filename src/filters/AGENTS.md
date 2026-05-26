@@ -64,6 +64,7 @@ src/filters/
 - `DepanEstimate` FFT execution is serialized via `Mutex<R2CPlan32>` / `Mutex<C2RPlan32>` on filter struct. Keep `// HAZARD(perf): ...` notes near lock sites; this is known fmParallel bottleneck.
 - Flow filters (`mv_flow.rs`, `mv_flow_blur.rs`, `mv_flow_inter.rs`) share interpolation helpers in `mv_flow_interpolation.rs` and common utilities in `mv_flow_shared.rs`.
 - FPS filters (`mv_block_fps.rs`, `mv_flow_fps.rs`) share validation logic in `fps_common.rs`. BlockFPS uses overlap windows and SAD-based masking.
+- FlowFPS follows C `MVFlowFPS.cpp` for output frame-count metadata (`num_frames = input_frames * fb / fa` with truncation), while BlockFPS uses the shared `1 + (input_frames - 1) * fb / fa` rule.
 - `FlowBlur` frame scheduling: backward vectors from `mvbw` at `n - delta`, forward from `mvfw` at `n + delta`. Fallback to source when either direction unusable.
 - `FlowInter` >8-bit scene-change caveat: C `core.mv.FlowInter` may differ from source for 10/16-bit clips with `blend=0` and low scene thresholds. Keep strict fallback assertions limited to 8-bit.
 - Unit tests that invoke `core.zoomvtools.*` through `Environment::from_script` depend on plugin namespace availability in test runtime. If namespace is missing, keep coverage in `e2e` tests after `just install-debug`.

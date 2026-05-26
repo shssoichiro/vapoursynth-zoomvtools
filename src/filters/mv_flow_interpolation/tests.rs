@@ -132,6 +132,43 @@ fn flow_inter_zero_vectors_blends_current_and_future_samples() {
 }
 
 #[test]
+fn flow_inter_matches_c_rounding_for_nested_mask_mix() {
+    let mut dst = vec![99u8; 1];
+    let pref_b = vec![2u8, 0];
+    let pref_f = vec![0u8, 0];
+    let vx_b = vec![3i16];
+    let vy_b = vec![0i16];
+    let vx_f = vec![0i16];
+    let vy_f = vec![0i16];
+    let mask_b = vec![200u8];
+    let mask_f = vec![200u8];
+
+    flow_inter(
+        &mut dst,
+        1,
+        &pref_b,
+        2,
+        0,
+        &pref_f,
+        2,
+        0,
+        &vx_b,
+        &vx_f,
+        &vy_b,
+        &vy_f,
+        &mask_b,
+        &mask_f,
+        1,
+        1,
+        1,
+        129,
+        Subpel::Full,
+    );
+
+    assert_eq!(dst, vec![0]);
+}
+
+#[test]
 fn flow_inter_simple_midpoint_matches_flat_average() {
     let mut dst = vec![0u8; 1];
     let pref_b = vec![20u8];
@@ -199,6 +236,44 @@ fn flow_inter_extra_zero_vectors_matches_regular_midpoint_for_flat_inputs() {
     );
 
     assert_eq!(dst, vec![15]);
+}
+
+#[test]
+fn flow_inter_extra_matches_c_rounding_for_low_weight_case() {
+    let mut dst = vec![99u8; 1];
+    let pref_b = vec![1u8];
+    let pref_f = vec![0u8];
+    let zero_v = vec![0i16];
+    let mask_b = vec![0u8];
+    let mask_f = vec![1u8];
+
+    flow_inter_extra(
+        &mut dst,
+        1,
+        &pref_b,
+        1,
+        0,
+        &pref_f,
+        1,
+        0,
+        &zero_v,
+        &zero_v,
+        &zero_v,
+        &zero_v,
+        &mask_b,
+        &mask_f,
+        1,
+        1,
+        1,
+        1,
+        Subpel::Full,
+        &zero_v,
+        &zero_v,
+        &zero_v,
+        &zero_v,
+    );
+
+    assert_eq!(dst, vec![0]);
 }
 
 #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
