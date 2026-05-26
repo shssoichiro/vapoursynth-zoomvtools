@@ -32,6 +32,7 @@ pub struct GroupOfPlanes<T: Pixel> {
 }
 
 impl<T: Pixel> GroupOfPlanes<T> {
+    #[inline]
     pub fn new(
         blk_size_x: NonZeroUsize,
         blk_size_y: NonZeroUsize,
@@ -104,6 +105,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
         feature = "tracing",
         tracing::instrument(skip_all, name = "group_of_planes::search_mvs")
     )]
+    #[inline]
     pub fn search_mvs(
         &mut self,
         src_gof: &MVGroupOfFrames,
@@ -269,6 +271,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
         feature = "tracing",
         tracing::instrument(skip_all, name = "group_of_planes::recalculate_mvs")
     )]
+    #[inline]
     pub fn recalculate_mvs(
         &mut self,
         fake_gop: &FakeGroupOfPlanes,
@@ -333,6 +336,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
         Ok(vectors)
     }
 
+    #[inline]
     pub fn extra_divide(&self, out: &mut MvsOutput) {
         let mut start_idx = 2 * size_of::<i32>();
         // skip all levels up to finest estimated
@@ -438,6 +442,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
     }
 
     #[must_use]
+    #[inline]
     pub fn write_default_to_array(&self) -> MvsOutput {
         let array_size = self.get_array_size();
         let mut vectors = MvsOutput {

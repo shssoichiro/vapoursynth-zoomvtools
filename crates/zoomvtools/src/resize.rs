@@ -47,6 +47,7 @@ pub struct SimpleResize {
 
 impl SimpleResize {
     #[must_use]
+    #[inline]
     pub fn new(
         dest_width: NonZeroUsize,
         dest_height: NonZeroUsize,
@@ -171,6 +172,7 @@ impl SimpleResize {
         feature = "tracing",
         tracing::instrument(skip_all, name = "resize::resize_u8", fields(horizontal_vectors))
     )]
+    #[inline]
     pub fn resize_u8(
         &self,
         dest: &mut [u8],
@@ -204,6 +206,7 @@ impl SimpleResize {
             fields(horizontal_vectors)
         )
     )]
+    #[inline]
     pub fn resize_u8_to_vec(
         &self,
         dest_stride_pixels: NonZeroUsize,
@@ -234,6 +237,7 @@ impl SimpleResize {
         feature = "tracing",
         tracing::instrument(skip_all, name = "resize::resize_i16", fields(horizontal_vectors))
     )]
+    #[inline]
     pub fn resize_i16(
         &self,
         dest: &mut [i16],
@@ -271,6 +275,7 @@ impl SimpleResize {
             fields(horizontal_vectors)
         )
     )]
+    #[inline]
     pub fn resize_i16_to_vec(
         &self,
         dest_stride_pixels: NonZeroUsize,

@@ -2,6 +2,7 @@
 mod tests;
 
 use anyhow::{Result, anyhow, ensure};
+use safefma::Fma;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -18,11 +19,13 @@ pub struct FrameWindow {
 }
 
 #[must_use]
+#[inline]
 pub fn output_num_frames(input_frames: usize, fa: u64, fb: u64) -> usize {
     1 + (input_frames - 1) * usize::try_from(fb).expect("fps ratio fits usize")
         / usize::try_from(fa).expect("fps ratio fits usize")
 }
 
+#[inline]
 pub fn resolve_target_fps(source: Framerate, num: i64, den: i64) -> Result<(u64, u64)> {
     if num == 0 || den == 0 {
         return Ok((source.numerator * 2, source.denominator));
@@ -38,10 +41,11 @@ pub fn resolve_target_fps(source: Framerate, num: i64, den: i64) -> Result<(u64,
 }
 
 #[must_use]
+#[inline]
 pub fn frame_window(n: usize, fa: u64, fb: u64, off: usize) -> FrameWindow {
     let nleft = (u128::from(n as u64) * u128::from(fa) / u128::from(fb)) as usize;
     let scaled = (n as f64) * fa as f64 / fb as f64;
-    let mut time256 = (scaled - nleft as f64).mul_add(256.0, 0.5) as i32;
+    let mut time256 = (scaled - nleft as f64).fma(256.0, 0.5) as i32;
     if off > 1 {
         time256 /= off as i32;
     }
@@ -57,6 +61,7 @@ pub fn frame_window(n: usize, fa: u64, fb: u64, off: usize) -> FrameWindow {
     clippy::too_many_arguments,
     reason = "shared FPS blend helper mirrors C usage"
 )]
+#[inline]
 pub fn blend_plane<T: Pixel>(
     dst: &mut [T],
     src: &[T],

@@ -5,6 +5,7 @@
     clippy::missing_const_for_fn,
     reason = "must be compatible with non-avx2 version"
 )]
+#[inline]
 pub fn has_avx2() -> bool {
     true
 }
@@ -12,6 +13,7 @@ pub fn has_avx2() -> bool {
 /// Returns `true` if the current machine supports the AVX2 instruction set.
 #[cfg(all(target_arch = "x86_64", feature = "avx2", not(target_feature = "avx2")))]
 #[must_use]
+#[inline]
 pub fn has_avx2() -> bool {
     is_x86_feature_detected!("avx2")
 }
@@ -24,6 +26,7 @@ pub fn has_avx2() -> bool {
     reason = "must be compatible with non-avx2 version"
 )]
 #[allow(dead_code)]
+#[inline]
 pub fn has_avx2() -> bool {
     false
 }
@@ -45,6 +48,7 @@ pub fn has_avx2() -> bool {
     clippy::missing_const_for_fn,
     reason = "must be compatible with non-avx2 version"
 )]
+#[inline]
 pub fn has_avx512_skylake() -> bool {
     true
 }
@@ -61,6 +65,7 @@ pub fn has_avx512_skylake() -> bool {
     ))
 ))]
 #[must_use]
+#[inline]
 pub fn has_avx512_skylake() -> bool {
     is_x86_feature_detected!("avx512f")
         && is_x86_feature_detected!("avx512cd")
@@ -76,6 +81,7 @@ pub fn has_avx512_skylake() -> bool {
     reason = "must be compatible with non-avx2 version"
 )]
 #[allow(dead_code)]
+#[inline]
 pub fn has_avx512_skylake() -> bool {
     false
 }
@@ -97,6 +103,7 @@ pub fn has_avx512_skylake() -> bool {
     )
 ))]
 #[must_use]
+#[inline]
 pub fn has_avx512_znver4() -> bool {
     has_avx512_skylake()
 }
@@ -117,6 +124,7 @@ pub fn has_avx512_znver4() -> bool {
     ))
 ))]
 #[must_use]
+#[inline]
 pub fn has_avx512_znver4() -> bool {
     has_avx512_skylake()
         && is_x86_feature_detected!("avx512vpopcntdq")
@@ -137,6 +145,7 @@ pub fn has_avx512_znver4() -> bool {
     reason = "must be compatible with non-avx2 version"
 )]
 #[allow(dead_code)]
+#[inline]
 pub fn has_avx512_znver4() -> bool {
     false
 }
@@ -150,6 +159,7 @@ pub fn has_avx512_znver4() -> bool {
     target_feature = "avx512vp2intersect"
 ))]
 #[must_use]
+#[inline]
 pub fn has_avx512_znver5() -> bool {
     has_avx512_znver4()
 }
@@ -160,6 +170,7 @@ pub fn has_avx512_znver5() -> bool {
     not(target_feature = "avx512vp2intersect")
 ))]
 #[must_use]
+#[inline]
 pub fn has_avx512_znver5() -> bool {
     has_avx512_znver4() && is_x86_feature_detected!("avx512vp2intersect")
 }
@@ -171,6 +182,7 @@ pub fn has_avx512_znver5() -> bool {
     reason = "must be compatible with non-avx2 version"
 )]
 #[allow(dead_code)]
+#[inline]
 pub fn has_avx512_znver5() -> bool {
     false
 }

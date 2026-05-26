@@ -24,6 +24,7 @@ pub type SadFn = unsafe fn(
 /// # Panics
 /// Panics if the block size is not supported.
 #[must_use]
+#[inline]
 pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn {
     #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
     if crate::util::has_avx512_znver5() {

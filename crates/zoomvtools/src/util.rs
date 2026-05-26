@@ -76,6 +76,7 @@ where
 }
 
 #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
+#[inline]
 pub fn vs_bitblt<T: Pixel>(
     dest: &mut [T],
     dest_stride_pixels: std::num::NonZeroUsize,

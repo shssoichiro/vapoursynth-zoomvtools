@@ -12,6 +12,7 @@ use std::{
 };
 
 use crate::util::{Pixel, assume_init_vec, uninit_vec};
+use safefma::Fma;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -47,6 +48,7 @@ impl OverlapWindows {
     const WINDOW_VARIANTS: usize = 9;
 
     #[must_use]
+    #[inline]
     pub fn new(nx: NonZeroUsize, ny: NonZeroUsize, ox: usize, oy: usize) -> Self {
         let nx_value = nx.get();
         let ny_value = ny.get();
@@ -154,8 +156,8 @@ impl OverlapWindows {
     }
 
     #[must_use]
-    const fn quantize_window(value: f32) -> u16 {
-        value.mul_add(Self::WINDOW_SCALE, 0.5) as u16
+    fn quantize_window(value: f32) -> u16 {
+        value.fma(Self::WINDOW_SCALE, 0.5) as u16
     }
 
     #[must_use]
@@ -164,6 +166,7 @@ impl OverlapWindows {
     }
 
     #[must_use]
+    #[inline]
     pub fn get_window(&self, i: usize) -> &[u16] {
         let size = self.size();
         semisafe_get(&self.overlap_9_windows, (size * i)..)
@@ -180,6 +183,7 @@ pub type OverlapsFn = unsafe fn(
 );
 
 #[must_use]
+#[inline]
 pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> OverlapsFn {
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {
@@ -346,6 +350,7 @@ pub type ToPixelsFn = unsafe fn(
 );
 
 #[must_use]
+#[inline]
 pub fn select_to_pixels<T: Pixel>() -> ToPixelsFn {
     match size_of::<T>() {
         1 => rust::to_pixels_u16_to_u8,

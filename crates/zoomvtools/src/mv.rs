@@ -15,6 +15,7 @@ pub struct MotionVector {
 impl MotionVector {
     /// computes square distance between two vectors
     #[must_use]
+    #[inline]
     pub const fn square_difference_norm(v1: MotionVector, v2: MotionVector) -> u64 {
         ((v1.x - v2.x).pow(2) + (v1.y - v2.y).pow(2)) as u64
     }
@@ -48,6 +49,7 @@ bitflags! {
 
 impl MotionVector {
     #[must_use]
+    #[inline]
     pub const fn zero() -> Self {
         MotionVector {
             x: 0,
@@ -58,6 +60,7 @@ impl MotionVector {
 }
 
 impl Default for MotionVector {
+    #[inline]
     fn default() -> Self {
         Self::zero()
     }

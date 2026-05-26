@@ -46,6 +46,7 @@ pub struct MVPlane {
 }
 
 impl MVPlane {
+    #[inline]
     pub fn new(
         width: NonZeroUsize,
         height: NonZeroUsize,
@@ -88,6 +89,7 @@ impl MVPlane {
         })
     }
 
+    #[inline]
     pub fn fill_plane<T: Pixel>(&mut self, src: &[T], src_pitch: NonZeroUsize, dest: &mut [T]) {
         if self.is_filled {
             return;
@@ -110,6 +112,7 @@ impl MVPlane {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_plane::refine_ext", fields(self.pel, self.is_refined))
     )]
+    #[inline]
     pub fn refine_ext<T: Pixel>(
         &mut self,
         src_2x: &[T],
@@ -137,6 +140,7 @@ impl MVPlane {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_plane::reduce_to", fields(filter, reduced_plane.is_filled))
     )]
+    #[inline]
     pub fn reduce_to<T: Pixel>(
         &self,
         reduced_plane: &mut MVPlane,
@@ -177,6 +181,7 @@ impl MVPlane {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_plane::pad", fields(self.is_padded))
     )]
+    #[inline]
     pub fn pad<T: Pixel>(&mut self, src: &mut [T]) {
         if !self.is_padded {
             pad_reference_frame(
@@ -307,6 +312,7 @@ impl MVPlane {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_plane::refine", fields(method))
     )]
+    #[inline]
     pub fn refine<T: Pixel>(&mut self, method: SubpelMethod, plane: &mut [T]) {
         if self.is_refined {
             return;
@@ -502,6 +508,7 @@ impl MVPlane {
     }
 
     #[must_use]
+    #[inline]
     pub fn get_absolute_pix_offset(&self, x: i32, y: i32) -> usize {
         match self.pel {
             Subpel::Full => self.get_absolute_pix_offset_pel1(x, y),
@@ -511,6 +518,7 @@ impl MVPlane {
     }
 
     #[must_use]
+    #[inline]
     pub fn get_absolute_pix_offset_pel<const PEL: usize>(&self, x: i32, y: i32) -> usize {
         match PEL {
             1 => self.get_absolute_pix_offset_pel1(x, y),
@@ -521,17 +529,20 @@ impl MVPlane {
     }
 
     #[must_use]
+    #[inline]
     pub fn get_pel_pix_offset(&self, x: i32, y: i32) -> usize {
         (*semisafe_get(&self.subpel_window_offsets, 0) as i32 + x + y * self.stride.get() as i32)
             as usize
     }
 
     #[must_use]
+    #[inline]
     pub fn get_absolute_pix_offset_pel1(&self, x: i32, y: i32) -> usize {
         self.get_pel_pix_offset(x, y)
     }
 
     #[must_use]
+    #[inline]
     pub fn get_absolute_pix_offset_pel2(&self, mut x: i32, mut y: i32) -> usize {
         let idx = ((x & 1) | ((y & 1) << 1)) as usize;
         x >>= 1;
@@ -541,6 +552,7 @@ impl MVPlane {
     }
 
     #[must_use]
+    #[inline]
     pub fn get_absolute_pix_offset_pel4(&self, mut x: i32, mut y: i32) -> usize {
         let idx = ((x & 3) | ((y & 3) << 2)) as usize;
         x >>= 2;
@@ -550,6 +562,7 @@ impl MVPlane {
     }
 
     #[must_use]
+    #[inline]
     pub fn get_pix_offset(&self, x: i32, y: i32) -> usize {
         self.get_absolute_pix_offset(x + self.hpad_pel as i32, y + self.vpad_pel as i32)
     }
@@ -591,6 +604,7 @@ impl MVPlane {
 /// # Returns
 /// The calculated height for the luma plane at the specified level
 #[must_use]
+#[inline]
 pub fn plane_height_luma(
     src_height: NonZeroUsize,
     level: usize,
@@ -641,6 +655,7 @@ pub fn plane_height_luma(
 /// # Returns
 /// The calculated width for the luma plane at the specified level
 #[must_use]
+#[inline]
 pub fn plane_width_luma(
     src_width: NonZeroUsize,
     level: usize,
@@ -697,6 +712,7 @@ pub fn plane_width_luma(
 /// # Returns
 /// The pixel offset where the specified plane begins in the superframe
 #[must_use]
+#[inline]
 pub fn plane_super_offset(
     chroma: bool,
     src_height: NonZeroUsize,

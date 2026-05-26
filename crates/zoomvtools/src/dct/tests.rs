@@ -7,6 +7,7 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use num_traits::clamp;
 use pastey::paste;
+use safefma::Fma;
 
 use super::DctHelper;
 use crate::util::round_ties_to_even;
@@ -406,7 +407,7 @@ macro_rules! float_src_to_pixels_tests {
                 let pitch = w + 4;
                 let mut coeffs = vec![0.0f32; w * h];
                 for (i, c) in coeffs.iter_mut().enumerate() {
-                    *c = (i as f32).mul_add(3.5, -32.0);
+                    *c = (i as f32).fma(3.5, -32.0);
                 }
                 let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
                 let mut dst = vec![0xaau8; pitch * h];

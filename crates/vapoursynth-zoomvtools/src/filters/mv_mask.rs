@@ -22,6 +22,7 @@ use crate::{
     resize::SimpleResize,
     util::{plane_with_padding, plane_with_padding_mut, planes_with_padding_mut_2, vs_bitblt},
 };
+use safefma::Fma;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 use semisafe::slice::split_at_mut as semisafe_split_at_mut;
@@ -327,7 +328,7 @@ impl<'core> Mask<'core> {
                     for j in 0..blk_count.get() {
                         let vector = fake_gop.get_block(0, j).vector;
                         small_mask.push(
-                            ((vector.x as f32 * mask_norm_factor).mul_add(100.0, 128.0) as i32)
+                            ((vector.x as f32 * mask_norm_factor).fma(100.0, 128.0) as i32)
                                 .clamp(0, 255) as u8,
                         );
                     }
@@ -338,7 +339,7 @@ impl<'core> Mask<'core> {
                     for j in 0..blk_count.get() {
                         let vector = fake_gop.get_block(0, j).vector;
                         small_mask.push(
-                            ((vector.y as f32 * mask_norm_factor).mul_add(100.0, 128.0) as i32)
+                            ((vector.y as f32 * mask_norm_factor).fma(100.0, 128.0) as i32)
                                 .clamp(0, 255) as u8,
                         );
                     }
@@ -351,11 +352,11 @@ impl<'core> Mask<'core> {
                     for j in 0..blk_count.get() {
                         let vector = fake_gop.get_block(0, j).vector;
                         small_mask.push(
-                            ((vector.x as f32 * mask_norm_factor).mul_add(100.0, 128.0) as i32)
+                            ((vector.x as f32 * mask_norm_factor).fma(100.0, 128.0) as i32)
                                 .clamp(0, 255) as u8,
                         );
                         small_mask_v.push(
-                            ((vector.y as f32 * mask_norm_factor).mul_add(100.0, 128.0) as i32)
+                            ((vector.y as f32 * mask_norm_factor).fma(100.0, 128.0) as i32)
                                 .clamp(0, 255) as u8,
                         );
                     }

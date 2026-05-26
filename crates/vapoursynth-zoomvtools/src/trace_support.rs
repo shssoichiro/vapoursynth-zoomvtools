@@ -1,5 +1,3 @@
-pub use zoomvtools::trace_support::LatencyGuard;
-
 #[cfg(feature = "tracing")]
 use std::sync::{Mutex, OnceLock};
 #[cfg(feature = "tracing")]

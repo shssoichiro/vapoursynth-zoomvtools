@@ -42,6 +42,7 @@ impl MVPlane {
     /// - `src_2x_pitch`: Number of pixels per row in the upsampled source
     /// - `is_ext_padded`: Whether external padding has already been applied
     /// - `dest`: Destination buffer to store sub-pixel samples
+    #[inline]
     pub fn refine_ext_pel2<T: Pixel>(
         &mut self,
         mut src_2x: &[T],
@@ -108,6 +109,7 @@ impl MVPlane {
     /// - `src_2x_pitch`: Number of pixels per row in the upsampled source
     /// - `is_ext_padded`: Whether external padding has already been applied
     /// - `dest`: Destination buffer to store sub-pixel samples
+    #[inline]
     pub fn refine_ext_pel4<T: Pixel>(
         &mut self,
         mut src_2x: &[T],

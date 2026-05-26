@@ -26,6 +26,7 @@ use std::num::NonZeroUsize;
 /// - `width`: Width of the original frame in pixels (excluding padding)
 /// - `height`: Height of the original frame in pixels (excluding padding)
 /// - `dest`: Destination buffer containing the frame data to be padded
+#[inline]
 pub fn pad_reference_frame<T: Pixel>(
     offset: usize,
     ref_pitch: NonZeroUsize,

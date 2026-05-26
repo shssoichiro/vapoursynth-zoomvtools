@@ -27,6 +27,7 @@ use crate::util::Pixel;
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `_bits_per_sample`: Unused parameter for API consistency
+#[inline]
 pub fn refine_horizontal_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -112,6 +113,7 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `_bits_per_sample`: Unused parameter for API consistency
+#[inline]
 pub fn refine_vertical_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -179,6 +181,7 @@ pub fn refine_vertical_bilinear<T: Pixel>(
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `_bits_per_sample`: Unused parameter for API consistency
+#[inline]
 pub fn refine_diagonal_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],

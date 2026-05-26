@@ -18,6 +18,7 @@ pub struct FakeGroupOfPlanes {
 
 impl FakeGroupOfPlanes {
     #[must_use]
+    #[inline]
     pub fn new(analysis_data: &MVAnalysisData) -> Self {
         let blk_x1 = analysis_data.blk_x;
         let blk_y1 = analysis_data.blk_y;
@@ -78,6 +79,7 @@ impl FakeGroupOfPlanes {
         }
     }
 
+    #[inline]
     pub fn update(&mut self, vectors_data: &[u8]) -> Result<()> {
         self.validity = Self::get_validity(vectors_data)?;
 
@@ -97,6 +99,7 @@ impl FakeGroupOfPlanes {
     }
 
     #[must_use]
+    #[inline]
     pub fn get_block(&self, level: usize, blk: usize) -> &FakeBlockData {
         semisafe_get(&self.planes, level).get_block(blk)
     }
@@ -113,6 +116,7 @@ impl FakeGroupOfPlanes {
     }
 
     #[must_use]
+    #[inline]
     pub fn is_usable(&self, thscd1: u64, thscd2: u64) -> bool {
         !self.is_scenechange(thscd1, thscd2) && self.is_valid()
     }

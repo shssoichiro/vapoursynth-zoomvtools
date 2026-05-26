@@ -29,6 +29,7 @@ use crate::util::Pixel;
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `bits_per_sample`: Bit depth of the pixel format for clamping
+#[inline]
 pub fn refine_horizontal_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -112,6 +113,7 @@ pub fn refine_horizontal_wiener<T: Pixel>(
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
 /// - `bits_per_sample`: Bit depth of the pixel format for clamping
+#[inline]
 pub fn refine_vertical_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],

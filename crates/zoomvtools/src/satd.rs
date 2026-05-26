@@ -22,6 +22,7 @@ pub type SatdFn = unsafe fn(
 /// # Panics
 /// Panics if the block size is not supported.
 #[must_use]
+#[inline]
 pub fn select_satd<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SatdFn {
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     if crate::util::has_avx2() {

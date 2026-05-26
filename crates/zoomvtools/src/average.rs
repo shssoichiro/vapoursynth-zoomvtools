@@ -20,6 +20,7 @@ use crate::util::Pixel;
 /// - `pitch`: Number of pixels per row (including any padding)
 /// - `width`: Width of the image in pixels
 /// - `height`: Height of the image in pixels
+#[inline]
 pub fn average2<T: Pixel>(
     dest: &mut [T],
     src1: &[T],

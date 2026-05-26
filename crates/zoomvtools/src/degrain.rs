@@ -23,6 +23,7 @@ pub type DegrainFn = unsafe fn(
 );
 
 #[must_use]
+#[inline]
 pub fn select_degrain<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
     height: NonZeroUsize,

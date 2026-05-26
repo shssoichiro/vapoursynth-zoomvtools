@@ -22,6 +22,7 @@ pub struct MVFrame {
 }
 
 impl MVFrame {
+    #[inline]
     pub fn new(
         width: NonZeroUsize,
         height: NonZeroUsize,

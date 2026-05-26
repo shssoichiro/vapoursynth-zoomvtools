@@ -15,6 +15,7 @@
     reason = "Can result in worse code generation: https://github.com/rust-lang/rust-clippy/issues/14944"
 )]
 #![warn(clippy::missing_const_for_fn)]
+#![warn(clippy::missing_inline_in_public_items)]
 #![warn(clippy::mutex_atomic)]
 #![warn(clippy::mutex_integer)]
 #![warn(clippy::naive_bytecount)]
@@ -128,7 +129,6 @@ mod tests;
 
 pub mod analysis;
 pub mod frame;
-pub mod trace_support;
 pub mod util;
 pub mod video;
 

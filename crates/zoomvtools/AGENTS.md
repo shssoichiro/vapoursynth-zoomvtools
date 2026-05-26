@@ -11,7 +11,6 @@ crates/zoomvtools/
 ├── src/lib.rs           # Core crate entry and re-exports
 ├── src/frame.rs         # Host-neutral frame-plane adapters
 ├── src/analysis.rs      # MVAnalysisData serialization and property keys
-├── src/trace_support.rs # Core Coz progress/latency markers
 ├── src/util.rs          # Pixel trait, CPU gates, math, mask/fps helpers
 ├── src/util/            # Core utility submodules and tests
 ├── src/reduce/          # Reduction kernels and tests
@@ -25,13 +24,13 @@ crates/zoomvtools/
 - Core algorithm modules live directly in this crate; the root plugin re-exports them instead of compiling duplicate sources.
 - `frame::FramePlanes` and `frame::FramePlanesMut` are the boundary for host-owned pixel buffers.
 - `analysis::MVAnalysisData` owns the serialized vector metadata format; wrapper crates handle clip/property IO.
-- Root wrapper-only helpers such as `with_trace(...)` stay in the plugin crate, while Coz counters used by core search code live here.
+- Root wrapper-only helpers such as `with_trace(...)` stay in the plugin crate.
 
 ## WHERE TO LOOK
 
-| Task | Location | Notes |
-|------|----------|-------|
-| Frame coupling | `src/frame.rs`, `src/mv_frame.rs`, `src/mv_gof.rs`, `src/group_of_planes.rs`, `src/plane_of_blocks.rs` | Core frame seam |
-| Metadata changes | `src/analysis.rs` | Keep byte layout compatible |
-| SIMD/kernel work | `src/{sad,satd,degrain,reduce,refine,...}` | Runtime dispatch stays in core |
-| Core tests | `cargo test -p zoomvtools` | Includes crate-local unit tests |
+| Task             | Location                                                                                               | Notes                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| Frame coupling   | `src/frame.rs`, `src/mv_frame.rs`, `src/mv_gof.rs`, `src/group_of_planes.rs`, `src/plane_of_blocks.rs` | Core frame seam                 |
+| Metadata changes | `src/analysis.rs`                                                                                      | Keep byte layout compatible     |
+| SIMD/kernel work | `src/{sad,satd,degrain,reduce,refine,...}`                                                             | Runtime dispatch stays in core  |
+| Core tests       | `cargo test -p zoomvtools`                                                                             | Includes crate-local unit tests |

@@ -28,6 +28,7 @@ use crate::util::Pixel;
 /// - `src_pitch`: Number of pixels per row in the source buffer
 /// - `dest_width`: Width of the destination image (half of source width)
 /// - `dest_height`: Height of the destination image (half of source height)
+#[inline]
 pub fn reduce_triangle<T: Pixel>(
     dest: &mut [T],
     src: &[T],

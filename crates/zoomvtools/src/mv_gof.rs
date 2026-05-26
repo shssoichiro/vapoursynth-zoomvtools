@@ -32,6 +32,7 @@ pub struct MVGroupOfFrames {
 }
 
 impl MVGroupOfFrames {
+    #[inline]
     pub fn new(
         level_count: usize,
         width: NonZeroUsize,
@@ -119,6 +120,7 @@ impl MVGroupOfFrames {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_gof::reduce", fields(self.level_count))
     )]
+    #[inline]
     pub fn reduce<T: Pixel>(
         &mut self,
         mode: MVPlaneSet,
@@ -142,6 +144,7 @@ impl MVGroupOfFrames {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_gof::pad")
     )]
+    #[inline]
     pub fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut FramePlanesMut<'_, T>) {
         semisafe_get_mut(&mut self.frames, 0).pad::<T>(mode, frame);
     }
@@ -150,6 +153,7 @@ impl MVGroupOfFrames {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_gof::refine")
     )]
+    #[inline]
     pub fn refine<T: Pixel>(
         &mut self,
         mode: MVPlaneSet,
@@ -159,6 +163,7 @@ impl MVGroupOfFrames {
         semisafe_get_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }
 
+    #[inline]
     pub fn update(&mut self, src_pitch: PlaneSizeTuple) {
         let mut plane_offsets = [0; 3];
         for i in 0..self.level_count {

@@ -39,6 +39,7 @@ pub struct BlockFunctions {
 /// # Panics
 /// Panics if any of the block sizes are not supported by the respective functions.
 #[must_use]
+#[inline]
 pub fn select_block_functions<T: Pixel>(
     blk_size_x: NonZeroUsize,
     blk_size_y: NonZeroUsize,

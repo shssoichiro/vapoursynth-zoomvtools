@@ -15,6 +15,7 @@ pub enum Subpel {
 
 impl Subpel {
     #[must_use]
+    #[inline]
     pub fn log(self) -> usize {
         u8::from(self) as usize >> 1
     }
@@ -23,6 +24,7 @@ impl Subpel {
 impl TryFrom<i64> for Subpel {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             1 => Self::Full,
@@ -34,6 +36,7 @@ impl TryFrom<i64> for Subpel {
 }
 
 impl From<Subpel> for u8 {
+    #[inline]
     fn from(value: Subpel) -> Self {
         match value {
             Subpel::Full => 1,
@@ -44,6 +47,7 @@ impl From<Subpel> for u8 {
 }
 
 impl From<Subpel> for NonZeroU8 {
+    #[inline]
     fn from(value: Subpel) -> Self {
         // SAFETY: the int value of this enum can never be zero
         unsafe { NonZeroU8::new_unchecked(u8::from(value)) }
@@ -60,6 +64,7 @@ pub enum SubpelMethod {
 impl TryFrom<i64> for SubpelMethod {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::Bilinear,
@@ -82,6 +87,7 @@ pub enum ReduceFilter {
 impl TryFrom<i64> for ReduceFilter {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::Average,
@@ -109,6 +115,7 @@ pub enum SearchType {
 impl TryFrom<i64> for SearchType {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::Onetime,
@@ -155,6 +162,7 @@ pub enum DctMode {
 impl TryFrom<i64> for DctMode {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::Spatial,
@@ -174,6 +182,7 @@ impl TryFrom<i64> for DctMode {
 }
 
 impl From<DctMode> for u8 {
+    #[inline]
     fn from(value: DctMode) -> Self {
         match value {
             DctMode::Spatial => 0,
@@ -193,6 +202,7 @@ impl From<DctMode> for u8 {
 
 impl DctMode {
     #[must_use]
+    #[inline]
     pub const fn uses_satd(self) -> bool {
         matches!(
             self,
@@ -217,6 +227,7 @@ pub enum PenaltyScaling {
 impl TryFrom<i64> for PenaltyScaling {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::None,
@@ -240,6 +251,7 @@ pub enum DivideMode {
 impl TryFrom<i64> for DivideMode {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::None,
@@ -276,6 +288,7 @@ bitflags! {
 }
 
 impl From<PlaneSelection> for MVPlaneSet {
+    #[inline]
     fn from(value: PlaneSelection) -> Self {
         match value {
             PlaneSelection::Luma => Self::YPLANE,
@@ -299,6 +312,7 @@ pub enum SceneChangeBehavior {
 impl TryFrom<i64> for SceneChangeBehavior {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::ReferenceFrame,
@@ -321,6 +335,7 @@ pub enum PlaneSelection {
 impl TryFrom<i64> for PlaneSelection {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::Luma,
@@ -347,6 +362,7 @@ pub enum MaskKind {
 impl TryFrom<i64> for MaskKind {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(val: i64) -> Result<Self> {
         Ok(match val {
             0 => Self::VectorLength,

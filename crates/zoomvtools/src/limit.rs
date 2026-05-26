@@ -20,6 +20,7 @@ pub type LimitChangesFn = unsafe fn(
 );
 
 #[must_use]
+#[inline]
 pub fn select_limit_changes<T: Pixel>() -> LimitChangesFn {
     #[cfg(all(target_arch = "x86_64", feature = "avx2", feature = "experimental"))]
     if crate::util::has_avx2() {

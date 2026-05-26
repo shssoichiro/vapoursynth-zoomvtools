@@ -435,8 +435,6 @@ impl<'core> Analyse<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        let _coz_guard = crate::trace_support::LatencyGuard::new("zoomv.analyse.frame");
-
         let mut vector_fields = GroupOfPlanes::<T>::new(
             self.analysis_data.blk_size_x,
             self.analysis_data.blk_size_y,

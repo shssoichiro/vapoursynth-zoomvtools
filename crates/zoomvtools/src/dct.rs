@@ -30,6 +30,7 @@ pub struct DctHelper {
 }
 
 impl DctHelper {
+    #[inline]
     pub fn new(
         size_x: NonZeroUsize,
         size_y: NonZeroUsize,
@@ -67,6 +68,7 @@ impl DctHelper {
         feature = "tracing",
         tracing::instrument(skip_all, name = "dct::bytes_2d")
     )]
+    #[inline]
     pub fn bytes_2d<T: Pixel>(
         &mut self,
         src_plane: &[T],
@@ -81,6 +83,7 @@ impl DctHelper {
         Ok(())
     }
 
+    #[inline]
     pub fn pixels_to_float_src<T: Pixel>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
         for j in 0..(self.size_y.get()) {
             let f_src = semisafe_get_mut(
@@ -97,6 +100,7 @@ impl DctHelper {
         }
     }
 
+    #[inline]
     pub fn float_src_to_pixels<T: Pixel>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
         #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
         if crate::util::has_avx2() {
@@ -130,6 +134,7 @@ impl DctHelper {
     }
 
     #[cfg(feature = "bench")]
+    #[inline]
     pub fn src_dct_mut(&mut self) -> &mut [f32] {
         &mut self.src_dct
     }

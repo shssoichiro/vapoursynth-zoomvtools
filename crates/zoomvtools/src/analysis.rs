@@ -30,6 +30,7 @@ pub struct MVAnalysisData {
 
 impl MVAnalysisData {
     #[must_use]
+    #[inline]
     pub fn bytes(&self) -> Vec<u8> {
         let prop_data = MVAnalysisPropData::from(*self);
         // SAFETY: `MVAnalysisPropData` is `repr(C)` and copied as raw bytes.
@@ -42,6 +43,7 @@ impl MVAnalysisData {
         }
     }
 
+    #[inline]
     pub fn from_bytes(data: &[u8], filter_name: &str, vector_name: &str) -> Result<Self> {
         if data.len() != size_of::<MVAnalysisPropData>() {
             bail!(
@@ -54,6 +56,7 @@ impl MVAnalysisData {
         Self::try_from(data)
     }
 
+    #[inline]
     pub fn scale_thscd(&self, thscd1: &mut u64, thscd2: &mut u64, filter_name: &str) -> Result<()> {
         const MAX_SAD: u64 = 8 * 8 * 255;
 
@@ -75,6 +78,7 @@ impl MVAnalysisData {
         Ok(())
     }
 
+    #[inline]
     pub fn check_similarity(
         &self,
         other: &MVAnalysisData,
@@ -181,6 +185,7 @@ impl From<MVAnalysisData> for MVAnalysisPropData {
 impl TryFrom<MVAnalysisPropData> for MVAnalysisData {
     type Error = anyhow::Error;
 
+    #[inline]
     fn try_from(value: MVAnalysisPropData) -> Result<Self> {
         Ok(Self {
             blk_size_x: NonZeroUsize::new(usize::try_from(value.blk_size_x)?)

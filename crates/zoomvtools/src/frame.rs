@@ -9,11 +9,13 @@ pub struct PlaneRef<'a, T> {
 
 impl<'a, T> PlaneRef<'a, T> {
     #[must_use]
+    #[inline]
     pub const fn new(data: &'a [T]) -> Self {
         Self { data }
     }
 
     #[must_use]
+    #[inline]
     pub const fn data(&self) -> &'a [T] {
         self.data
     }
@@ -26,10 +28,12 @@ pub struct FramePlanes<'a, T> {
 
 impl<'a, T> FramePlanes<'a, T> {
     #[must_use]
+    #[inline]
     pub const fn new(planes: [Option<PlaneRef<'a, T>>; 3]) -> Self {
         Self { planes }
     }
 
+    #[inline]
     pub fn plane(&self, plane: usize) -> Result<&'a [T]> {
         self.planes
             .get(plane)
@@ -46,6 +50,7 @@ pub struct FramePlanesMut<'a, T> {
 
 impl<'a, T> FramePlanesMut<'a, T> {
     #[must_use]
+    #[inline]
     pub fn new(planes: [Option<&'a mut [T]>; 3]) -> Self {
         let planes = planes.map(|plane| plane.map(|plane| (plane.as_mut_ptr(), plane.len())));
         Self {
@@ -54,6 +59,7 @@ impl<'a, T> FramePlanesMut<'a, T> {
         }
     }
 
+    #[inline]
     pub fn plane(&self, plane: usize) -> Result<&[T]> {
         let (ptr, len) = self
             .planes
@@ -65,6 +71,7 @@ impl<'a, T> FramePlanesMut<'a, T> {
         Ok(unsafe { std::slice::from_raw_parts(ptr.cast_const(), len) })
     }
 
+    #[inline]
     pub fn plane_mut(&mut self, plane: usize) -> Result<&mut [T]> {
         let (ptr, len) = self
             .planes
@@ -80,6 +87,7 @@ impl<'a, T> FramePlanesMut<'a, T> {
     ///
     /// The caller must ensure the returned immutable and mutable slices are only used on
     /// non-overlapping logical regions of the same underlying plane.
+    #[inline]
     pub unsafe fn plane_split(&mut self, plane: usize) -> Result<(&[T], &mut [T])> {
         let (ptr, len) = self
             .planes

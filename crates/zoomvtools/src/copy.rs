@@ -10,6 +10,7 @@ pub type CopyFn = unsafe fn(
 );
 
 #[must_use]
+#[inline]
 pub fn select_copy<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> CopyFn {
     match (width.get(), height.get()) {
         (2, 2) => copy_impl::<T, 2, 2>,

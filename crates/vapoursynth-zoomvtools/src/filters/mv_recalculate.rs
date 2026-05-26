@@ -293,8 +293,6 @@ impl<'core> Recalculate<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        let _coz_guard = crate::trace_support::LatencyGuard::new("zoomv.recalculate.frame");
-
         // SAFETY: Cannot be zero
         let bit_depth = unsafe { NonZeroU8::new_unchecked(self.info.format.bits_per_sample()) };
         let mut vector_fields: GroupOfPlanes<T> = GroupOfPlanes::new(
