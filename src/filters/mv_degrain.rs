@@ -112,9 +112,11 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         let mut vectors_data: SmallVec<[MVAnalysisData; MAX_REFS_SIZE]> =
             SmallVec::with_capacity(vectors.len());
         for vector in &vectors {
-            vectors_data.push(MVAnalysisData::from_vector_clip(
-                vector, "Degrain", "vectors",
-            )?);
+            vectors_data.push(
+                crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+                    vector, "Degrain", "vectors",
+                )?,
+            );
         }
 
         let scd1_old = scd1;
@@ -489,7 +491,7 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
                 y_ratio_uv,
                 bits_per_sample,
                 semisafe_get(&ref_strides_pixels, 0).unwrap_or(src_strides_pixels),
-                self.info.format,
+                self.info.format.plane_count(),
             )?);
         }
 

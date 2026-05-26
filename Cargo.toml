@@ -1,3 +1,6 @@
+[workspace]
+members = ["crates/zoomvtools"]
+
 [package]
 name = "vapoursynth-zoomvtools"
 version = "1.0.1"
@@ -126,13 +129,6 @@ required-features = ["bench"]
 [dependencies]
 anyhow = "1.0.98"
 bitflags = "2.9.1"
-coz = { version = "0.1.3", optional = true }
-# TODO: Investigate pure-Rust alternatives
-# The fftw crate is unmaintained,
-# is using an old `thread_local` dependency with an open vulnerability,
-# and fails to build on Windows.
-# We use a fork that resolves these issues.
-fftw = { git = "https://github.com/shssoichiro/fftw", default-features = false }
 itertools = "0.14.0"
 num-traits = "0.2.19"
 semisafe = "0.1.0"
@@ -141,6 +137,7 @@ tracing = { version = "0.1.41", optional = true }
 tracing-perfetto = { version = "0.1.5", optional = true }
 tracing-subscriber = { version = "0.3.20", optional = true }
 vapoursynth = "0.5.3"
+zoomvtools = { path = "crates/zoomvtools", default-features = false }
 
 [dev-dependencies]
 criterion = "0.8.1"
@@ -153,18 +150,23 @@ rand = "0.10.1"
 rand_xoshiro = "0.8.0"
 
 [features]
-default = ["avx2", "avx512", "fftw/source"]
-avx2 = []
-avx512 = ["avx2"]
+default = ["zoomvtools/default"]
+avx2 = ["zoomvtools/avx2"]
+avx512 = ["zoomvtools/avx512"]
 # DEPRECATED: Static SIMD detection is now automatic.
 static_simd = []
-system_fftw = ["fftw/system"]
-bench = []
+system_fftw = ["zoomvtools/system_fftw"]
+bench = ["zoomvtools/bench"]
 e2e = []
-tracing = ["dep:tracing", "dep:tracing-perfetto", "dep:tracing-subscriber"]
-coz = ["dep:coz"]
+tracing = [
+    "dep:tracing",
+    "dep:tracing-perfetto",
+    "dep:tracing-subscriber",
+    "zoomvtools/tracing",
+]
+coz = ["zoomvtools/coz"]
 # Features in testing that are not ready for production
-experimental = []
+experimental = ["zoomvtools/experimental"]
 
 [profile.release]
 lto = "thin"

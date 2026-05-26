@@ -1,49 +1,34 @@
-# UTIL KNOWLEDGE BASE
+# VAPOURSYNTH UTIL KNOWLEDGE BASE
 
 **Generated:** 2026-04-17
 
 ## OVERVIEW
 
-Performance utility layer: typed function-pointer dispatch, pixel abstraction, CPU feature gating, math helpers. Hot-path primitives for SAD/SATD/luma/search.
+VapourSynth-specific adapter helpers that stay in the root plugin crate. Core math, dispatch, and pixel abstractions now live in `crates/zoomvtools/src/util.rs` and its submodules.
 
 ## STRUCTURE
 
 ```
 src/util/
-├── block_functions.rs   # Function pointer aliases + BlockFunctions table
-├── cpu.rs               # Runtime CPU feature checks (has_avx2 / has_avx512)
-├── math.rs              # Math facade re-exports
-├── math/                # Low-level math helpers, intrinsics glue
-├── plane.rs             # Plane-oriented helpers for filters/search
-├── tests.rs             # util-level tests
-└── util.rs              # Module root: Pixel trait, get_dbg, cfg_select dispatch
+└── plane.rs             # VapourSynth plane access helpers
 ```
 
 ## WHERE TO LOOK
 
-| Task                      | Location                         | Notes                                   |
-| ------------------------- | -------------------------------- | --------------------------------------- |
-| SAD function selection    | `block_functions.rs`, `../sad/`  | `SadFn` typedef + kernel providers      |
-| SATD function selection   | `block_functions.rs`, `../satd/` | `SatdFn` typedef + kernel providers     |
-| Luma sum selection        | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels       |
-| Pixel trait + conversions | `util.rs`                        | Generic pixel API for `u8`/`u16`        |
-| CPU feature detection     | `cpu.rs`                         | AVX2/AVX-512 feature + capability gates |
-| Debug-checked indexing    | `util.rs`                        | `semisafe_get()` / `semisafe_get_mut()` |
+| Task | Location | Notes |
+| ---- | -------- | ----- |
+| Read padded planes | `plane.rs` | Wrapper-side access to VapourSynth plane buffers |
+| Build frame-plane views | `../util.rs` | Converts `Frame` / `FrameRefMut` into `zoomvtools::frame::{FramePlanes, FramePlanesMut}` |
+| Root pixel bound | `../util.rs` | Extends core `Pixel` with VapourSynth `Component` |
 
-## CONVENTIONS (UTIL-SPECIFIC)
+## CONVENTIONS
 
-- Function pointer aliases are canonical API: `SadFn`, `SatdFn`, `LumaSumFn`.
-- `BlockFunctions` for per-block/per-format function pointers chosen once, reused in loops.
-- Runtime dispatch: `#[cfg(feature = "avx2"/"avx512")]` + CPU gate at boundary, not inside inner loops.
-- `Pixel` trait is the generic seam for bit depth; helpers must support both `u8` and `u16`.
-- Keep function signatures dispatch-friendly (plain pointers/strides/dims), avoid closure-based hot-path APIs.
-- `semisafe_get()` / `semisafe_get_mut()` replace direct indexing: bounds-checked in debug, unchecked in release.
+- Keep VapourSynth-specific logic here and keep reusable algorithms in `crates/zoomvtools`.
+- Root `src/util.rs` may re-export core helpers, but it should not regain ownership of core implementation files.
+- Plane access must continue to use `plane_with_padding()` / `plane_with_padding_mut()` rather than direct VapourSynth plane APIs.
 
-## ANTI-PATTERNS (UTIL)
+## ANTI-PATTERNS
 
-| Pattern                                           | Status      | Replacement                                      |
-| ------------------------------------------------- | ----------- | ------------------------------------------------ |
-| Rechecking CPU features inside pixel/block loops  | FORBIDDEN   | Select function pointers once, call directly     |
-| Branching on bit depth in hot loops               | WARN        | Route via `Pixel` + preselected function pointer |
-| Allocating temporaries in per-block utility calls | WARN        | Reuse caller-owned scratch storage               |
-| Ad-hoc dispatch tables local to callers           | DISCOURAGED | Centralize in `BlockFunctions`                   |
+- Moving reusable utility code back under root `src/util/`.
+- Importing `vapoursynth` into `crates/zoomvtools`.
+- Using direct `Frame::plane()` / `Frame::plane_mut()` access instead of the padded helpers.

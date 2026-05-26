@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 
-use vapoursynth::video_info::Framerate;
+use crate::video::Framerate;
 
 #[test]
 fn resolve_target_fps_doubles_source_when_num_or_den_is_zero() {

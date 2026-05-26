@@ -204,7 +204,7 @@ impl<'core> Finest<'core> {
             NonZeroU8::new(self.info.format.bits_per_sample())
                 .expect("Finest: bits per sample should be non-zero"),
             src_strides_pixels,
-            self.info.format,
+            self.info.format.plane_count(),
         )?;
         let finest_planes = &semisafe_get(&gof.frames, 0).planes;
 

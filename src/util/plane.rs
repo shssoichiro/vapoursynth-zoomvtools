@@ -82,6 +82,10 @@ pub unsafe fn planes_with_padding_mut_2<'a, T: Component>(
 /// The caller must ensure that the returned slices do not overlap in their actual usage.
 /// While both slices reference the same underlying memory, they should be used to access
 /// different logical regions (e.g., source data vs destination data within the plane).
+#[allow(
+    dead_code,
+    reason = "root plugin now uses frame-plane adapters for core calls"
+)]
 pub unsafe fn plane_with_padding_split<'a, T: Component>(
     frame: &'a mut Frame,
     plane: usize,

@@ -7,12 +7,12 @@ use anyhow::Result;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 use smallvec::SmallVec;
-use vapoursynth::frame::Frame;
 
 use crate::{
+    frame::FramePlanesMut,
     mv_plane::MVPlane,
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, PlaneSizeTuple, plane_with_padding_mut, plane_with_padding_split},
+    util::{Pixel, PlaneSizeTuple},
 };
 
 #[derive(Debug, Clone)]
@@ -85,7 +85,7 @@ impl MVFrame {
         reduced_frame: &mut MVFrame,
         mode: MVPlaneSet,
         filter: ReduceFilter,
-        frame: &mut Frame,
+        frame: &mut FramePlanesMut<'_, T>,
     ) {
         for i in 0..3 {
             if let Some(plane) = self.planes.get(i)
@@ -99,7 +99,8 @@ impl MVFrame {
                 // Use the new helper function to avoid cloning the source data
                 // SAFETY: The windows inside each plane are set up so that they do not overlap.
                 unsafe {
-                    let (src, dest) = plane_with_padding_split::<T>(frame, i)
+                    let (src, dest) = frame
+                        .plane_split(i)
                         .expect("Super: plane should exist but does not");
                     plane.reduce_to::<T>(
                         semisafe_get_mut(&mut reduced_frame.planes, i),
@@ -120,13 +121,14 @@ impl MVFrame {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_frame::pad")
     )]
-    pub(crate) fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
+    pub(crate) fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut FramePlanesMut<'_, T>) {
         for i in 0..3 {
             if let Some(plane) = self.planes.get_mut(i)
                 && (mode.bits() & (1 << i)) > 0
             {
                 plane.pad(
-                    plane_with_padding_mut::<T>(frame, i)
+                    frame
+                        .plane_mut(i)
                         .expect("Super: source plane should exist but does not"),
                 );
             }
@@ -141,7 +143,7 @@ impl MVFrame {
         &mut self,
         mode: MVPlaneSet,
         subpel: SubpelMethod,
-        frame: &mut Frame,
+        frame: &mut FramePlanesMut<'_, T>,
     ) {
         for i in 0..3 {
             if let Some(plane) = self.planes.get_mut(i)
@@ -149,7 +151,8 @@ impl MVFrame {
             {
                 plane.refine::<T>(
                     subpel,
-                    plane_with_padding_mut::<T>(frame, i)
+                    frame
+                        .plane_mut(i)
                         .expect("Super: source plane should exist but does not"),
                 );
             }

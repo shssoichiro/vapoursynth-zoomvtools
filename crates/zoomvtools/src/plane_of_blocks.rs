@@ -8,15 +8,15 @@ use anyhow::Result;
 use bitflags::bitflags;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
-use vapoursynth::frame::Frame;
 
 use crate::{
     dct::DctHelper,
     fake::group_of_planes::FakeGroupOfPlanes,
+    frame::FramePlanes,
     mv::{CheckMVFlags, MotionVector},
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
-    util::{BlockFunctions, Pixel, median, plane_with_padding, select_block_functions},
+    util::{BlockFunctions, Pixel, median, select_block_functions},
 };
 
 // right now 5 should be enough (TSchniede)
@@ -238,9 +238,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         &mut self,
         out_idx: usize,
         src_frame: &'a MVFrame,
-        src_frame_data: &'a Frame<'a>,
+        src_frame_data: &'a FramePlanes<'a, T>,
         ref_frame: &'a MVFrame,
-        ref_frame_data: &'a Frame<'a>,
+        ref_frame_data: &'a FramePlanes<'a, T>,
         search_type: SearchType,
         search_param: i32,
         lambda: u32,
@@ -330,7 +330,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     )]
     fn search_mvs_internal<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
-        args: SearchMvsArgs,
+        args: SearchMvsArgs<'_, T>,
     ) -> Result<()> {
         let SearchMvsArgs {
             out_idx,
@@ -433,11 +433,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
 
         let ref_plane_y: &[T] = if self.smallest_plane {
-            plane_with_padding(ref_frame_data, 0)?
+            ref_frame_data.plane(0)?
         } else {
             &[]
         };
-        let src_plane_y = plane_with_padding::<T>(src_frame_data, 0)?;
+        let src_plane_y = src_frame_data.plane(0)?;
 
         // Functions using float must not be used here
         for blk_y in 0..self.blk_y.get() {
@@ -596,9 +596,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         out_idx: usize,
         fake_gop: &FakeGroupOfPlanes,
         src_frame: &'a MVFrame,
-        src_frame_data: &'a Frame<'a>,
+        src_frame_data: &'a FramePlanes<'a, T>,
         ref_frame: &'a MVFrame,
-        ref_frame_data: &'a Frame<'a>,
+        ref_frame_data: &'a FramePlanes<'a, T>,
         search_type: SearchType,
         search_param: i32,
         lambda: u32,
@@ -678,7 +678,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     )]
     fn recalculate_mvs_internal<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
-        args: RecalculateMvsArgs,
+        args: RecalculateMvsArgs<'_, T>,
     ) -> Result<()> {
         let RecalculateMvsArgs {
             out_idx,
@@ -751,26 +751,26 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         self.search_param = search_param;
         let lambda_level = lambda / (1u32 << LOG_PEL).pow(2);
 
-        let src_plane_y = plane_with_padding::<T>(src_frame_data, 0)?;
+        let src_plane_y = src_frame_data.plane(0)?;
         let src_plane_u: &[T] = if self.chroma {
-            plane_with_padding(src_frame_data, 1)?
+            src_frame_data.plane(1)?
         } else {
             &[]
         };
         let src_plane_v: &[T] = if self.chroma {
-            plane_with_padding(src_frame_data, 2)?
+            src_frame_data.plane(2)?
         } else {
             &[]
         };
 
-        let ref_plane_y: &[T] = plane_with_padding(ref_frame_data, 0)?;
+        let ref_plane_y: &[T] = ref_frame_data.plane(0)?;
         let ref_plane_u: &[T] = if self.chroma {
-            plane_with_padding(ref_frame_data, 1)?
+            ref_frame_data.plane(1)?
         } else {
             &[]
         };
         let ref_plane_v: &[T] = if self.chroma {
-            plane_with_padding(ref_frame_data, 2)?
+            ref_frame_data.plane(2)?
         } else {
             &[]
         };
@@ -1333,18 +1333,18 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
     fn pseudo_epz_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
-        src_frame_data: &Frame,
+        src_frame_data: &FramePlanes<'_, T>,
         ref_frame: &MVFrame,
-        ref_frame_data: &Frame,
+        ref_frame_data: &FramePlanes<'_, T>,
     ) -> Result<()> {
-        let src_plane_y = plane_with_padding(src_frame_data, 0)?;
+        let src_plane_y = src_frame_data.plane(0)?;
         let src_plane_u = if self.chroma {
-            plane_with_padding(src_frame_data, 1)?
+            src_frame_data.plane(1)?
         } else {
             &[]
         };
         let src_plane_v = if self.chroma {
-            plane_with_padding(src_frame_data, 2)?
+            src_frame_data.plane(2)?
         } else {
             &[]
         };
@@ -1354,14 +1354,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             semisafe_get(src_plane_v, self.src_offset[2]..),
         ];
 
-        let ref_plane_y: &[T] = plane_with_padding(ref_frame_data, 0)?;
+        let ref_plane_y: &[T] = ref_frame_data.plane(0)?;
         let ref_plane_u: &[T] = if self.chroma {
-            plane_with_padding(ref_frame_data, 1)?
+            ref_frame_data.plane(1)?
         } else {
             &[]
         };
         let ref_plane_v: &[T] = if self.chroma {
-            plane_with_padding(ref_frame_data, 2)?
+            ref_frame_data.plane(2)?
         } else {
             &[]
         };
@@ -3144,12 +3144,12 @@ pub struct MvsOutput {
 }
 
 // This only exists so we don't have 500 lines of code building a jump table.
-struct SearchMvsArgs<'a> {
+struct SearchMvsArgs<'a, T> {
     pub out_idx: usize,
     pub src_frame: &'a MVFrame,
-    pub src_frame_data: &'a Frame<'a>,
+    pub src_frame_data: &'a FramePlanes<'a, T>,
     pub ref_frame: &'a MVFrame,
-    pub ref_frame_data: &'a Frame<'a>,
+    pub ref_frame_data: &'a FramePlanes<'a, T>,
     pub search_type: SearchType,
     pub search_param: i32,
     pub lambda: u32,
@@ -3168,13 +3168,13 @@ struct SearchMvsArgs<'a> {
     pub try_many: bool,
 }
 
-struct RecalculateMvsArgs<'a> {
+struct RecalculateMvsArgs<'a, T> {
     out_idx: usize,
     fake_gop: &'a FakeGroupOfPlanes,
     src_frame: &'a MVFrame,
-    src_frame_data: &'a Frame<'a>,
+    src_frame_data: &'a FramePlanes<'a, T>,
     ref_frame: &'a MVFrame,
-    ref_frame_data: &'a Frame<'a>,
+    ref_frame_data: &'a FramePlanes<'a, T>,
     search_type: SearchType,
     search_param: i32,
     lambda: u32,

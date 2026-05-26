@@ -3,8 +3,8 @@ use std::num::NonZeroUsize;
 use anyhow::Result;
 
 use crate::{
+    analysis::MVAnalysisData,
     fake::{block_data::FakeBlockData, plane_of_blocks::FakePlaneOfBlocks},
-    filters::MVAnalysisData,
     params::Subpel,
 };
 use semisafe::slice::get as semisafe_get;
@@ -78,7 +78,7 @@ impl FakeGroupOfPlanes {
         }
     }
 
-    pub(crate) fn update(&mut self, vectors_data: &[u8]) -> Result<()> {
+    pub fn update(&mut self, vectors_data: &[u8]) -> Result<()> {
         self.validity = Self::get_validity(vectors_data)?;
 
         let mut offset = 2 * size_of::<i32>();
@@ -96,7 +96,8 @@ impl FakeGroupOfPlanes {
         Ok(())
     }
 
-    pub(crate) fn get_block(&self, level: usize, blk: usize) -> &FakeBlockData {
+    #[must_use]
+    pub fn get_block(&self, level: usize, blk: usize) -> &FakeBlockData {
         semisafe_get(&self.planes, level).get_block(blk)
     }
 
@@ -111,7 +112,8 @@ impl FakeGroupOfPlanes {
         Ok(validity > 0)
     }
 
-    pub(crate) fn is_usable(&self, thscd1: u64, thscd2: u64) -> bool {
+    #[must_use]
+    pub fn is_usable(&self, thscd1: u64, thscd2: u64) -> bool {
         !self.is_scenechange(thscd1, thscd2) && self.is_valid()
     }
 

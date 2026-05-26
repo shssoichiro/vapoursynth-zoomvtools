@@ -137,106 +137,23 @@ use crate::filters::{
     SCDetection,
 };
 
+pub use zoomvtools::{
+    analysis, average, copy, dct, degrain, fake, group_of_planes, limit, luma, mv, mv_frame,
+    mv_gof, mv_plane, overlaps, pad, params, plane_of_blocks, reduce, refine, resize, sad, satd,
+    simd,
+};
+
 #[cfg(test)]
 #[macro_use]
 mod tests;
 
 #[cfg(feature = "bench")]
-pub mod average;
-#[cfg(feature = "bench")]
-pub mod copy;
-#[cfg(feature = "bench")]
-pub mod dct;
-#[cfg(feature = "bench")]
-pub mod degrain;
-#[cfg(feature = "bench")]
-pub mod fake;
-#[cfg(feature = "bench")]
 pub mod filters;
-#[cfg(feature = "bench")]
-pub mod group_of_planes;
-#[cfg(feature = "bench")]
-pub mod limit;
-#[cfg(feature = "bench")]
-pub mod luma;
-#[cfg(feature = "bench")]
-pub mod mv;
-#[cfg(feature = "bench")]
-pub mod mv_frame;
-#[cfg(feature = "bench")]
-pub mod mv_gof;
-#[cfg(feature = "bench")]
-pub mod mv_plane;
-#[cfg(feature = "bench")]
-pub mod overlaps;
-#[cfg(feature = "bench")]
-pub mod pad;
-#[cfg(feature = "bench")]
-pub mod params;
-#[cfg(feature = "bench")]
-pub mod plane_of_blocks;
-#[cfg(feature = "bench")]
-pub mod reduce;
-#[cfg(feature = "bench")]
-pub mod refine;
-#[cfg(feature = "bench")]
-pub mod resize;
-#[cfg(feature = "bench")]
-pub mod sad;
-#[cfg(feature = "bench")]
-pub mod satd;
-#[cfg(feature = "bench")]
-pub mod util;
 
-#[cfg(not(feature = "bench"))]
-mod average;
-#[cfg(not(feature = "bench"))]
-mod copy;
-#[cfg(not(feature = "bench"))]
-mod dct;
-#[cfg(not(feature = "bench"))]
-mod degrain;
-#[cfg(not(feature = "bench"))]
-mod fake;
 #[cfg(not(feature = "bench"))]
 mod filters;
-#[cfg(not(feature = "bench"))]
-mod group_of_planes;
-#[cfg(not(feature = "bench"))]
-mod limit;
-#[cfg(not(feature = "bench"))]
-mod luma;
-#[cfg(not(feature = "bench"))]
-mod mv;
-#[cfg(not(feature = "bench"))]
-mod mv_frame;
-#[cfg(not(feature = "bench"))]
-mod mv_gof;
-#[cfg(not(feature = "bench"))]
-mod mv_plane;
-#[cfg(not(feature = "bench"))]
-mod overlaps;
-#[cfg(not(feature = "bench"))]
-mod pad;
-#[cfg(not(feature = "bench"))]
-mod params;
-#[cfg(not(feature = "bench"))]
-mod plane_of_blocks;
-#[cfg(not(feature = "bench"))]
-mod reduce;
-#[cfg(not(feature = "bench"))]
-mod refine;
-#[cfg(not(feature = "bench"))]
-mod resize;
-#[cfg(not(feature = "bench"))]
-mod sad;
-#[cfg(not(feature = "bench"))]
-mod satd;
-#[cfg(not(feature = "bench"))]
-mod util;
-
-mod simd;
 mod trace_support;
+pub mod util;
 
 pub const PLUGIN_IDENTIFIER: &str = "com.soichiro.zoomvtools";
 pub const PLUGIN_NAME: &str = "zoomvtools";

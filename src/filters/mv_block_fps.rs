@@ -258,8 +258,12 @@ impl<'core> BlockFPS<'core> {
         let super_pel = super_props.pel;
         let super_mode_yuv = super_props.mode_yuv;
         let super_levels = super_props.levels;
-        let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "BlockFPS", "mvbw")?;
-        let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "BlockFPS", "mvfw")?;
+        let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvbw, "BlockFPS", "mvbw",
+        )?;
+        let mvfw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvfw, "BlockFPS", "mvfw",
+        )?;
 
         validate_fps_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "BlockFPS")?;
 
@@ -927,7 +931,7 @@ impl<'core> BlockFPS<'core> {
             self.mvbw_data.y_ratio_uv,
             self.mvbw_data.bits_per_sample,
             src_strides_pixels,
-            self.super_clip.info().format,
+            self.super_clip.info().format.plane_count(),
         )?;
         let mut ref_gof = MVGroupOfFrames::new(
             self.super_levels,
@@ -941,7 +945,7 @@ impl<'core> BlockFPS<'core> {
             self.mvbw_data.y_ratio_uv,
             self.mvbw_data.bits_per_sample,
             ref_strides_pixels,
-            self.super_clip.info().format,
+            self.super_clip.info().format.plane_count(),
         )?;
         src_gof.update(src_strides_pixels);
         ref_gof.update(ref_strides_pixels);

@@ -2,6 +2,11 @@
 
 Zoomy MV tools, written in Rust.
 
+The repository is a Cargo workspace with two crates:
+
+- `zoomvtools`: reusable core library with no `vapoursynth` dependency
+- `vapoursynth-zoomvtools`: the VapourSynth plugin wrapper exposed as `core.zoomv.*`
+
 ## Why?
 
 - For fun and science

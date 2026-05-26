@@ -9,6 +9,8 @@ use std::num::NonZeroUsize;
 
 use crate::util::Pixel;
 
+pub const MAX_REFS_SIZE: usize = 12;
+
 pub type DegrainFn = unsafe fn(
     dest: *mut u8,
     dest_stride_bytes: NonZeroUsize,

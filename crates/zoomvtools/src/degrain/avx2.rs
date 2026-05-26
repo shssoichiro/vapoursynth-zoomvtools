@@ -5,7 +5,7 @@
 use std::mem::size_of;
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
-use crate::filters::MAX_REFS_SIZE;
+use crate::degrain::MAX_REFS_SIZE;
 #[cfg(test)]
 use crate::util::Pixel;
 use semisafe::slice::get as semisafe_get;

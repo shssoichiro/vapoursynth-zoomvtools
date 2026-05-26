@@ -57,7 +57,7 @@ src/filters/
 - Super-clip metadata: frame 0 properties (`Super_height`, `Super_hpad`, `Super_vpad`, `Super_pel`, `Super_modeyuv`, `Super_levels`). Consumers must validate before processing.
 - Vector-clip metadata: `MVTools_MVAnalysisData` (serialized `MVAnalysisData`) + `MVTools_vectors` (packed block vectors). Producers: Analyse/Recalculate. Consumers: Compensate/Recalculate.
 - Constructor-only metadata validation paths can rely on `MVTools_MVAnalysisData` alone; `MVTools_vectors` is only needed once runtime frame processing reads block vectors.
-- `MVAnalysisData` serialization: `bytes()` for write, `from_vector_clip()` for read, `scale_thscd()` for threshold scaling.
+- `MVAnalysisData` serialization lives in `crates/zoomvtools/src/analysis.rs`: `bytes()` / `from_bytes()` for raw payloads, `scale_thscd()` for threshold scaling. VapourSynth clip/property reads stay in wrapper helper `mv_analyse::read_mv_analysis_data_from_vector_clip(...)`.
 - Degrain uses generic `<RADIUS>` struct; Degrain1-6 are separate `make_filter_function!` registrations with different arg counts (`RADIUS * 2` mvbw/mvfw nodes).
 - `DepanEstimate` merges C Stage1/Stage2/Stage3 into one filter. `get_frame(n)` computes per-frame motion for `{n-1, n, n+1}` so Stage-3 scene-change gating can compare neighbor trust values.
 - `DepanEstimate show=True` draws only correlation for `k == n`. Secondary/right-window overlay is emitted only when `zoommax != 1.0`.

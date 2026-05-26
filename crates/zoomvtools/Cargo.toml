@@ -1,0 +1,41 @@
+[package]
+name = "zoomvtools"
+version = "1.0.1"
+edition = "2024"
+rust-version = "1.95"
+
+[lib]
+bench = false
+
+[dependencies]
+anyhow = "1.0.98"
+bitflags = "2.9.1"
+coz = { version = "0.1.3", optional = true }
+# TODO: Investigate pure-Rust alternatives
+# The fftw crate is unmaintained,
+# is using an old `thread_local` dependency with an open vulnerability,
+# and fails to build on Windows.
+# We use a fork that resolves these issues.
+fftw = { git = "https://github.com/shssoichiro/fftw", default-features = false }
+num-traits = "0.2.19"
+semisafe = "0.1.0"
+smallvec = "1.15.0"
+tracing = { version = "0.1.41", optional = true }
+
+[dev-dependencies]
+float-cmp = "0.10"
+pastey = "0.2.1"
+quickcheck = "1.0.3"
+quickcheck_macros = "1.1.0"
+rand = "0.10.1"
+rand_xoshiro = "0.8.0"
+
+[features]
+default = ["avx2", "avx512", "fftw/source"]
+avx2 = []
+avx512 = ["avx2"]
+system_fftw = ["fftw/system"]
+bench = []
+tracing = ["dep:tracing"]
+coz = ["dep:coz"]
+experimental = []

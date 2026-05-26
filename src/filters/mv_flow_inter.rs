@@ -93,8 +93,16 @@ impl<'core> FlowInter<'core> {
         ensure!(ml > 0.0, "FlowInter: ml must be greater than 0.");
 
         let (super_height, super_hpad, super_pel) = read_flow_super_props(super_clip, "FlowInter")?;
-        let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "FlowInter", "mvbw")?;
-        let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "FlowInter", "mvfw")?;
+        let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvbw,
+            "FlowInter",
+            "mvbw",
+        )?;
+        let mvfw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvfw,
+            "FlowInter",
+            "mvfw",
+        )?;
 
         validate_vector_pair(
             &mvbw_data,

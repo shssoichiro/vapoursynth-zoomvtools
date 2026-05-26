@@ -1,161 +1,54 @@
-mod block_functions;
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-mod cpu;
-mod fps;
-mod mask;
-mod math;
 mod plane;
-#[cfg(test)]
-mod tests;
 
-use semisafe::slice::get as semisafe_get;
-use semisafe::slice::get_mut as semisafe_get_mut;
-use std::{
-    fmt::Display,
-    mem::{ManuallyDrop, MaybeUninit},
-    num::NonZeroUsize,
-};
+use anyhow::Result;
+use std::mem::size_of;
+use vapoursynth::{frame::Frame, prelude::Component};
+use zoomvtools::frame::{FramePlanes, FramePlanesMut, PlaneRef};
 
-pub use block_functions::*;
-
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-pub use cpu::*;
-pub use fps::*;
-pub use mask::*;
-pub use math::*;
-use num_traits::{AsPrimitive, PrimInt};
 pub use plane::*;
-use vapoursynth::prelude::Component;
+pub use zoomvtools::frame::PlaneSizeTuple;
+#[allow(unused_imports)]
+pub use zoomvtools::util::{
+    BlockFunctions, FrameWindow, assume_init_vec, blend_plane, check_and_pad_mask_small,
+    frame_window, make_sad_mask_time, make_vector_occlusion_mask_time, median, output_num_frames,
+    reduce_fraction, resolve_target_fps, round_ties_to_even, select_block_functions, uninit_vec,
+    vs_bitblt,
+};
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[allow(unused_imports)]
+pub use zoomvtools::util::{has_avx2, has_avx512_skylake, has_avx512_znver5};
 
-/// Represents a pixel that can be `u8` or `u16`
-pub trait Pixel:
-    Component
-    + Copy
-    + Clone
-    + Default
-    + Send
-    + Sync
-    + PrimInt
-    + Display
-    + AsPrimitive<u16>
-    + AsPrimitive<u32>
-    + AsPrimitive<u64>
-    + AsPrimitive<i32>
-    + AsPrimitive<i64>
-    + 'static
-{
-    #[must_use]
-    #[allow(dead_code)]
-    fn from_u16_or_max_value(value: u16) -> Self;
+/// Root-crate pixel bound for VapourSynth adapters.
+pub trait Pixel: zoomvtools::util::Pixel + Component {}
 
-    #[must_use]
-    fn from_u32_or_max_value(value: u32) -> Self;
-}
+impl<T> Pixel for T where T: zoomvtools::util::Pixel + Component {}
 
-impl<T> Pixel for T
-where
-    T: Component
-        + Copy
-        + Clone
-        + Default
-        + Send
-        + Sync
-        + PrimInt
-        + Display
-        + AsPrimitive<u16>
-        + AsPrimitive<u32>
-        + AsPrimitive<u64>
-        + AsPrimitive<i32>
-        + AsPrimitive<i64>
-        + 'static,
-{
-    #[inline(always)]
-    fn from_u16_or_max_value(value: u16) -> Self {
-        Self::from(value).unwrap_or_else(|| {
-            // If conversion fails (shouldn't happen with our inputs), fallback to max
-            Self::max_value()
-        })
+pub fn frame_planes<'a, T: Component>(
+    frame: &'a Frame,
+    plane_count: usize,
+) -> Result<FramePlanes<'a, T>> {
+    let mut planes = [None, None, None];
+    for (plane, slot) in planes.iter_mut().enumerate().take(plane_count) {
+        *slot = Some(PlaneRef::new(plane_with_padding::<T>(frame, plane)?));
     }
+    Ok(FramePlanes::new(planes))
+}
 
-    #[inline(always)]
-    fn from_u32_or_max_value(value: u32) -> Self {
-        Self::from(value).unwrap_or_else(|| {
-            // If conversion fails (shouldn't happen with our inputs), fallback to max
-            Self::max_value()
-        })
+pub fn frame_planes_mut<'a, T: Component>(
+    frame: &'a mut Frame,
+    plane_count: usize,
+) -> Result<FramePlanesMut<'a, T>> {
+    let mut planes: [Option<&'a mut [T]>; 3] = [None, None, None];
+    for (plane, slot) in planes.iter_mut().enumerate().take(plane_count) {
+        let data_ptr = frame.data_ptr_mut(plane);
+        let stride = frame.stride(plane);
+        let height = frame.height(plane);
+        let bytes_per_pixel = size_of::<T>();
+        // SAFETY: Each VapourSynth plane is a distinct allocation. We materialize one mutable
+        // slice per plane and store them without aliasing across plane indices.
+        *slot = Some(unsafe {
+            std::slice::from_raw_parts_mut(data_ptr.cast::<T>(), stride * height / bytes_per_pixel)
+        });
     }
+    Ok(FramePlanesMut::new(planes))
 }
-
-/// Performs optimized bit block transfer (bitblt) between pixel buffers.
-///
-/// This function efficiently copies pixel data from a source buffer to a destination
-/// buffer, handling different stride sizes and memory layouts. It includes an
-/// optimization for the common case where both buffers have matching strides that
-/// equal the row size, allowing for a single bulk copy operation.
-///
-/// The function is particularly useful for copying image data between buffers with
-/// different padding or when extracting rectangular regions from larger images.
-/// It handles the complexity of different row strides automatically.
-///
-/// # Parameters
-/// - `dest`: Destination buffer to copy pixels into
-/// - `dest_stride`: Number of pixels per row in the destination buffer (including padding)
-/// - `src`: Source buffer to copy pixels from
-/// - `src_stride`: Number of pixels per row in the source buffer (including padding)
-/// - `row_size`: Number of pixels to copy per row (the actual image width)
-/// - `height`: Number of rows to copy (the image height)
-///
-/// # Performance
-/// - **Fast path**: When `src_stride == dest_stride == row_size`, uses single bulk copy
-/// - **Standard path**: Copies row by row when strides differ, handling padding correctly
-#[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
-pub fn vs_bitblt<T: Pixel>(
-    dest: &mut [T],
-    dest_stride_pixels: NonZeroUsize,
-    src: &[T],
-    src_stride_pixels: NonZeroUsize,
-    row_size: NonZeroUsize,
-    height: NonZeroUsize,
-) {
-    let height = height.get();
-    let row_size = row_size.get();
-    let src_stride = src_stride_pixels.get();
-    let dest_stride = dest_stride_pixels.get();
-
-    if src_stride == dest_stride && src_stride == row_size {
-        // Fast path: single copy when strides match row size
-        semisafe_get_mut(dest, ..row_size * height)
-            .copy_from_slice(semisafe_get(src, ..row_size * height));
-    } else {
-        // Copy row by row when strides differ
-        for i in 0..height {
-            let src_start = i * src_stride;
-            let dest_start = i * dest_stride;
-            semisafe_get_mut(semisafe_get_mut(dest, dest_start..), ..row_size)
-                .copy_from_slice(semisafe_get(semisafe_get(src, src_start..), ..row_size));
-        }
-    }
-}
-
-#[inline(always)]
-#[must_use]
-pub(crate) fn uninit_vec<T>(len: usize) -> Vec<MaybeUninit<T>> {
-    let mut values = Vec::with_capacity(len);
-    // SAFETY: `MaybeUninit<T>` may be left uninitialized until callers write every slot.
-    unsafe { values.set_len(len) };
-    values
-}
-
-#[inline(always)]
-#[must_use]
-pub(crate) unsafe fn assume_init_vec<T>(values: Vec<MaybeUninit<T>>) -> Vec<T> {
-    let mut values = ManuallyDrop::new(values);
-    let ptr = values.as_mut_ptr().cast::<T>();
-    let len = values.len();
-    let cap = values.capacity();
-
-    // SAFETY: Caller guarantees all elements have been initialized.
-    unsafe { Vec::from_raw_parts(ptr, len, cap) }
-}
-
-pub type PlaneSizeTuple = (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>);

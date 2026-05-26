@@ -2,8 +2,8 @@
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
 use crate::{
+    analysis::MVAnalysisData,
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::MVAnalysisData,
     mv::MotionVector,
     params::{MotionFlags, Subpel},
 };

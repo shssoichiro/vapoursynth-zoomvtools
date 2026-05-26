@@ -33,7 +33,11 @@ impl<'core> SCDetection<'core> {
         let info = clip.info();
         let mut thscd1 = thscd1.map_or(MV_DEFAULT_SCD1, |scd| scd as u64);
         let mut thscd2 = thscd2.map_or(MV_DEFAULT_SCD2, |scd| scd as u64);
-        let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "SCDetection", "vectors")?;
+        let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &vectors,
+            "SCDetection",
+            "vectors",
+        )?;
         vectors_data.scale_thscd(&mut thscd1, &mut thscd2, "SCDetection")?;
 
         Ok(Self {

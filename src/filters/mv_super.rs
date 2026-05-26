@@ -321,7 +321,7 @@ impl<'core> Super<'core> {
             // SAFETY: BPP can never be zero
             unsafe { NonZeroU8::new_unchecked(self.format.bits_per_sample()) },
             dest_pitch,
-            self.format,
+            self.format.plane_count(),
         )?;
 
         for plane in 0..self.format.plane_count() {
@@ -341,8 +341,10 @@ impl<'core> Super<'core> {
         }
 
         let planes = [MVPlaneSet::YPLANE, MVPlaneSet::UPLANE, MVPlaneSet::VPLANE];
-        src_gof.reduce::<T>(mode_yuv, self.rfilter, &mut dest);
-        src_gof.pad::<T>(mode_yuv, &mut dest);
+        let mut dest_frame =
+            crate::util::frame_planes_mut::<T>(&mut dest, self.format.plane_count())?;
+        src_gof.reduce::<T>(mode_yuv, self.rfilter, &mut dest_frame);
+        src_gof.pad::<T>(mode_yuv, &mut dest_frame);
 
         if let Some(pel_clip) = src_pel.as_ref() {
             let src_frames = semisafe_get_mut(&mut src_gof.frames, 0);
@@ -366,7 +368,9 @@ impl<'core> Super<'core> {
                 }
             }
         } else {
-            src_gof.refine::<T>(mode_yuv, self.sharp, &mut dest);
+            let mut dest_frame =
+                crate::util::frame_planes_mut::<T>(&mut dest, self.format.plane_count())?;
+            src_gof.refine::<T>(mode_yuv, self.sharp, &mut dest_frame);
         }
 
         if n == 0 {

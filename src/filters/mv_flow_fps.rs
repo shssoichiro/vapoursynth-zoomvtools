@@ -104,8 +104,12 @@ impl<'core> FlowFPS<'core> {
         ensure!(ml > 0.0, "FlowFPS: ml must be greater than 0.");
 
         let (super_height, super_hpad, super_pel) = read_flow_super_props(super_clip, "FlowFPS")?;
-        let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "FlowFPS", "mvbw")?;
-        let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "FlowFPS", "mvfw")?;
+        let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvbw, "FlowFPS", "mvbw",
+        )?;
+        let mvfw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvfw, "FlowFPS", "mvfw",
+        )?;
 
         validate_fps_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "FlowFPS")?;
 

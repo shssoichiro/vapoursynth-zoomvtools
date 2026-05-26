@@ -87,7 +87,9 @@ impl<'core> Mask<'core> {
             "Mask: ysc must be between 0 and 255 (inclusive)."
         );
 
-        let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "Mask", "vectors")?;
+        let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &vectors, "Mask", "vectors",
+        )?;
         vectors_data.scale_thscd(&mut thscd1, &mut thscd2, "Mask")?;
 
         let mask_norm_factor = 1.0 / ml;

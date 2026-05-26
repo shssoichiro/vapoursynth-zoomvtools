@@ -8,8 +8,9 @@ use vapoursynth::{
     core::CoreRef,
     frame::{FrameRef, FrameRefMut},
     prelude::Property,
-    video_info::{Framerate, VideoInfo},
+    video_info::{Framerate as VsFramerate, VideoInfo},
 };
+use zoomvtools::video::Framerate;
 
 use crate::{
     filters::{MVAnalysisData, validation_common::validate_vector_pair},
@@ -20,7 +21,7 @@ use crate::{
 };
 
 pub(crate) struct OutputTiming {
-    pub(crate) framerate: Framerate,
+    pub(crate) framerate: VsFramerate,
     pub(crate) num_frames: usize,
     pub(crate) fa: u64,
     pub(crate) fb: u64,
@@ -37,13 +38,20 @@ pub(crate) fn validate_fps_vector_pair(
 }
 
 pub(crate) fn resolve_output_timing(
-    source_fps: Framerate,
+    source_fps: VsFramerate,
     source_num_frames: usize,
     requested_num: i64,
     requested_den: i64,
     filter_name: &str,
 ) -> Result<OutputTiming> {
-    let (target_num, target_den) = resolve_target_fps(source_fps, requested_num, requested_den)?;
+    let (target_num, target_den) = resolve_target_fps(
+        Framerate {
+            numerator: source_fps.numerator,
+            denominator: source_fps.denominator,
+        },
+        requested_num,
+        requested_den,
+    )?;
     let fa = target_den
         .checked_mul(source_fps.numerator)
         .ok_or_else(|| anyhow!("{filter_name}: fps ratio overflow."))?;
@@ -53,7 +61,7 @@ pub(crate) fn resolve_output_timing(
     let (fa, fb) = reduce_fraction(fa, fb);
 
     Ok(OutputTiming {
-        framerate: Framerate {
+        framerate: VsFramerate {
             numerator: target_num,
             denominator: target_den,
         },
@@ -64,13 +72,20 @@ pub(crate) fn resolve_output_timing(
 }
 
 pub(crate) fn resolve_flow_fps_output_timing(
-    source_fps: Framerate,
+    source_fps: VsFramerate,
     source_num_frames: usize,
     requested_num: i64,
     requested_den: i64,
     filter_name: &str,
 ) -> Result<OutputTiming> {
-    let (target_num, target_den) = resolve_target_fps(source_fps, requested_num, requested_den)?;
+    let (target_num, target_den) = resolve_target_fps(
+        Framerate {
+            numerator: source_fps.numerator,
+            denominator: source_fps.denominator,
+        },
+        requested_num,
+        requested_den,
+    )?;
     let fa = target_den
         .checked_mul(source_fps.numerator)
         .ok_or_else(|| anyhow!("{filter_name}: fps ratio overflow."))?;
@@ -87,7 +102,7 @@ pub(crate) fn resolve_flow_fps_output_timing(
     .map_err(|_| anyhow!("{filter_name}: output frame count overflow."))?;
 
     Ok(OutputTiming {
-        framerate: Framerate {
+        framerate: VsFramerate {
             numerator: target_num,
             denominator: target_den,
         },
@@ -98,7 +113,7 @@ pub(crate) fn resolve_flow_fps_output_timing(
 }
 
 pub(crate) fn output_duration(
-    framerate: Property<Framerate>,
+    framerate: Property<VsFramerate>,
     filter_name: &str,
 ) -> Result<(i64, i64)> {
     let framerate = match framerate {
@@ -116,7 +131,7 @@ pub(crate) fn output_duration(
 
 pub(crate) fn set_duration_props<'core>(
     frame: &mut FrameRefMut<'core>,
-    framerate: Property<Framerate>,
+    framerate: Property<VsFramerate>,
     filter_name: &str,
 ) -> Result<()> {
     let (duration_num, duration_den) = output_duration(framerate, filter_name)?;
@@ -129,7 +144,7 @@ pub(crate) fn set_duration_props<'core>(
 pub(crate) fn copy_with_duration_props<'core>(
     core: CoreRef<'core>,
     src: &FrameRef<'core>,
-    framerate: Property<Framerate>,
+    framerate: Property<VsFramerate>,
     filter_name: &str,
 ) -> Result<FrameRef<'core>> {
     let mut frame = FrameRefMut::copy_of(core, src);

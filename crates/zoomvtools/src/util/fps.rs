@@ -4,9 +4,11 @@ mod tests;
 use anyhow::{Result, anyhow, ensure};
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
-use vapoursynth::video_info::Framerate;
 
-use crate::util::{Pixel, reduce_fraction};
+use crate::{
+    util::{Pixel, reduce_fraction},
+    video::Framerate,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FrameWindow {

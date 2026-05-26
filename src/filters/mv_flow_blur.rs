@@ -163,8 +163,12 @@ impl<'core> FlowBlur<'core> {
         // chooses implementation internally and has no exposed optimization switch.
 
         let (super_height, super_hpad, super_pel) = read_flow_super_props(&super_clip, "FlowBlur")?;
-        let mvbw_data = MVAnalysisData::from_vector_clip(&mvbw, "FlowBlur", "mvbw")?;
-        let mvfw_data = MVAnalysisData::from_vector_clip(&mvfw, "FlowBlur", "mvfw")?;
+        let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvbw, "FlowBlur", "mvbw",
+        )?;
+        let mvfw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &mvfw, "FlowBlur", "mvfw",
+        )?;
 
         validate_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "FlowBlur")?;
 

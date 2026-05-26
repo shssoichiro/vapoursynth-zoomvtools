@@ -22,12 +22,10 @@ mod mv_sc_detection;
 mod mv_super;
 mod validation_common;
 
-pub use mv_analyse::{Analyse, MVAnalysisData};
+pub use mv_analyse::Analyse;
 pub use mv_block_fps::BlockFPS;
 pub use mv_compensate::Compensate;
 pub use mv_degrain::Degrain;
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-pub use mv_degrain::MAX_REFS_SIZE;
 pub use mv_finest::Finest;
 pub use mv_flow::Flow;
 pub use mv_flow_blur::FlowBlur;
@@ -37,3 +35,4 @@ pub use mv_mask::Mask;
 pub use mv_recalculate::Recalculate;
 pub use mv_sc_detection::SCDetection;
 pub use mv_super::Super;
+pub use zoomvtools::analysis::MVAnalysisData;

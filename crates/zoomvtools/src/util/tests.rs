@@ -2,7 +2,9 @@
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
-use super::*;
+use std::num::NonZeroUsize;
+
+use crate::util::{assume_init_vec, uninit_vec, vs_bitblt};
 
 #[test]
 fn vs_bitblt_same_stride() {

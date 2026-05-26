@@ -1707,9 +1707,7 @@ version = "1.0.1"
 dependencies = [
  "anyhow",
  "bitflags",
- "coz",
  "criterion",
- "fftw",
  "float-cmp",
  "itertools 0.14.0",
  "num-traits",
@@ -1725,6 +1723,7 @@ dependencies = [
  "tracing-perfetto",
  "tracing-subscriber",
  "vapoursynth",
+ "zoomvtools",
 ]
 
 [[package]]
@@ -2195,6 +2194,26 @@ name = "zmij"
 version = "1.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
+
+[[package]]
+name = "zoomvtools"
+version = "1.0.1"
+dependencies = [
+ "anyhow",
+ "bitflags",
+ "coz",
+ "fftw",
+ "float-cmp",
+ "num-traits",
+ "pastey",
+ "quickcheck",
+ "quickcheck_macros",
+ "rand 0.10.1",
+ "rand_xoshiro",
+ "semisafe",
+ "smallvec",
+ "tracing",
+]
 
 [[package]]
 name = "zopfli"

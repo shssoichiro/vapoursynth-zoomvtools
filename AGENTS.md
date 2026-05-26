@@ -6,31 +6,30 @@
 
 ## OVERVIEW
 
-VapourSynth motion vector estimation plugin. Rust rewrite of MVTools for video super-resolution and motion analysis. Core stack: Rust, VapourSynth API, AVX2 SIMD. Edition 2024, MSRV 1.95.
+Cargo workspace with two crates:
+- `crates/zoomvtools`: reusable core library with no `vapoursynth` dependency
+- root `vapoursynth-zoomvtools`: thin VapourSynth plugin wrapper and E2E test target
+
+Core stack: Rust, VapourSynth API at the wrapper boundary, AVX2 SIMD. Edition 2024, MSRV 1.95.
 
 ## STRUCTURE
 
 ```
 vapoursynth-zoomvtools/
+├── crates/
+│   └── zoomvtools/
+│       ├── src/lib.rs      # Core library entry and re-exports
+│       ├── src/frame.rs    # Host-neutral frame-plane views
+│       ├── src/analysis.rs # Vector metadata serialization and constants
+│       ├── src/util.rs     # Core Pixel trait, dispatch, math, CPU gating
+│       ├── src/util/       # Core utility submodules and tests
+│       └── src/...         # Core SIMD/search/reduce/refine implementation
 ├── src/
-│   ├── lib.rs              # Plugin entry, filter exports, clippy config (123 lines)
-│   ├── filters/            # VapourSynth filters (Super, Analyse, Compensate, Recalculate, Degrain1-6, Mask, Flow, FlowBlur, FlowInter, BlockFPS, FlowFPS, Finest, DepanEstimate)
-│   ├── util/               # SIMD utilities, Pixel trait, BlockFunctions dispatch, CPU gating
-│   ├── reduce/             # Downsampling filters (5 algorithms: average, triangle, bilinear, quadratic, cubic)
-│   ├── refine/             # Sub-pixel interpolation (3 algorithms: bilinear, bicubic, wiener)
-│   ├── sad/                # Sum of Absolute Differences kernels
-│   ├── satd/               # Sum of Absolute Transformed Differences kernels
-│   ├── degrain/            # Temporal denoising implementations
-│   ├── dct/                # DCT via FFTW (R2RPlan32, DctHelper)
-│   ├── overlaps/           # Overlap windowing (cosine-squared, 9-window variants)
-│   ├── resize/             # Vector-field resizer (SimpleResize, table-driven)
-│   ├── luma/               # Luma sum kernels
-│   ├── limit/              # Vector limit clamping
-│   ├── pad/                # Frame padding
-│   ├── average/            # 2-pixel averaging
-│   ├── fake/               # Test doubles (mirrors plane_of_blocks, group_of_planes, block_data)
-│   ├── plane_of_blocks.rs  # Core motion search engine (3200+ lines)
-│   └── ...
+│   ├── lib.rs              # VapourSynth plugin entry and filter registration
+│   ├── filters/            # VapourSynth wrappers (Super, Analyse, Compensate, Recalculate, Degrain1-6, Mask, Flow, FlowBlur, FlowInter, BlockFPS, FlowFPS, Finest)
+│   ├── util.rs             # VapourSynth-specific adapter utilities and core re-exports
+│   ├── util/plane.rs       # VapourSynth plane access helpers
+│   └── trace_support.rs    # Plugin-scoped Perfetto dispatch wrapper
 ├── benches/                # Criterion benchmarks (20 files, harness=false)
 ├── tests/                  # E2E tests vs C MVTools (feature-gated)
 ├── scripts/                # Python hyperfine benchmark scripts
@@ -41,10 +40,10 @@ vapoursynth-zoomvtools/
 
 | Task              | Location                                        | Notes                                           |
 | ----------------- | ----------------------------------------------- | ----------------------------------------------- |
-| Add filter        | `src/filters/`, `src/lib.rs`                    | Follow `make_filter_function!` macro patterns   |
-| Motion algorithms | `src/plane_of_blocks.rs`                        | Search patterns, predictors, DCT modes          |
-| SIMD optimization | `src/{sad,satd,degrain,reduce,refine}/`         | `rust.rs` + `avx2.rs` pattern, runtime dispatch |
-| Multi-resolution  | `src/mv_plane.rs`, `src/reduce/`, `src/refine/` | Pyramid levels, sub-pixel                       |
+| Add filter        | `src/filters/`, `src/lib.rs`                    | Keep wrapper logic in root; reuse `zoomvtools` core APIs |
+| Motion algorithms | `crates/zoomvtools/src/plane_of_blocks.rs`                        | Shared core search engine |
+| SIMD optimization | `crates/zoomvtools/src/{sad,satd,degrain,reduce,refine}/`         | Core SIMD kernels          |
+| Multi-resolution  | `crates/zoomvtools/src/mv_plane.rs`, `crates/zoomvtools/src/reduce/`, `crates/zoomvtools/src/refine/` | Shared core modules owned by `zoomvtools`       |
 | FPS filters       | `src/filters/mv_block_fps.rs`, `mv_flow_fps.rs` | Frame rate conversion with motion interpolation |
 | Flow filters      | `src/filters/mv_flow{,_blur,_inter}.rs`         | Optical flow-based operations                   |
 | DCT search        | `src/dct/`, `src/plane_of_blocks.rs`            | FFTW-based DCT, modes 3-4                       |
@@ -57,17 +56,18 @@ vapoursynth-zoomvtools/
 
 | Symbol            | Type   | File                          | Role                                   |
 | ----------------- | ------ | ----------------------------- | -------------------------------------- |
-| `PlaneOfBlocks`   | struct | `src/plane_of_blocks.rs`      | Core motion search engine              |
+| `PlaneOfBlocks`   | struct | `crates/zoomvtools/src/plane_of_blocks.rs`      | Core motion search engine |
 | `Super`           | filter | `src/filters/mv_super.rs`     | Multi-resolution pyramid creation      |
 | `Analyse`         | filter | `src/filters/mv_analyse.rs`   | Motion vector estimation               |
-| `MVGroupOfFrames` | struct | `src/mv_gof.rs`               | Temporal frame management              |
-| `Pixel`           | trait  | `src/util.rs`                 | Generic u8/u16 pixel abstraction       |
-| `SearchType`      | enum   | `src/params.rs`               | Algorithm selection (Hex2, UMH, etc.)  |
-| `BlockFunctions`  | struct | `src/util/block_functions.rs` | Per-block function pointer dispatch    |
-| `MVAnalysisData`  | struct | `src/filters/mv_analyse.rs`   | Serialized vector clip metadata        |
-| `DctHelper`       | struct | `src/dct.rs`                  | FFTW-based DCT via R2RPlan32           |
-| `OverlapWindows`  | struct | `src/overlaps.rs`             | 9-window cosine-squared overlap system |
-| `SimpleResize`    | struct | `src/resize.rs`               | Table-driven vector-field resizer      |
+| `MVGroupOfFrames` | struct | `crates/zoomvtools/src/mv_gof.rs`               | Temporal frame management              |
+| `Pixel`           | trait  | `crates/zoomvtools/src/util.rs` | Core u8/u16 pixel abstraction        |
+| `SearchType`      | enum   | `crates/zoomvtools/src/params.rs`               | Algorithm selection (Hex2, UMH, etc.)  |
+| `BlockFunctions`  | struct | `crates/zoomvtools/src/util/block_functions.rs` | Per-block function pointer dispatch    |
+| `MVAnalysisData`  | struct | `crates/zoomvtools/src/analysis.rs` | Serialized vector clip metadata   |
+| `FramePlanes`     | struct | `crates/zoomvtools/src/frame.rs` | Host-neutral frame view abstraction |
+| `DctHelper`       | struct | `crates/zoomvtools/src/dct.rs`                  | FFTW-based DCT via R2RPlan32           |
+| `OverlapWindows`  | struct | `crates/zoomvtools/src/overlaps.rs`             | 9-window cosine-squared overlap system |
+| `SimpleResize`    | struct | `crates/zoomvtools/src/resize.rs`               | Table-driven vector-field resizer      |
 
 ## CONVENTIONS (DEVIATIONS FROM STANDARD RUST)
 
@@ -77,7 +77,7 @@ vapoursynth-zoomvtools/
 
 **Vector-field resize path:** `SimpleResize::resize()` is for `Pixel` component types (`u8`/`u16`). Signed motion vectors (`i16`) use `SimpleResize::resize_i16()` to preserve C-compatible vector clamping without relying on VapourSynth `Component` trait bounds.
 
-**Bench Feature Gate:** Modules declared twice in `lib.rs` - `pub mod` under `bench` feature, `mod` otherwise. Exposes internals for Criterion benchmarks. Applied to ~20 modules uniformly.
+**Workspace Split:** Root crate owns VapourSynth `Node`/`FrameRef`/property handling. `zoomvtools` owns algorithm/data-path code and must remain free of `vapoursynth` dependencies.
 
 **Debug-Checked Indexing:** Use `semisafe_get()`/`semisafe_get_mut()` from `src/util.rs` instead of indexing or `get_unchecked`. Bounds-checked in debug, unchecked in release. Enforced by clippy lint.
 
@@ -118,8 +118,8 @@ vapoursynth-zoomvtools/
 just install-debug
 
 # Run tests
-cargo test
-just install-debug && cargo test --features e2e
+cargo test --workspace
+just install-debug && cargo test -p vapoursynth-zoomvtools --features e2e
 
 # Pre-commit (fmt, clippy, clippy --tests, e2e, bench-build)
 just precommit

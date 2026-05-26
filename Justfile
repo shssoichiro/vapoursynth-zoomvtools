@@ -47,12 +47,12 @@ bench-build:
 
 # Pre-commit action to verify code quality
 precommit:
-    cargo fmt
-    cargo clippy -- -D warnings
-    cargo clippy --no-default-features -- -D warnings
-    cargo clippy --no-default-features --features avx2 -- -D warnings
-    cargo clippy -- -D warnings
-    cargo clippy --tests -- -D warnings
+    cargo fmt --all
+    cargo clippy --all -- -D warnings
+    cargo clippy --all --no-default-features -- -D warnings
+    cargo clippy --all --no-default-features --features avx2 -- -D warnings
+    cargo clippy --all -- -D warnings
+    cargo clippy --all --tests -- -D warnings
     just e2e
     just bench-build
 

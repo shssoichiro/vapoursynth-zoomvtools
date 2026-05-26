@@ -182,7 +182,11 @@ impl<'core> Recalculate<'core> {
         let pixel_max = (1u32 << info.format.bits_per_sample()) - 1;
         let th_sad = (th_sad as f64 * pixel_max as f64 / 255.0 + 0.5) as u64;
         let lambda = (lambda as f64 * pixel_max as f64 / 255.0 + 0.5) as u32;
-        let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "Recalculate", "vectors")?;
+        let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &vectors,
+            "Recalculate",
+            "vectors",
+        )?;
 
         // normalize threshold to block size
         let reference_block_size = 8 * 8;
@@ -352,141 +356,145 @@ impl<'core> Recalculate<'core> {
             fake_gop.update(mv_frame_props.get_data(PROP_VECTORS)?)?;
         }
 
-        let vectors =
-            if fake_gop.validity && nref >= 0 && (nref as usize) < self.node.info().num_frames {
-                let ref_ = self
-                    .node
-                    .get_frame_filter(context, nref as usize)
-                    .ok_or_else(|| anyhow!("Analyse: get_frame_filter ref past end of video"))?;
-                let ref_props = ref_.props();
-                let mut ref_top_field = match ref_props.get_int("_Field") {
-                    Ok(field) => field > 0,
-                    Err(_) if self.fields && self.tff.is_none() => {
-                        bail!(
-                            "Recalculate: _Field property not found in input frame. Therefore, \
+        let vectors = if fake_gop.validity
+            && nref >= 0
+            && (nref as usize) < self.node.info().num_frames
+        {
+            let ref_ = self
+                .node
+                .get_frame_filter(context, nref as usize)
+                .ok_or_else(|| anyhow!("Analyse: get_frame_filter ref past end of video"))?;
+            let ref_props = ref_.props();
+            let mut ref_top_field = match ref_props.get_int("_Field") {
+                Ok(field) => field > 0,
+                Err(_) if self.fields && self.tff.is_none() => {
+                    bail!(
+                        "Recalculate: _Field property not found in input frame. Therefore, \
                              you must pass tff argument."
-                        );
-                    }
-                    _ => false,
-                };
-
-                // if tff was passed, it overrides _Field.
-                if let Some(tff) = self.tff {
-                    ref_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
+                    );
                 }
-
-                let mut field_shift = 0;
-                if self.fields
-                    && self.analysis_data.pel > Subpel::Full
-                    && (self.analysis_data.delta_frame % 2) > 0
-                {
-                    // vertical shift of fields for fieldbased video at finest level pel2
-                    field_shift = if src_top_field && !ref_top_field {
-                        (u8::from(self.analysis_data.pel) as u32 / 2) as i32
-                    } else if ref_top_field && !src_top_field {
-                        -((u8::from(self.analysis_data.pel) as u32 / 2) as i32)
-                    } else {
-                        0
-                    };
-                }
-
-                let has_u_plane = self.super_mode_yuv.contains(MVPlaneSet::UPLANE);
-                let has_v_plane = self.super_mode_yuv.contains(MVPlaneSet::VPLANE);
-
-                let src_pitch = (
-                    // SAFETY: stride cannot be 0
-                    unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
-                    // SAFETY: stride cannot be 0
-                    has_u_plane.then(|| unsafe {
-                        NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
-                    }),
-                    // SAFETY: stride cannot be 0
-                    has_v_plane.then(|| unsafe {
-                        NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
-                    }),
-                );
-                let ref_pitch = (
-                    // SAFETY: stride cannot be 0
-                    unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
-                    // SAFETY: stride cannot be 0
-                    has_u_plane.then(|| unsafe {
-                        NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
-                    }),
-                    // SAFETY: stride cannot be 0
-                    has_v_plane.then(|| unsafe {
-                        NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
-                    }),
-                );
-                let mut src_gof = MVGroupOfFrames::new(
-                    self.super_levels,
-                    self.analysis_data.width,
-                    self.analysis_data.height,
-                    self.super_pel,
-                    self.super_hpad,
-                    self.super_vpad,
-                    self.super_mode_yuv,
-                    self.analysis_data.x_ratio_uv,
-                    self.analysis_data.y_ratio_uv,
-                    self.analysis_data.bits_per_sample,
-                    src_pitch,
-                    self.info.format,
-                )?;
-                let mut ref_gof = MVGroupOfFrames::new(
-                    self.super_levels,
-                    self.analysis_data.width,
-                    self.analysis_data.height,
-                    self.super_pel,
-                    self.super_hpad,
-                    self.super_vpad,
-                    self.super_mode_yuv,
-                    self.analysis_data.x_ratio_uv,
-                    self.analysis_data.y_ratio_uv,
-                    self.analysis_data.bits_per_sample,
-                    ref_pitch,
-                    self.info.format,
-                )?;
-
-                src_gof.update(src_pitch);
-                ref_gof.update(ref_pitch);
-
-                let dct_helper = if (1..=4).contains(&(self.dct_mode as _)) {
-                    Some(DctHelper::new(
-                        self.analysis_data.blk_size_x,
-                        self.analysis_data.blk_size_y,
-                        bit_depth,
-                    )?)
-                } else {
-                    None
-                };
-
-                let mut vectors = vector_fields.recalculate_mvs(
-                    &fake_gop,
-                    &src_gof,
-                    &src,
-                    &ref_gof,
-                    &ref_,
-                    self.search_type,
-                    self.search_param,
-                    self.lambda,
-                    self.penalty_new,
-                    field_shift,
-                    self.th_sad,
-                    dct_helper,
-                    self.dct_mode,
-                    self.smooth,
-                    self.meander,
-                )?;
-
-                if self.divide_extra != DivideMode::None {
-                    // make extra level with divided sublocks
-                    // with median (not estimated) motion
-                    vector_fields.extra_divide(&mut vectors);
-                }
-                vectors
-            } else {
-                // too close to the beginning or end to do anything
-                vector_fields.write_default_to_array()
+                _ => false,
             };
+
+            // if tff was passed, it overrides _Field.
+            if let Some(tff) = self.tff {
+                ref_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
+            }
+
+            let mut field_shift = 0;
+            if self.fields
+                && self.analysis_data.pel > Subpel::Full
+                && (self.analysis_data.delta_frame % 2) > 0
+            {
+                // vertical shift of fields for fieldbased video at finest level pel2
+                field_shift = if src_top_field && !ref_top_field {
+                    (u8::from(self.analysis_data.pel) as u32 / 2) as i32
+                } else if ref_top_field && !src_top_field {
+                    -((u8::from(self.analysis_data.pel) as u32 / 2) as i32)
+                } else {
+                    0
+                };
+            }
+
+            let has_u_plane = self.super_mode_yuv.contains(MVPlaneSet::UPLANE);
+            let has_v_plane = self.super_mode_yuv.contains(MVPlaneSet::VPLANE);
+
+            let src_pitch = (
+                // SAFETY: stride cannot be 0
+                unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
+                // SAFETY: stride cannot be 0
+                has_u_plane.then(|| unsafe {
+                    NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
+                }),
+                // SAFETY: stride cannot be 0
+                has_v_plane.then(|| unsafe {
+                    NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
+                }),
+            );
+            let ref_pitch = (
+                // SAFETY: stride cannot be 0
+                unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
+                // SAFETY: stride cannot be 0
+                has_u_plane.then(|| unsafe {
+                    NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
+                }),
+                // SAFETY: stride cannot be 0
+                has_v_plane.then(|| unsafe {
+                    NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
+                }),
+            );
+            let mut src_gof = MVGroupOfFrames::new(
+                self.super_levels,
+                self.analysis_data.width,
+                self.analysis_data.height,
+                self.super_pel,
+                self.super_hpad,
+                self.super_vpad,
+                self.super_mode_yuv,
+                self.analysis_data.x_ratio_uv,
+                self.analysis_data.y_ratio_uv,
+                self.analysis_data.bits_per_sample,
+                src_pitch,
+                self.info.format.plane_count(),
+            )?;
+            let mut ref_gof = MVGroupOfFrames::new(
+                self.super_levels,
+                self.analysis_data.width,
+                self.analysis_data.height,
+                self.super_pel,
+                self.super_hpad,
+                self.super_vpad,
+                self.super_mode_yuv,
+                self.analysis_data.x_ratio_uv,
+                self.analysis_data.y_ratio_uv,
+                self.analysis_data.bits_per_sample,
+                ref_pitch,
+                self.info.format.plane_count(),
+            )?;
+            let src_frame = crate::util::frame_planes::<T>(&src, self.info.format.plane_count())?;
+            let ref_frame = crate::util::frame_planes::<T>(&ref_, self.info.format.plane_count())?;
+
+            src_gof.update(src_pitch);
+            ref_gof.update(ref_pitch);
+
+            let dct_helper = if (1..=4).contains(&(self.dct_mode as _)) {
+                Some(DctHelper::new(
+                    self.analysis_data.blk_size_x,
+                    self.analysis_data.blk_size_y,
+                    bit_depth,
+                )?)
+            } else {
+                None
+            };
+
+            let mut vectors = vector_fields.recalculate_mvs(
+                &fake_gop,
+                &src_gof,
+                &src_frame,
+                &ref_gof,
+                &ref_frame,
+                self.search_type,
+                self.search_param,
+                self.lambda,
+                self.penalty_new,
+                field_shift,
+                self.th_sad,
+                dct_helper,
+                self.dct_mode,
+                self.smooth,
+                self.meander,
+            )?;
+
+            if self.divide_extra != DivideMode::None {
+                // make extra level with divided sublocks
+                // with median (not estimated) motion
+                vector_fields.extra_divide(&mut vectors);
+            }
+            vectors
+        } else {
+            // too close to the beginning or end to do anything
+            vector_fields.write_default_to_array()
+        };
 
         let mut dest = FrameRefMut::copy_of(core, &src);
         let mut dest_props = dest.props_mut();

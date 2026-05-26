@@ -101,7 +101,11 @@ impl<'core> Compensate<'core> {
         let super_mode_yuv = super_props.mode_yuv;
         let super_levels = super_props.levels;
 
-        let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "Compensate", "vectors")?;
+        let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &vectors,
+            "Compensate",
+            "vectors",
+        )?;
         let scd1_old = scd1;
         vectors_data.scale_thscd(&mut scd1, &mut scd2, "Compensate")?;
 
@@ -416,7 +420,7 @@ impl<'core> Compensate<'core> {
                 self.vectors_data.y_ratio_uv,
                 self.vectors_data.bits_per_sample,
                 ref_strides_pixels,
-                self.super_clip.info().format,
+                self.super_clip.info().format.plane_count(),
             )?;
             let mut src_gof = MVGroupOfFrames::new(
                 self.super_levels,
@@ -430,7 +434,7 @@ impl<'core> Compensate<'core> {
                 self.vectors_data.y_ratio_uv,
                 self.vectors_data.bits_per_sample,
                 src_strides_pixels,
-                self.super_clip.info().format,
+                self.super_clip.info().format.plane_count(),
             )?;
             ref_gof.update(ref_strides_pixels);
             src_gof.update(src_strides_pixels);

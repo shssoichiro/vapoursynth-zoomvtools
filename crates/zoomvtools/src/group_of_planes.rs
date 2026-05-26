@@ -6,11 +6,11 @@ use std::{
 use anyhow::{Result, anyhow};
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
-use vapoursynth::frame::Frame;
 
 use crate::{
     dct::DctHelper,
     fake::group_of_planes::FakeGroupOfPlanes,
+    frame::FramePlanes,
     mv::{MV_SIZE, MotionVector},
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MotionFlags, PenaltyScaling, SearchType, Subpel},
@@ -107,9 +107,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
     pub fn search_mvs(
         &mut self,
         src_gof: &MVGroupOfFrames,
-        src_frame_data: &Frame,
+        src_frame_data: &FramePlanes<'_, T>,
         ref_gof: &MVGroupOfFrames,
-        ref_frame_data: &Frame,
+        ref_frame_data: &FramePlanes<'_, T>,
         search_type: SearchType,
         search_type_coarse: SearchType,
         search_param: i32,
@@ -269,13 +269,13 @@ impl<T: Pixel> GroupOfPlanes<T> {
         feature = "tracing",
         tracing::instrument(skip_all, name = "group_of_planes::recalculate_mvs")
     )]
-    pub(crate) fn recalculate_mvs(
+    pub fn recalculate_mvs(
         &mut self,
         fake_gop: &FakeGroupOfPlanes,
         src_gof: &MVGroupOfFrames,
-        src_frame_data: &Frame,
+        src_frame_data: &FramePlanes<'_, T>,
         ref_gof: &MVGroupOfFrames,
-        ref_frame_data: &Frame,
+        ref_frame_data: &FramePlanes<'_, T>,
         search_type: SearchType,
         search_param: i32,
         lambda: u32,
@@ -438,7 +438,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
     }
 
     #[must_use]
-    pub(crate) fn write_default_to_array(&self) -> MvsOutput {
+    pub fn write_default_to_array(&self) -> MvsOutput {
         let array_size = self.get_array_size();
         let mut vectors = MvsOutput {
             validity: false,

@@ -6,7 +6,7 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
     core::CoreRef,
     format::{ColorFamily, Format, SampleType},
@@ -23,9 +23,25 @@ use crate::{
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
     util::Pixel,
 };
+pub use zoomvtools::analysis::{MVAnalysisData, PROP_MVANALYSISDATA, PROP_VECTORS};
 
-pub const PROP_MVANALYSISDATA: &str = "MVTools_MVAnalysisData";
-pub const PROP_VECTORS: &str = "MVTools_vectors";
+pub(crate) fn read_mv_analysis_data_from_vector_clip<'core>(
+    vectors: &Node<'core>,
+    filter_name: &str,
+    vector_name: &str,
+) -> Result<MVAnalysisData> {
+    let first_frame = match vectors.get_frame(0) {
+        Ok(frame) => frame,
+        Err(e) => {
+            bail!(
+                "{filter_name}: failed to retrieve first frame from {vector_name}. Error message: {e}"
+            );
+        }
+    };
+    let props = first_frame.props();
+    let data = props.get_data(PROP_MVANALYSISDATA)?;
+    MVAnalysisData::from_bytes(data, filter_name, vector_name)
+}
 
 #[derive(Debug)]
 pub struct Analyse<'core> {
@@ -80,248 +96,6 @@ pub struct Analyse<'core> {
     super_pel: Subpel,
     super_mode_yuv: MVPlaneSet,
     super_levels: usize,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct MVAnalysisData {
-    /// horizontal block size in pixels
-    pub blk_size_x: NonZeroUsize,
-    /// vertical block size in pixels
-    pub blk_size_y: NonZeroUsize,
-    /// pixel refinement of the motion estimation
-    pub pel: Subpel,
-    /// number of level for the hierarchal search
-    pub level_count: usize,
-    /// difference between the index of the reference and the index of the current frame
-    pub delta_frame: isize,
-    /// direction of the search ( forward / backward )
-    pub is_backward: bool,
-    /// diverse flags to set up the search
-    pub motion_flags: MotionFlags,
-    /// Width of the frame
-    pub width: NonZeroUsize,
-    /// Height of the frame
-    pub height: NonZeroUsize,
-    /// overlap block size
-    pub overlap_x: usize,
-    /// vertical overlap
-    pub overlap_y: usize,
-    /// number of blocks along X
-    pub blk_x: NonZeroUsize,
-    /// number of blocks along Y
-    pub blk_y: NonZeroUsize,
-    /// Number of bits per pixel
-    pub bits_per_sample: NonZeroU8,
-    /// ratio of luma plane height to chroma plane height
-    pub y_ratio_uv: NonZeroU8,
-    /// ratio of luma plane width to chroma plane width
-    pub x_ratio_uv: NonZeroU8,
-    /// Horizontal padding
-    pub h_padding: usize,
-    /// Vertical padding
-    pub v_padding: usize,
-}
-
-impl MVAnalysisData {
-    #[must_use]
-    pub(crate) fn bytes(&self) -> Vec<u8> {
-        let prop_data = MVAnalysisPropData::from(*self);
-        // SAFETY: We've added `repr(c)` to ensure a predictable size of the struct
-        unsafe {
-            // convert to vec to avoid lifetime issues
-            std::slice::from_raw_parts(
-                &prop_data as *const MVAnalysisPropData as *const u8,
-                std::mem::size_of::<MVAnalysisPropData>(),
-            )
-            .to_vec()
-        }
-    }
-
-    pub(crate) fn from_vector_clip<'core>(
-        vectors: &Node<'core>,
-        filter_name: &str,
-        vector_name: &str,
-    ) -> Result<Self> {
-        let first_frame = match vectors.get_frame(0) {
-            Ok(frame) => frame,
-            Err(e) => {
-                bail!(
-                    "{filter_name}: failed to retrieve first frame from {vector_name}. Error \
-                     message: {e}"
-                );
-            }
-        };
-        let props = first_frame.props();
-        let data = props.get_data(PROP_MVANALYSISDATA)?;
-        if data.len() != size_of::<MVAnalysisPropData>() {
-            bail!(
-                "{filter_name}: Property {PROP_MVANALYSISDATA} in first frame of {vector_name} \
-                 has wrong size"
-            );
-        }
-
-        // SAFETY: We verified the data is the correct size above
-        let data: MVAnalysisPropData =
-            unsafe { std::ptr::read_unaligned(data.as_ptr() as *const MVAnalysisPropData) };
-        Self::try_from(data)
-    }
-
-    pub fn scale_thscd(&self, thscd1: &mut u64, thscd2: &mut u64, filter_name: &str) -> Result<()> {
-        const MAX_SAD: u64 = 8 * 8 * 255;
-
-        if *thscd1 > MAX_SAD {
-            bail!("{filter_name}: thscd1 can be at most {MAX_SAD}");
-        }
-
-        const REFERENCE_BLOCK_SIZE: u64 = 8 * 8;
-        *thscd1 =
-            *thscd1 * (self.blk_size_x.get() * self.blk_size_y.get()) as u64 / REFERENCE_BLOCK_SIZE;
-        if self.motion_flags.contains(MotionFlags::USE_CHROMA_MOTION) {
-            *thscd1 += *thscd1 / (self.x_ratio_uv.get() * self.y_ratio_uv.get()) as u64 * 2;
-        }
-
-        let pixel_max = (1u64 << self.bits_per_sample.get()) - 1;
-        *thscd1 = ((*thscd1 as f64) * pixel_max as f64 / 255.0 + 0.5) as u64;
-        *thscd2 = *thscd2 * self.blk_x.get() as u64 * self.blk_y.get() as u64 / 256;
-
-        Ok(())
-    }
-
-    pub(crate) fn check_similarity(
-        &self,
-        other: &MVAnalysisData,
-        filter_name: &str,
-        name1: &str,
-        name2: &str,
-    ) -> Result<()> {
-        ensure!(
-            self.width == other.width,
-            "{filter_name}: {name1} and {name2} have different widths.",
-        );
-        ensure!(
-            self.height == other.height,
-            "{filter_name}: {name1} and {name2} have different heights."
-        );
-        ensure!(
-            self.blk_size_x == other.blk_size_x && self.blk_size_y == other.blk_size_y,
-            "{filter_name}: {name1} and {name2} have different block sizes."
-        );
-        ensure!(
-            self.pel == other.pel,
-            "{filter_name}: {name1} and {name2} have different pel precision."
-        );
-        ensure!(
-            self.overlap_x == other.overlap_x && self.overlap_y == other.overlap_y,
-            "{filter_name}: {name1} and {name2} have different overlap."
-        );
-        ensure!(
-            self.x_ratio_uv == other.x_ratio_uv,
-            "{filter_name}: {name1} and {name2} have different horizontal subsampling."
-        );
-        ensure!(
-            self.y_ratio_uv == other.y_ratio_uv,
-            "{filter_name}: {name1} and {name2} have different vertical subsampling."
-        );
-        ensure!(
-            self.bits_per_sample == other.bits_per_sample,
-            "{filter_name}: {name1} and {name2} have different bit depths."
-        );
-
-        Ok(())
-    }
-}
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-// This version of the struct maintains equivalent types to the C version
-struct MVAnalysisPropData {
-    pub magic_key: u32,
-    pub version: u32,
-    pub blk_size_x: u32,
-    pub blk_size_y: u32,
-    pub pel: u32,
-    pub level_count: u32,
-    pub delta_frame: i32,
-    pub is_backward: u32,
-    pub cpu_flags: u32,
-    pub motion_flags: u32,
-    pub width: u32,
-    pub height: u32,
-    pub overlap_x: u32,
-    pub overlap_y: u32,
-    pub blk_x: u32,
-    pub blk_y: u32,
-    pub bits_per_sample: u32,
-    pub y_ratio_uv: u32,
-    pub x_ratio_uv: u32,
-    pub h_padding: u32,
-    pub v_padding: u32,
-}
-
-impl From<MVAnalysisData> for MVAnalysisPropData {
-    fn from(value: MVAnalysisData) -> Self {
-        MVAnalysisPropData {
-            magic_key: 0,
-            version: 0,
-            blk_size_x: value.blk_size_x.get() as _,
-            blk_size_y: value.blk_size_y.get() as _,
-            pel: value.pel as _,
-            level_count: value.level_count as _,
-            delta_frame: value.delta_frame as _,
-            is_backward: value.is_backward as _,
-            cpu_flags: 0,
-            motion_flags: value.motion_flags.bits() as _,
-            width: value.width.get() as _,
-            height: value.height.get() as _,
-            overlap_x: value.overlap_x as _,
-            overlap_y: value.overlap_y as _,
-            blk_x: value.blk_x.get() as _,
-            blk_y: value.blk_y.get() as _,
-            bits_per_sample: value.bits_per_sample.get() as _,
-            y_ratio_uv: value.y_ratio_uv.get() as _,
-            x_ratio_uv: value.x_ratio_uv.get() as _,
-            h_padding: value.h_padding as _,
-            v_padding: value.v_padding as _,
-        }
-    }
-}
-
-impl TryFrom<MVAnalysisPropData> for MVAnalysisData {
-    type Error = anyhow::Error;
-
-    fn try_from(value: MVAnalysisPropData) -> Result<Self> {
-        // Untrusted data, so we have to check for NonZero
-        Ok(MVAnalysisData {
-            blk_size_x: NonZeroUsize::new(value.blk_size_x as _)
-                .ok_or_else(|| anyhow!("blk_size_x prop must not be 0"))?,
-            blk_size_y: NonZeroUsize::new(value.blk_size_y as _)
-                .ok_or_else(|| anyhow!("blk_size_y prop must not be 0"))?,
-            pel: Subpel::try_from(value.pel as i64)?,
-            level_count: value.level_count as _,
-            delta_frame: value.delta_frame as _,
-            is_backward: value.is_backward > 0,
-            motion_flags: MotionFlags::from_bits(value.motion_flags as _)
-                .ok_or_else(|| anyhow!("motion_flags prop contained an unexpected value"))?,
-            width: NonZeroUsize::new(value.width as _)
-                .ok_or_else(|| anyhow!("width prop must not be 0"))?,
-            height: NonZeroUsize::new(value.height as _)
-                .ok_or_else(|| anyhow!("height prop must not be 0"))?,
-            overlap_x: value.overlap_x as _,
-            overlap_y: value.overlap_y as _,
-            blk_x: NonZeroUsize::new(value.blk_x as _)
-                .ok_or_else(|| anyhow!("blk_x prop must not be 0"))?,
-            blk_y: NonZeroUsize::new(value.blk_y as _)
-                .ok_or_else(|| anyhow!("blk_y prop must not be 0"))?,
-            bits_per_sample: NonZeroU8::new(value.bits_per_sample as _)
-                .ok_or_else(|| anyhow!("bits_per_sample prop must not be 0"))?,
-            y_ratio_uv: NonZeroU8::new(value.y_ratio_uv as _)
-                .ok_or_else(|| anyhow!("y_ratio_uv prop must not be 0"))?,
-            x_ratio_uv: NonZeroU8::new(value.x_ratio_uv as _)
-                .ok_or_else(|| anyhow!("x_ratio_uv prop must not be 0"))?,
-            h_padding: value.h_padding as _,
-            v_padding: value.v_padding as _,
-        })
-    }
 }
 
 impl<'core> Analyse<'core> {
@@ -789,7 +563,7 @@ impl<'core> Analyse<'core> {
                 self.analysis_data.y_ratio_uv,
                 self.analysis_data.bits_per_sample,
                 src_pitch,
-                self.format,
+                self.format.plane_count(),
             )?;
             let ref_gof = MVGroupOfFrames::new(
                 self.super_levels,
@@ -803,14 +577,16 @@ impl<'core> Analyse<'core> {
                 self.analysis_data.y_ratio_uv,
                 self.analysis_data.bits_per_sample,
                 ref_pitch,
-                self.format,
+                self.format.plane_count(),
             )?;
+            let src_frame = crate::util::frame_planes::<T>(&src, self.format.plane_count())?;
+            let ref_frame = crate::util::frame_planes::<T>(&ref_, self.format.plane_count())?;
 
             let mut vectors = vector_fields.search_mvs(
                 &src_gof,
-                &src,
+                &src_frame,
                 &ref_gof,
-                &ref_,
+                &ref_frame,
                 self.search_type,
                 self.search_type_coarse,
                 self.search_param,

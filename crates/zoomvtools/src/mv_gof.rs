@@ -9,9 +9,9 @@ use anyhow::Result;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 use smallvec::SmallVec;
-use vapoursynth::{format::Format, frame::Frame};
 
 use crate::{
+    frame::FramePlanesMut,
     mv_frame::MVFrame,
     mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
@@ -44,7 +44,7 @@ impl MVGroupOfFrames {
         y_ratio_uv: NonZeroU8,
         bits_per_sample: NonZeroU8,
         pitch: PlaneSizeTuple,
-        format: Format,
+        plane_count: usize,
     ) -> Result<Self> {
         // SAFETY: Width must be at least the value of its ratio
         let chroma_width =
@@ -73,7 +73,7 @@ impl MVGroupOfFrames {
             let width_i = plane_width_luma(this.width[0], i, this.x_ratio_uv, this.hpad[0]);
             let height_i = plane_height_luma(this.height[0], i, this.y_ratio_uv, this.vpad[0]);
             let mut plane_offsets = SmallVec::with_capacity(3);
-            for plane_idx in 0..format.plane_count() {
+            for plane_idx in 0..plane_count {
                 if (yuv_mode.bits() & (1 << plane_idx)) == 0 {
                     continue;
                 }
@@ -119,7 +119,12 @@ impl MVGroupOfFrames {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_gof::reduce", fields(self.level_count))
     )]
-    pub fn reduce<T: Pixel>(&mut self, mode: MVPlaneSet, filter: ReduceFilter, frame: &mut Frame) {
+    pub fn reduce<T: Pixel>(
+        &mut self,
+        mode: MVPlaneSet,
+        filter: ReduceFilter,
+        frame: &mut FramePlanesMut<'_, T>,
+    ) {
         for i in 0..(self.level_count - 1) {
             let next_idx = i + 1;
             let source_frame = semisafe_get(&self.frames, i).clone();
@@ -137,7 +142,7 @@ impl MVGroupOfFrames {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_gof::pad")
     )]
-    pub fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut Frame) {
+    pub fn pad<T: Pixel>(&mut self, mode: MVPlaneSet, frame: &mut FramePlanesMut<'_, T>) {
         semisafe_get_mut(&mut self.frames, 0).pad::<T>(mode, frame);
     }
 
@@ -145,11 +150,16 @@ impl MVGroupOfFrames {
         feature = "tracing",
         tracing::instrument(skip_all, name = "mv_gof::refine")
     )]
-    pub fn refine<T: Pixel>(&mut self, mode: MVPlaneSet, subpel: SubpelMethod, frame: &mut Frame) {
+    pub fn refine<T: Pixel>(
+        &mut self,
+        mode: MVPlaneSet,
+        subpel: SubpelMethod,
+        frame: &mut FramePlanesMut<'_, T>,
+    ) {
         semisafe_get_mut(&mut self.frames, 0).refine::<T>(mode, subpel, frame);
     }
 
-    pub(crate) fn update(&mut self, src_pitch: PlaneSizeTuple) {
+    pub fn update(&mut self, src_pitch: PlaneSizeTuple) {
         let mut plane_offsets = [0; 3];
         for i in 0..self.level_count {
             for plane in 0..3 {

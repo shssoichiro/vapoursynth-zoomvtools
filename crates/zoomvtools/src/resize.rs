@@ -204,7 +204,7 @@ impl SimpleResize {
             fields(horizontal_vectors)
         )
     )]
-    pub(crate) fn resize_u8_to_vec(
+    pub fn resize_u8_to_vec(
         &self,
         dest_stride_pixels: NonZeroUsize,
         src: &[u8],
@@ -271,7 +271,7 @@ impl SimpleResize {
             fields(horizontal_vectors)
         )
     )]
-    pub(crate) fn resize_i16_to_vec(
+    pub fn resize_i16_to_vec(
         &self,
         dest_stride_pixels: NonZeroUsize,
         src: &[i16],

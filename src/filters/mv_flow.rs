@@ -176,7 +176,9 @@ impl<'core> Flow<'core> {
         );
 
         let (super_height, super_hpad, super_pel) = read_flow_super_props(&super_clip, "Flow")?;
-        let vectors_data = MVAnalysisData::from_vector_clip(&vectors, "Flow", "vectors")?;
+        let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
+            &vectors, "Flow", "vectors",
+        )?;
         vectors_data.scale_thscd(&mut thscd1, &mut thscd2, "Flow")?;
 
         let super_info = super_clip.info();

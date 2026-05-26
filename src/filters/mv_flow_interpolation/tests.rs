@@ -2,10 +2,11 @@
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
-use crate::{params::Subpel, tests::should_run};
+use crate::params::Subpel;
 
 use super::{flow_inter, flow_inter_extra, flow_inter_simple};
 
+#[allow(dead_code)]
 fn make_plane_u8(_width: usize, height: usize, stride: usize, pel: Subpel) -> (Vec<u8>, isize) {
     let pel_log = pel.log();
     let scaled_stride = stride << pel_log;
@@ -25,6 +26,7 @@ fn make_plane_u8(_width: usize, height: usize, stride: usize, pel: Subpel) -> (V
     (plane, origin_offset)
 }
 
+#[allow(dead_code)]
 fn make_plane_u16(_width: usize, height: usize, stride: usize, pel: Subpel) -> (Vec<u16>, isize) {
     let pel_log = pel.log();
     let scaled_stride = stride << pel_log;
@@ -45,6 +47,7 @@ fn make_plane_u16(_width: usize, height: usize, stride: usize, pel: Subpel) -> (
 }
 
 #[allow(clippy::type_complexity, reason = "test fixture")]
+#[allow(dead_code)]
 fn make_vectors_masks(
     width: usize,
     height: usize,
