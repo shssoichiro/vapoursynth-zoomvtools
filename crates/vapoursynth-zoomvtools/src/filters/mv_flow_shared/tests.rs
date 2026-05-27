@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
+use std::num::{NonZeroU8, NonZeroUsize};
+
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
     filters::MVAnalysisData,
@@ -8,11 +10,12 @@ use crate::{
     params::{MotionFlags, Subpel},
 };
 
-use super::{check_and_pad_small_vectors, make_vector_small_masks, vector_small_mask_y_to_uv};
+use super::{
+    build_flow_vector_geometry, check_and_pad_small_vectors, make_vector_small_masks,
+    vector_small_mask_y_to_uv,
+};
 
 fn fake_group_of_planes(blk_x: usize, blk_y: usize, vectors: &[(i32, i32)]) -> FakeGroupOfPlanes {
-    use std::num::{NonZeroU8, NonZeroUsize};
-
     assert_eq!(vectors.len(), blk_x * blk_y);
 
     let analysis_data = MVAnalysisData {
@@ -48,6 +51,29 @@ fn fake_group_of_planes(blk_x: usize, blk_y: usize, vectors: &[(i32, i32)]) -> F
     fake_gop
 }
 
+fn analysis_data_for_geometry() -> MVAnalysisData {
+    MVAnalysisData {
+        blk_size_x: NonZeroUsize::new(8).unwrap(),
+        blk_size_y: NonZeroUsize::new(8).unwrap(),
+        pel: Subpel::Full,
+        level_count: 1,
+        delta_frame: 1,
+        is_backward: false,
+        motion_flags: MotionFlags::empty(),
+        width: NonZeroUsize::new(17).unwrap(),
+        height: NonZeroUsize::new(10).unwrap(),
+        overlap_x: 2,
+        overlap_y: 2,
+        blk_x: NonZeroUsize::new(2).unwrap(),
+        blk_y: NonZeroUsize::new(2).unwrap(),
+        bits_per_sample: NonZeroU8::new(8).unwrap(),
+        y_ratio_uv: NonZeroU8::new(2).unwrap(),
+        x_ratio_uv: NonZeroU8::new(2).unwrap(),
+        h_padding: 0,
+        v_padding: 0,
+    }
+}
+
 #[test]
 fn make_vector_small_masks_supports_padded_output() {
     let fake_gop = fake_group_of_planes(2, 1, &[(3, -2), (7, 5)]);
@@ -69,4 +95,32 @@ fn check_and_pad_small_vectors_matches_c_edge_clamps() {
 fn vector_small_mask_y_to_uv_halves_when_ratio_is_two() {
     let y = vec![8i16, -6, 3, -1];
     assert_eq!(vector_small_mask_y_to_uv(&y, 2), vec![4, -3, 1, -1]);
+}
+
+#[test]
+fn build_flow_vector_geometry_pads_overlap_grid() {
+    let data = analysis_data_for_geometry();
+
+    let geometry = build_flow_vector_geometry(&data, true, "FlowFPS").unwrap();
+
+    assert_eq!(geometry.blk_x_padded.get(), 3);
+    assert_eq!(geometry.blk_y_padded.get(), 2);
+    assert_eq!(geometry.width_padded.get(), 20);
+    assert_eq!(geometry.height_padded.get(), 14);
+    assert_eq!(geometry.width_uv.get(), 8);
+    assert_eq!(geometry.height_uv.get(), 5);
+    assert_eq!(geometry.width_padded_uv.get(), 10);
+    assert_eq!(geometry.height_padded_uv.get(), 7);
+    assert_eq!(geometry.vector_pitch.get(), 32);
+    assert_eq!(geometry.vector_pitch_uv.get(), 16);
+    assert!(geometry.upsizer_uv.is_some());
+}
+
+#[test]
+fn build_flow_vector_geometry_can_skip_chroma_upsizer() {
+    let data = analysis_data_for_geometry();
+
+    let geometry = build_flow_vector_geometry(&data, false, "Flow").unwrap();
+
+    assert!(geometry.upsizer_uv.is_none());
 }

@@ -4,7 +4,6 @@ use anyhow::{Result, bail};
 use vapoursynth::{
     api::API,
     core::CoreRef,
-    format::{ColorFamily, SampleType},
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
@@ -19,7 +18,8 @@ use crate::{
         MVAnalysisData,
         mv_analyse::PROP_VECTORS,
         validation_common::{
-            SuperClipProps, read_super_clip_props, validate_vector_super_geometry_with_message,
+            SuperClipProps, constant_super_resolution, read_super_clip_props,
+            validate_standard_input, validate_vector_super_geometry_with_message,
         },
     },
     mv_gof::MVGroupOfFrames,
@@ -118,23 +118,7 @@ impl<'core> Compensate<'core> {
 
         let info = clip.info();
         let format = info.format;
-        let resolution = match info.resolution {
-            Property::Variable => {
-                bail!("Recalculate: variable resolution clips are not supported.")
-            }
-            Property::Constant(res) => res,
-        };
-        if format.bits_per_sample() > 16
-            || format.sample_type() != SampleType::Integer
-            || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
-            || format.sub_sampling_w() > 1
-            || format.sub_sampling_h() > 1
-        {
-            bail!(
-                "Compensate: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with \
-                 constant dimensions."
-            );
-        }
+        let resolution = validate_standard_input(info, "Compensate")?;
 
         let bytes_per_sample = format.bytes_per_sample() as usize;
         let dest_temp_stride_bytes =
@@ -149,12 +133,7 @@ impl<'core> Compensate<'core> {
         .expect("cannot be zero");
 
         let super_info = super_clip.info();
-        let super_resolution = match super_info.resolution {
-            Property::Variable => {
-                bail!("Recalculate: variable resolution clips are not supported.")
-            }
-            Property::Constant(res) => res,
-        };
+        let super_resolution = constant_super_resolution(&super_clip, "Compensate")?;
         let super_width = super_resolution.width;
         let super_props_for_geometry =
             SuperClipProps::geometry_only(super_height, super_hpad, super_pel);

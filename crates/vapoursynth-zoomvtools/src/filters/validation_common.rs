@@ -3,8 +3,13 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use anyhow::{Result, anyhow, ensure};
-use vapoursynth::node::Node;
+use anyhow::{Result, anyhow, bail, ensure};
+use vapoursynth::{
+    format::{ColorFamily, SampleType},
+    node::Node,
+    prelude::Property,
+    video_info::{Resolution, VideoInfo},
+};
 
 use crate::{
     filters::MVAnalysisData,
@@ -137,6 +142,45 @@ pub(crate) fn read_super_clip_props<'core>(
         mode_yuv,
         levels,
     })
+}
+
+pub(crate) fn standard_input_format_error(filter_name: &str) -> String {
+    format!(
+        "{filter_name}: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
+    )
+}
+
+pub(crate) fn validate_standard_input<'core>(
+    info: VideoInfo<'core>,
+    filter_name: &str,
+) -> Result<Resolution> {
+    let resolution = match info.resolution {
+        Property::Constant(resolution) => resolution,
+        Property::Variable => bail!(standard_input_format_error(filter_name)),
+    };
+
+    let format = info.format;
+    ensure!(
+        format.bits_per_sample() <= 16
+            && format.sample_type() == SampleType::Integer
+            && [ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
+            && format.sub_sampling_w() <= 1
+            && format.sub_sampling_h() <= 1,
+        "{}",
+        standard_input_format_error(filter_name)
+    );
+
+    Ok(resolution)
+}
+
+pub(crate) fn constant_super_resolution<'core>(
+    super_clip: &Node<'core>,
+    filter_name: &str,
+) -> Result<Resolution> {
+    match super_clip.info().resolution {
+        Property::Constant(resolution) => Ok(resolution),
+        Property::Variable => bail!("{filter_name}: super clip from mv.Super must be constant."),
+    }
 }
 
 pub(crate) fn validate_vector_pair(

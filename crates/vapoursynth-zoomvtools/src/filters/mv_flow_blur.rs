@@ -6,9 +6,8 @@ use std::{mem::size_of, num::NonZeroUsize};
 use anyhow::{Result, anyhow, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
-    format::{ColorFamily, SampleType},
+    format::ColorFamily,
     frame::{FrameRef, FrameRefMut},
-    map::OwnedMap,
     node::Node,
     plugins::{Filter, FrameContext},
     prelude::{API, Property},
@@ -16,12 +15,14 @@ use vapoursynth::{
 };
 
 use crate::{
-    PLUGIN_IDENTIFIER,
     fake::group_of_planes::FakeGroupOfPlanes,
     filters::{
         MVAnalysisData,
         mv_analyse::PROP_VECTORS,
-        validation_common::{SuperClipProps, validate_vector_pair, validate_vector_super_geometry},
+        validation_common::{
+            SuperClipProps, constant_super_resolution, validate_standard_input,
+            validate_vector_pair, validate_vector_super_geometry,
+        },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
     resize::SimpleResize,
@@ -31,7 +32,8 @@ use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
 use super::mv_flow_shared::{
-    make_vector_small_masks, read_flow_super_props, resize_vector_pair, vector_small_mask_y_to_uv,
+    finest_or_super, make_vector_small_masks, read_flow_super_props, read_flow_vector_pair_data,
+    resize_vector_pair, vector_small_mask_y_to_uv,
 };
 
 pub struct FlowBlur<'core> {
@@ -141,7 +143,7 @@ impl<'core> FlowBlur<'core> {
         api: API,
         core: CoreRef<'core>,
         clip: Node<'core>,
-        super_clip: Node<'core>,
+        super_clip: &Node<'core>,
         mvbw: Node<'core>,
         mvfw: Node<'core>,
         blur: Option<f64>,
@@ -162,49 +164,23 @@ impl<'core> FlowBlur<'core> {
         // RATIONALE: C forwards `opt` into `simpleInit`, but current Rust `SimpleResize`
         // chooses implementation internally and has no exposed optimization switch.
 
-        let (super_height, super_hpad, super_pel) = read_flow_super_props(&super_clip, "FlowBlur")?;
-        let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
-            &mvbw, "FlowBlur", "mvbw",
-        )?;
-        let mvfw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
-            &mvfw, "FlowBlur", "mvfw",
-        )?;
+        let (super_height, super_hpad, super_pel) = read_flow_super_props(super_clip, "FlowBlur")?;
+        let pair = read_flow_vector_pair_data(&mvbw, &mvfw, "FlowBlur")?;
+        let mvbw_data = pair.bw;
+        let mvfw_data = pair.fw;
 
         validate_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "FlowBlur")?;
 
         let info = clip.info();
         let format = info.format;
+        validate_standard_input(info, "FlowBlur")?;
 
-        if matches!(info.resolution, Property::Variable)
-            || format.bits_per_sample() > 16
-            || format.sample_type() != SampleType::Integer
-            || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
-            || format.sub_sampling_w() > 1
-            || format.sub_sampling_h() > 1
-        {
-            bail!(
-                "FlowBlur: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
-            );
-        }
-
-        let super_width = match super_clip.info().resolution {
-            Property::Variable => bail!("super clip from mv.Super must be constant"),
-            Property::Constant(resolution) => resolution.width,
-        };
+        let super_width = constant_super_resolution(super_clip, "FlowBlur")?.width;
 
         let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
         validate_vector_super_geometry(&mvbw_data, &super_props, super_width, None, "FlowBlur")?;
 
-        let finest = if mvbw_data.pel == Subpel::Full {
-            super_clip
-        } else {
-            let plugin = core
-                .get_plugin_by_id(PLUGIN_IDENTIFIER)?
-                .expect("our own plugin should exist");
-            let mut args = OwnedMap::new(api);
-            args.set_node("super_clip", &super_clip)?;
-            plugin.invoke("Finest", &args)?.get_video_node("clip")?
-        };
+        let finest = finest_or_super(api, core, super_clip, mvbw_data.pel)?;
 
         let x_ratio_uv = NonZeroUsize::from(mvbw_data.x_ratio_uv);
         let y_ratio_uv = NonZeroUsize::from(mvbw_data.y_ratio_uv);

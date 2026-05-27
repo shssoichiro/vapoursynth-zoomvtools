@@ -6,7 +6,6 @@ use smallvec::SmallVec;
 use vapoursynth::{
     api::API,
     core::CoreRef,
-    format::{ColorFamily, SampleType},
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
@@ -21,7 +20,8 @@ use crate::{
         MVAnalysisData,
         mv_analyse::PROP_VECTORS,
         validation_common::{
-            SuperClipProps, read_super_clip_props, validate_vector_pair_direction_and_ref_type,
+            SuperClipProps, constant_super_resolution, read_super_clip_props,
+            validate_standard_input, validate_vector_pair_direction_and_ref_type,
             validate_vector_super_geometry_with_message,
         },
     },
@@ -169,31 +169,9 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         let node = clip;
         let info = node.info();
         let format = info.format;
-        let resolution = match info.resolution {
-            Property::Variable => {
-                bail!("Degrain: variable resolution clips are not supported.")
-            }
-            Property::Constant(res) => res,
-        };
-        if format.bits_per_sample() > 16
-            || format.sample_type() != SampleType::Integer
-            || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
-            || format.sub_sampling_w() > 1
-            || format.sub_sampling_h() > 1
-        {
-            bail!(
-                "Degrain: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with \
-                 constant dimensions."
-            );
-        }
+        let resolution = validate_standard_input(info, "Degrain")?;
 
-        let super_info = super_clip.info();
-        let super_resolution = match super_info.resolution {
-            Property::Variable => {
-                bail!("Degrain: variable resolution clips are not supported.")
-            }
-            Property::Constant(res) => res,
-        };
+        let super_resolution = constant_super_resolution(&super_clip, "Degrain")?;
         let super_width = super_resolution.width;
         let vec_data_0 = semisafe_get(&vectors_data, 0);
         let super_props_for_geometry =

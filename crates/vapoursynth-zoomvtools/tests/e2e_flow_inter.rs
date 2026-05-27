@@ -10,7 +10,8 @@ use vapoursynth::{frame::FrameRef, prelude::Environment};
 use crate::common::{
     comparison::{ComparisonConfig, assert_frames_match, compare_frame_properties},
     script_gen::{
-        ClipContentType, FilterParams, TestClipConfig, generate_flow_inter_comparison_script,
+        ClipContentType, FilterParams, SceneChangeFlowFilter, TestClipConfig,
+        generate_flow_inter_comparison_script, generate_scene_change_comparison_script,
     },
 };
 
@@ -328,29 +329,11 @@ fn test_flow_inter_scene_change_repeat_on_blend_disabled(format: &'static str) -
     let neutral = neutral_chroma_for_format(format);
     let bright = max_luma_for_format(format);
 
-    let script = format!(
-        r#"
-import vapoursynth as vs
-core = vs.core
-
-clip_dark = core.std.BlankClip(width=320, height=240, format={format}, length=10, color=[0, {neutral}, {neutral}])
-clip_bright = core.std.BlankClip(width=320, height=240, format={format}, length=10, color=[{bright}, {neutral}, {neutral}])
-clip = core.std.Splice([clip_dark, clip_bright], mismatch=False)
-
-c_super = core.mv.Super(clip)
-c_mvbw = core.mv.Analyse(c_super, isb=True, delta=1)
-c_mvfw = core.mv.Analyse(c_super, isb=False, delta=1)
-c_flow_inter = core.mv.FlowInter(clip, c_super, c_mvbw, c_mvfw, blend=0, thscd1=1, thscd2=1)
-
-r_super = core.zoomv.Super(clip)
-r_mvbw = core.zoomv.Analyse(r_super, isb=True, delta=1)
-r_mvfw = core.zoomv.Analyse(r_super, isb=False, delta=1)
-r_flow_inter = core.zoomv.FlowInter(clip, r_super, r_mvbw, r_mvfw, blend=0, thscd1=1, thscd2=1)
-
-c_flow_inter.set_output(0)
-r_flow_inter.set_output(1)
-clip.set_output(2)
-"#
+    let script = generate_scene_change_comparison_script(
+        format,
+        neutral,
+        bright,
+        SceneChangeFlowFilter::FlowInterBlendOff,
     );
 
     let env = Environment::from_script(&script)?;

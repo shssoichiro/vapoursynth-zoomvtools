@@ -11,7 +11,6 @@ use std::{
 use anyhow::{Result, anyhow, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
-    format::{ColorFamily, SampleType},
     frame::{FrameRef, FrameRefMut},
     map::OwnedMap,
     node::Node,
@@ -30,7 +29,8 @@ use crate::{
         },
         mv_analyse::PROP_VECTORS,
         validation_common::{
-            SuperClipProps, read_super_clip_props, validate_vector_super_geometry,
+            SuperClipProps, constant_super_resolution, read_super_clip_props,
+            validate_standard_input, validate_vector_super_geometry,
         },
     },
     mv_gof::MVGroupOfFrames,
@@ -46,6 +46,8 @@ use crate::{
 };
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
+
+use super::mv_flow_shared::build_flow_vector_geometry;
 
 struct BlockFPSFunctions {
     overlaps: [OverlapsFn; 3],
@@ -270,23 +272,7 @@ impl<'core> BlockFPS<'core> {
         let mut info = clip.info();
         let source_num_frames = info.num_frames;
         let format = info.format;
-        let resolution = match info.resolution {
-            Property::Constant(resolution) => resolution,
-            Property::Variable => bail!(
-                "BlockFPS: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
-            ),
-        };
-
-        if format.bits_per_sample() > 16
-            || format.sample_type() != SampleType::Integer
-            || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
-            || format.sub_sampling_w() > 1
-            || format.sub_sampling_h() > 1
-        {
-            bail!(
-                "BlockFPS: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
-            );
-        }
+        let resolution = validate_standard_input(info, "BlockFPS")?;
 
         let source_fps = match info.framerate {
             Property::Constant(framerate)
@@ -320,10 +306,7 @@ impl<'core> BlockFPS<'core> {
             "BlockFPS: wrong source or super clip frame size."
         );
 
-        let super_resolution = match super_clip.info().resolution {
-            Property::Constant(resolution) => resolution,
-            Property::Variable => bail!("super clip from mv.Super must be constant"),
-        };
+        let super_resolution = constant_super_resolution(&super_clip, "BlockFPS")?;
         let super_geometry_props =
             SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
         validate_vector_super_geometry(
@@ -334,71 +317,13 @@ impl<'core> BlockFPS<'core> {
             "BlockFPS",
         )?;
 
-        let mut blk_x_padded = mvbw_data.blk_x.get();
-        while blk_x_padded * (mvbw_data.blk_size_x.get() - mvbw_data.overlap_x)
-            + mvbw_data.overlap_x
-            < mvbw_data.width.get()
-        {
-            blk_x_padded += 1;
-        }
-        let mut blk_y_padded = mvbw_data.blk_y.get();
-        while blk_y_padded * (mvbw_data.blk_size_y.get() - mvbw_data.overlap_y)
-            + mvbw_data.overlap_y
-            < mvbw_data.height.get()
-        {
-            blk_y_padded += 1;
-        }
-
-        let blk_x_padded = NonZeroUsize::new(blk_x_padded)
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let blk_y_padded = NonZeroUsize::new(blk_y_padded)
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let width_padded = NonZeroUsize::new(
-            blk_x_padded.get() * (mvbw_data.blk_size_x.get() - mvbw_data.overlap_x)
-                + mvbw_data.overlap_x,
-        )
-        .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let height_padded = NonZeroUsize::new(
-            blk_y_padded.get() * (mvbw_data.blk_size_y.get() - mvbw_data.overlap_y)
-                + mvbw_data.overlap_y,
-        )
-        .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-
         let x_ratio_uv = NonZeroUsize::from(mvbw_data.x_ratio_uv);
         let y_ratio_uv = NonZeroUsize::from(mvbw_data.y_ratio_uv);
-        let width_padded_uv = NonZeroUsize::new(width_padded.get() / x_ratio_uv.get())
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let height_padded_uv = NonZeroUsize::new(height_padded.get() / y_ratio_uv.get())
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let width_uv = NonZeroUsize::new(mvbw_data.width.get() / x_ratio_uv.get())
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let height_uv = NonZeroUsize::new(mvbw_data.height.get() / y_ratio_uv.get())
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let v_pitch_y = NonZeroUsize::new((width_padded.get() + 15) & !15)
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let v_pitch_uv = NonZeroUsize::new((width_padded_uv.get() + 15) & !15)
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-
-        let upsizer = SimpleResize::new(
-            width_padded,
-            height_padded,
-            blk_x_padded,
-            blk_y_padded,
-            mvbw_data.width,
-            mvbw_data.height,
-            mvbw_data.pel,
-        );
-        let upsizer_uv = super_mode_yuv.contains(MVPlaneSet::UVPLANES).then(|| {
-            SimpleResize::new(
-                width_padded_uv,
-                height_padded_uv,
-                blk_x_padded,
-                blk_y_padded,
-                width_uv,
-                height_uv,
-                mvbw_data.pel,
-            )
-        });
+        let geometry = build_flow_vector_geometry(
+            &mvbw_data,
+            super_mode_yuv.contains(MVPlaneSet::UVPLANES),
+            "BlockFPS",
+        )?;
 
         let blk_size_uv_x = NonZeroUsize::new(mvbw_data.blk_size_x.get() / x_ratio_uv.get())
             .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
@@ -462,18 +387,18 @@ impl<'core> BlockFPS<'core> {
             super_pel,
             super_mode_yuv,
             super_levels,
-            blk_x_padded,
-            blk_y_padded,
-            width_padded,
-            height_padded,
-            width_padded_uv,
-            height_padded_uv,
-            width_uv,
-            height_uv,
-            v_pitch_y,
-            v_pitch_uv,
-            upsizer,
-            upsizer_uv,
+            blk_x_padded: geometry.blk_x_padded,
+            blk_y_padded: geometry.blk_y_padded,
+            width_padded: geometry.width_padded,
+            height_padded: geometry.height_padded,
+            width_padded_uv: geometry.width_padded_uv,
+            height_padded_uv: geometry.height_padded_uv,
+            width_uv: geometry.width_uv,
+            height_uv: geometry.height_uv,
+            v_pitch_y: geometry.vector_pitch,
+            v_pitch_uv: geometry.vector_pitch_uv,
+            upsizer: geometry.upsizer,
+            upsizer_uv: geometry.upsizer_uv,
             over_wins,
             over_wins_uv,
             dst_temp_pitch_bytes,

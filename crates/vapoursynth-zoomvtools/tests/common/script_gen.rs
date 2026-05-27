@@ -76,6 +76,26 @@ clip = core.grain.Add(clip, var={seed}, constant=True)
     }
 }
 
+fn prefixed_kwargs(kwargs: String) -> String {
+    if kwargs.is_empty() {
+        String::new()
+    } else {
+        format!(", {kwargs}")
+    }
+}
+
+fn push_i64(parts: &mut Vec<String>, name: &str, value: Option<i64>) {
+    if let Some(value) = value {
+        parts.push(format!("{name}={value}"));
+    }
+}
+
+fn push_f64(parts: &mut Vec<String>, name: &str, value: Option<f64>) {
+    if let Some(value) = value {
+        parts.push(format!("{name}={value:?}"));
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct FilterParams {
     pub hpad: Option<i64>,
@@ -372,25 +392,12 @@ impl FilterParams {
     /// Includes: time, mode, fields, thscd1, thscd2, tff
     pub fn to_flow_kwargs(&self) -> String {
         let mut parts = Vec::new();
-
-        if let Some(v) = self.time {
-            parts.push(format!("time={:?}", v));
-        }
-        if let Some(v) = self.mode {
-            parts.push(format!("mode={}", v));
-        }
-        if let Some(v) = self.fields {
-            parts.push(format!("fields={}", v));
-        }
-        if let Some(v) = self.thscd1 {
-            parts.push(format!("thscd1={}", v));
-        }
-        if let Some(v) = self.thscd2 {
-            parts.push(format!("thscd2={}", v));
-        }
-        if let Some(v) = self.tff {
-            parts.push(format!("tff={}", v));
-        }
+        push_f64(&mut parts, "time", self.time);
+        push_i64(&mut parts, "mode", self.mode);
+        push_i64(&mut parts, "fields", self.fields);
+        push_i64(&mut parts, "thscd1", self.thscd1);
+        push_i64(&mut parts, "thscd2", self.thscd2);
+        push_i64(&mut parts, "tff", self.tff);
 
         parts.join(", ")
     }
@@ -399,22 +406,11 @@ impl FilterParams {
     /// Includes: blur, prec, thscd1, thscd2, opt
     pub fn to_flow_blur_kwargs(&self) -> String {
         let mut parts = Vec::new();
-
-        if let Some(v) = self.blur {
-            parts.push(format!("blur={:?}", v));
-        }
-        if let Some(v) = self.prec {
-            parts.push(format!("prec={}", v));
-        }
-        if let Some(v) = self.thscd1 {
-            parts.push(format!("thscd1={}", v));
-        }
-        if let Some(v) = self.thscd2 {
-            parts.push(format!("thscd2={}", v));
-        }
-        if let Some(v) = self.opt {
-            parts.push(format!("opt={}", v));
-        }
+        push_f64(&mut parts, "blur", self.blur);
+        push_i64(&mut parts, "prec", self.prec);
+        push_i64(&mut parts, "thscd1", self.thscd1);
+        push_i64(&mut parts, "thscd2", self.thscd2);
+        push_i64(&mut parts, "opt", self.opt);
 
         parts.join(", ")
     }
@@ -423,25 +419,12 @@ impl FilterParams {
     /// Includes: time, ml, blend, thscd1, thscd2, opt
     pub fn to_flow_inter_kwargs(&self) -> String {
         let mut parts = Vec::new();
-
-        if let Some(v) = self.time {
-            parts.push(format!("time={:?}", v));
-        }
-        if let Some(v) = self.ml {
-            parts.push(format!("ml={:?}", v));
-        }
-        if let Some(v) = self.blend {
-            parts.push(format!("blend={}", v));
-        }
-        if let Some(v) = self.thscd1 {
-            parts.push(format!("thscd1={}", v));
-        }
-        if let Some(v) = self.thscd2 {
-            parts.push(format!("thscd2={}", v));
-        }
-        if let Some(v) = self.opt {
-            parts.push(format!("opt={}", v));
-        }
+        push_f64(&mut parts, "time", self.time);
+        push_f64(&mut parts, "ml", self.ml);
+        push_i64(&mut parts, "blend", self.blend);
+        push_i64(&mut parts, "thscd1", self.thscd1);
+        push_i64(&mut parts, "thscd2", self.thscd2);
+        push_i64(&mut parts, "opt", self.opt);
 
         parts.join(", ")
     }
@@ -450,31 +433,14 @@ impl FilterParams {
     /// Includes: num, den, mask, ml, blend, thscd1, thscd2, opt
     pub fn to_flow_fps_kwargs(&self) -> String {
         let mut parts = Vec::new();
-
-        if let Some(v) = self.num {
-            parts.push(format!("num={}", v));
-        }
-        if let Some(v) = self.den {
-            parts.push(format!("den={}", v));
-        }
-        if let Some(v) = self.mask {
-            parts.push(format!("mask={}", v));
-        }
-        if let Some(v) = self.ml {
-            parts.push(format!("ml={:?}", v));
-        }
-        if let Some(v) = self.blend {
-            parts.push(format!("blend={}", v));
-        }
-        if let Some(v) = self.thscd1 {
-            parts.push(format!("thscd1={}", v));
-        }
-        if let Some(v) = self.thscd2 {
-            parts.push(format!("thscd2={}", v));
-        }
-        if let Some(v) = self.opt {
-            parts.push(format!("opt={}", v));
-        }
+        push_i64(&mut parts, "num", self.num);
+        push_i64(&mut parts, "den", self.den);
+        push_i64(&mut parts, "mask", self.mask);
+        push_f64(&mut parts, "ml", self.ml);
+        push_i64(&mut parts, "blend", self.blend);
+        push_i64(&mut parts, "thscd1", self.thscd1);
+        push_i64(&mut parts, "thscd2", self.thscd2);
+        push_i64(&mut parts, "opt", self.opt);
 
         parts.join(", ")
     }
@@ -483,31 +449,14 @@ impl FilterParams {
     /// Includes: num, den, mode, ml, blend, thscd1, thscd2, opt
     pub fn to_block_fps_kwargs(&self) -> String {
         let mut parts = Vec::new();
-
-        if let Some(v) = self.num {
-            parts.push(format!("num={}", v));
-        }
-        if let Some(v) = self.den {
-            parts.push(format!("den={}", v));
-        }
-        if let Some(v) = self.mode {
-            parts.push(format!("mode={}", v));
-        }
-        if let Some(v) = self.ml {
-            parts.push(format!("ml={:?}", v));
-        }
-        if let Some(v) = self.blend {
-            parts.push(format!("blend={}", v));
-        }
-        if let Some(v) = self.thscd1 {
-            parts.push(format!("thscd1={}", v));
-        }
-        if let Some(v) = self.thscd2 {
-            parts.push(format!("thscd2={}", v));
-        }
-        if let Some(v) = self.opt {
-            parts.push(format!("opt={}", v));
-        }
+        push_i64(&mut parts, "num", self.num);
+        push_i64(&mut parts, "den", self.den);
+        push_i64(&mut parts, "mode", self.mode);
+        push_f64(&mut parts, "ml", self.ml);
+        push_i64(&mut parts, "blend", self.blend);
+        push_i64(&mut parts, "thscd1", self.thscd1);
+        push_i64(&mut parts, "thscd2", self.thscd2);
+        push_i64(&mut parts, "opt", self.opt);
 
         parts.join(", ")
     }
@@ -516,28 +465,13 @@ impl FilterParams {
     /// Includes: ml, gamma, kind, time, ysc, thscd1, thscd2
     pub fn to_mask_kwargs(&self) -> String {
         let mut parts = Vec::new();
-
-        if let Some(v) = self.ml {
-            parts.push(format!("ml={:?}", v));
-        }
-        if let Some(v) = self.gamma {
-            parts.push(format!("gamma={:?}", v));
-        }
-        if let Some(v) = self.kind {
-            parts.push(format!("kind={}", v));
-        }
-        if let Some(v) = self.time {
-            parts.push(format!("time={:?}", v));
-        }
-        if let Some(v) = self.ysc {
-            parts.push(format!("ysc={}", v));
-        }
-        if let Some(v) = self.thscd1 {
-            parts.push(format!("thscd1={}", v));
-        }
-        if let Some(v) = self.thscd2 {
-            parts.push(format!("thscd2={}", v));
-        }
+        push_f64(&mut parts, "ml", self.ml);
+        push_f64(&mut parts, "gamma", self.gamma);
+        push_i64(&mut parts, "kind", self.kind);
+        push_f64(&mut parts, "time", self.time);
+        push_i64(&mut parts, "ysc", self.ysc);
+        push_i64(&mut parts, "thscd1", self.thscd1);
+        push_i64(&mut parts, "thscd2", self.thscd2);
 
         parts.join(", ")
     }
@@ -546,13 +480,8 @@ impl FilterParams {
     /// Includes: thscd1, thscd2
     pub fn to_sc_detection_kwargs(&self) -> String {
         let mut parts = Vec::new();
-
-        if let Some(v) = self.thscd1 {
-            parts.push(format!("thscd1={}", v));
-        }
-        if let Some(v) = self.thscd2 {
-            parts.push(format!("thscd2={}", v));
-        }
+        push_i64(&mut parts, "thscd1", self.thscd1);
+        push_i64(&mut parts, "thscd2", self.thscd2);
 
         parts.join(", ")
     }
@@ -677,6 +606,149 @@ impl FilterParams {
 
         parts.join(", ")
     }
+}
+
+struct BidirectionalComparison<'a> {
+    filter_name: &'a str,
+    filter_kwargs: String,
+    assume_fps_24: bool,
+    expose_source: bool,
+}
+
+pub enum SceneChangeFlowFilter {
+    Flow,
+    FlowBlur,
+    FlowInterBlendOff,
+    FlowFPS,
+    BlockFPS,
+}
+
+fn generate_bidirectional_comparison_script(
+    clip_config: &TestClipConfig,
+    super_params: &FilterParams,
+    analyse_params: &FilterParams,
+    cfg: BidirectionalComparison<'_>,
+) -> String {
+    let super_kwargs = prefixed_kwargs(super_params.to_kwargs());
+
+    let mut analyse_params = analyse_params.clone();
+    let delta = analyse_params.delta.unwrap_or(1);
+    analyse_params.isb = None;
+    analyse_params.delta = None;
+    let analyse_kwargs = prefixed_kwargs(analyse_params.to_kwargs());
+    let filter_kwargs = prefixed_kwargs(cfg.filter_kwargs);
+    let assume_fps = if cfg.assume_fps_24 {
+        "clip = core.std.AssumeFPS(clip, fpsnum=24, fpsden=1)"
+    } else {
+        ""
+    };
+    let source_output = if cfg.expose_source {
+        "clip.set_output(2)"
+    } else {
+        ""
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+# Generate base clip
+clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
+{content_script}
+{assume_fps}
+
+# Apply C MVTools: Super -> Analyse -> {filter_name}
+c_super = core.mv.Super(clip{super_kwargs})
+c_mvbw = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})
+c_mvfw = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})
+c_out = core.mv.{filter_name}(clip, c_super, c_mvbw, c_mvfw{filter_kwargs})
+
+# Apply Rust ZoomVTools: Super -> Analyse -> {filter_name}
+r_super = core.zoomv.Super(clip{super_kwargs})
+r_mvbw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})
+r_mvfw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})
+r_out = core.zoomv.{filter_name}(clip, r_super, r_mvbw, r_mvfw{filter_kwargs})
+
+c_out.set_output(0)
+r_out.set_output(1)
+{source_output}
+"#,
+        width = clip_config.width,
+        height = clip_config.height,
+        format = clip_config.format,
+        length = clip_config.length,
+        content_script = clip_config.content_type.to_script(),
+        assume_fps = assume_fps,
+        filter_name = cfg.filter_name,
+        super_kwargs = super_kwargs,
+        analyse_kwargs = analyse_kwargs,
+        filter_kwargs = filter_kwargs,
+        delta = delta,
+        source_output = source_output,
+    )
+}
+
+pub fn generate_scene_change_comparison_script(
+    format: &str,
+    neutral: u32,
+    bright: u32,
+    filter: SceneChangeFlowFilter,
+) -> String {
+    let (assume_fps, analyse, filter_call) = match filter {
+        SceneChangeFlowFilter::Flow => (
+            "",
+            "c_vectors = core.mv.Analyse(c_super, delta=1)\nr_vectors = core.zoomv.Analyse(r_super, delta=1)",
+            "c_out = core.mv.Flow(clip, c_super, c_vectors, thscd1=1, thscd2=1)\nr_out = core.zoomv.Flow(clip, r_super, r_vectors, thscd1=1, thscd2=1)",
+        ),
+        SceneChangeFlowFilter::FlowBlur => (
+            "",
+            "c_mvbw = core.mv.Analyse(c_super, isb=True, delta=1)\nc_mvfw = core.mv.Analyse(c_super, isb=False, delta=1)\nr_mvbw = core.zoomv.Analyse(r_super, isb=True, delta=1)\nr_mvfw = core.zoomv.Analyse(r_super, isb=False, delta=1)",
+            "c_out = core.mv.FlowBlur(clip, c_super, c_mvbw, c_mvfw, thscd1=1, thscd2=1)\nr_out = core.zoomv.FlowBlur(clip, r_super, r_mvbw, r_mvfw, thscd1=1, thscd2=1)",
+        ),
+        SceneChangeFlowFilter::FlowInterBlendOff => (
+            "",
+            "c_mvbw = core.mv.Analyse(c_super, isb=True, delta=1)\nc_mvfw = core.mv.Analyse(c_super, isb=False, delta=1)\nr_mvbw = core.zoomv.Analyse(r_super, isb=True, delta=1)\nr_mvfw = core.zoomv.Analyse(r_super, isb=False, delta=1)",
+            "c_out = core.mv.FlowInter(clip, c_super, c_mvbw, c_mvfw, blend=0, thscd1=1, thscd2=1)\nr_out = core.zoomv.FlowInter(clip, r_super, r_mvbw, r_mvfw, blend=0, thscd1=1, thscd2=1)",
+        ),
+        SceneChangeFlowFilter::FlowFPS => (
+            "clip = core.std.AssumeFPS(clip, fpsnum=24, fpsden=1)",
+            "c_mvbw = core.mv.Analyse(c_super, isb=True, delta=1)\nc_mvfw = core.mv.Analyse(c_super, isb=False, delta=1)\nr_mvbw = core.zoomv.Analyse(r_super, isb=True, delta=1)\nr_mvfw = core.zoomv.Analyse(r_super, isb=False, delta=1)",
+            "c_out = core.mv.FlowFPS(clip, c_super, c_mvbw, c_mvfw, num=48, den=1, blend=0, thscd1=1, thscd2=1)\nr_out = core.zoomv.FlowFPS(clip, r_super, r_mvbw, r_mvfw, num=48, den=1, blend=0, thscd1=1, thscd2=1)",
+        ),
+        SceneChangeFlowFilter::BlockFPS => (
+            "clip = core.std.AssumeFPS(clip, fpsnum=24, fpsden=1)",
+            "c_mvbw = core.mv.Analyse(c_super, isb=True, delta=1)\nc_mvfw = core.mv.Analyse(c_super, isb=False, delta=1)\nr_mvbw = core.zoomv.Analyse(r_super, isb=True, delta=1)\nr_mvfw = core.zoomv.Analyse(r_super, isb=False, delta=1)",
+            "c_out = core.mv.BlockFPS(clip, c_super, c_mvbw, c_mvfw, num=48, den=1, blend=0, thscd1=1, thscd2=1)\nr_out = core.zoomv.BlockFPS(clip, r_super, r_mvbw, r_mvfw, num=48, den=1, blend=0, thscd1=1, thscd2=1)",
+        ),
+    };
+
+    format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
+
+clip_dark = core.std.BlankClip(width=320, height=240, format={format}, length=10, color=[0, {neutral}, {neutral}])
+clip_bright = core.std.BlankClip(width=320, height=240, format={format}, length=10, color=[{bright}, {neutral}, {neutral}])
+clip = core.std.Splice([clip_dark, clip_bright], mismatch=False)
+{assume_fps}
+
+c_super = core.mv.Super(clip)
+r_super = core.zoomv.Super(clip)
+{analyse}
+{filter_call}
+
+c_out.set_output(0)
+r_out.set_output(1)
+clip.set_output(2)
+"#,
+        format = format,
+        neutral = neutral,
+        bright = bright,
+        assume_fps = assume_fps,
+        analyse = analyse,
+        filter_call = filter_call,
+    )
 }
 
 pub fn generate_comparison_script(
@@ -932,61 +1004,16 @@ pub fn generate_flow_blur_comparison_script(
     analyse_params: &FilterParams,
     flow_blur_params: &FilterParams,
 ) -> String {
-    let super_kwargs = if !super_params.to_kwargs().is_empty() {
-        format!(", {}", super_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let mut analyse_params = analyse_params.clone();
-    let delta = analyse_params.delta.unwrap_or(1);
-    analyse_params.isb = None;
-    analyse_params.delta = None;
-    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
-        format!(", {}", analyse_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let flow_blur_kwargs = if !flow_blur_params.to_flow_blur_kwargs().is_empty() {
-        format!(", {}", flow_blur_params.to_flow_blur_kwargs())
-    } else {
-        String::new()
-    };
-
-    format!(
-        r#"
-import vapoursynth as vs
-core = vs.core
-
-# Generate base clip
-clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
-{content_script}
-
-# Apply C MVTools: Super -> Analyse -> FlowBlur
-c_super = core.mv.Super(clip{super_kwargs})
-c_mvbw = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})
-c_mvfw = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})
-c_flow_blur = core.mv.FlowBlur(clip, c_super, c_mvbw, c_mvfw{flow_blur_kwargs})
-
-# Apply Rust ZoomVTools: Super -> Analyse -> FlowBlur
-r_super = core.zoomv.Super(clip{super_kwargs})
-r_mvbw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})
-r_mvfw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})
-r_flow_blur = core.zoomv.FlowBlur(clip, r_super, r_mvbw, r_mvfw{flow_blur_kwargs})
-
-c_flow_blur.set_output(0)
-r_flow_blur.set_output(1)
-"#,
-        width = clip_config.width,
-        height = clip_config.height,
-        format = clip_config.format,
-        length = clip_config.length,
-        content_script = clip_config.content_type.to_script(),
-        super_kwargs = super_kwargs,
-        analyse_kwargs = analyse_kwargs,
-        flow_blur_kwargs = flow_blur_kwargs,
-        delta = delta,
+    generate_bidirectional_comparison_script(
+        clip_config,
+        super_params,
+        analyse_params,
+        BidirectionalComparison {
+            filter_name: "FlowBlur",
+            filter_kwargs: flow_blur_params.to_flow_blur_kwargs(),
+            assume_fps_24: false,
+            expose_source: false,
+        },
     )
 }
 
@@ -998,63 +1025,16 @@ pub fn generate_flow_fps_comparison_script(
     analyse_params: &FilterParams,
     flow_fps_params: &FilterParams,
 ) -> String {
-    let super_kwargs = if !super_params.to_kwargs().is_empty() {
-        format!(", {}", super_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let mut analyse_params = analyse_params.clone();
-    let delta = analyse_params.delta.unwrap_or(1);
-    analyse_params.isb = None;
-    analyse_params.delta = None;
-    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
-        format!(", {}", analyse_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let flow_fps_kwargs = if !flow_fps_params.to_flow_fps_kwargs().is_empty() {
-        format!(", {}", flow_fps_params.to_flow_fps_kwargs())
-    } else {
-        String::new()
-    };
-
-    format!(
-        r#"
-import vapoursynth as vs
-core = vs.core
-
-# Generate base clip
-clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
-{content_script}
-clip = core.std.AssumeFPS(clip, fpsnum=24, fpsden=1)
-
-# Apply C MVTools: Super -> Analyse -> FlowFPS
-c_super = core.mv.Super(clip{super_kwargs})
-c_mvbw = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})
-c_mvfw = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})
-c_flow_fps = core.mv.FlowFPS(clip, c_super, c_mvbw, c_mvfw{flow_fps_kwargs})
-
-# Apply Rust ZoomVTools: Super -> Analyse -> FlowFPS
-r_super = core.zoomv.Super(clip{super_kwargs})
-r_mvbw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})
-r_mvfw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})
-r_flow_fps = core.zoomv.FlowFPS(clip, r_super, r_mvbw, r_mvfw{flow_fps_kwargs})
-
-c_flow_fps.set_output(0)
-r_flow_fps.set_output(1)
-clip.set_output(2)
-"#,
-        width = clip_config.width,
-        height = clip_config.height,
-        format = clip_config.format,
-        length = clip_config.length,
-        content_script = clip_config.content_type.to_script(),
-        super_kwargs = super_kwargs,
-        analyse_kwargs = analyse_kwargs,
-        flow_fps_kwargs = flow_fps_kwargs,
-        delta = delta,
+    generate_bidirectional_comparison_script(
+        clip_config,
+        super_params,
+        analyse_params,
+        BidirectionalComparison {
+            filter_name: "FlowFPS",
+            filter_kwargs: flow_fps_params.to_flow_fps_kwargs(),
+            assume_fps_24: true,
+            expose_source: true,
+        },
     )
 }
 
@@ -1066,63 +1046,16 @@ pub fn generate_block_fps_comparison_script(
     analyse_params: &FilterParams,
     block_fps_params: &FilterParams,
 ) -> String {
-    let super_kwargs = if !super_params.to_kwargs().is_empty() {
-        format!(", {}", super_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let mut analyse_params = analyse_params.clone();
-    let delta = analyse_params.delta.unwrap_or(1);
-    analyse_params.isb = None;
-    analyse_params.delta = None;
-    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
-        format!(", {}", analyse_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let block_fps_kwargs = if !block_fps_params.to_block_fps_kwargs().is_empty() {
-        format!(", {}", block_fps_params.to_block_fps_kwargs())
-    } else {
-        String::new()
-    };
-
-    format!(
-        r#"
-import vapoursynth as vs
-core = vs.core
-
-# Generate base clip
-clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
-{content_script}
-clip = core.std.AssumeFPS(clip, fpsnum=24, fpsden=1)
-
-# Apply C MVTools: Super -> Analyse -> BlockFPS
-c_super = core.mv.Super(clip{super_kwargs})
-c_mvbw = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})
-c_mvfw = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})
-c_block_fps = core.mv.BlockFPS(clip, c_super, c_mvbw, c_mvfw{block_fps_kwargs})
-
-# Apply Rust ZoomVTools: Super -> Analyse -> BlockFPS
-r_super = core.zoomv.Super(clip{super_kwargs})
-r_mvbw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})
-r_mvfw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})
-r_block_fps = core.zoomv.BlockFPS(clip, r_super, r_mvbw, r_mvfw{block_fps_kwargs})
-
-c_block_fps.set_output(0)
-r_block_fps.set_output(1)
-clip.set_output(2)
-"#,
-        width = clip_config.width,
-        height = clip_config.height,
-        format = clip_config.format,
-        length = clip_config.length,
-        content_script = clip_config.content_type.to_script(),
-        super_kwargs = super_kwargs,
-        analyse_kwargs = analyse_kwargs,
-        block_fps_kwargs = block_fps_kwargs,
-        delta = delta,
+    generate_bidirectional_comparison_script(
+        clip_config,
+        super_params,
+        analyse_params,
+        BidirectionalComparison {
+            filter_name: "BlockFPS",
+            filter_kwargs: block_fps_params.to_block_fps_kwargs(),
+            assume_fps_24: true,
+            expose_source: true,
+        },
     )
 }
 
@@ -1134,61 +1067,16 @@ pub fn generate_flow_inter_comparison_script(
     analyse_params: &FilterParams,
     flow_inter_params: &FilterParams,
 ) -> String {
-    let super_kwargs = if !super_params.to_kwargs().is_empty() {
-        format!(", {}", super_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let mut analyse_params = analyse_params.clone();
-    let delta = analyse_params.delta.unwrap_or(1);
-    analyse_params.isb = None;
-    analyse_params.delta = None;
-    let analyse_kwargs = if !analyse_params.to_kwargs().is_empty() {
-        format!(", {}", analyse_params.to_kwargs())
-    } else {
-        String::new()
-    };
-
-    let flow_inter_kwargs = if !flow_inter_params.to_flow_inter_kwargs().is_empty() {
-        format!(", {}", flow_inter_params.to_flow_inter_kwargs())
-    } else {
-        String::new()
-    };
-
-    format!(
-        r#"
-import vapoursynth as vs
-core = vs.core
-
-# Generate base clip
-clip = core.std.BlankClip(width={width}, height={height}, format={format}, length={length})
-{content_script}
-
-# Apply C MVTools: Super -> Analyse -> FlowInter
-c_super = core.mv.Super(clip{super_kwargs})
-c_mvbw = core.mv.Analyse(c_super{analyse_kwargs}, isb=True, delta={delta})
-c_mvfw = core.mv.Analyse(c_super{analyse_kwargs}, isb=False, delta={delta})
-c_flow_inter = core.mv.FlowInter(clip, c_super, c_mvbw, c_mvfw{flow_inter_kwargs})
-
-# Apply Rust ZoomVTools: Super -> Analyse -> FlowInter
-r_super = core.zoomv.Super(clip{super_kwargs})
-r_mvbw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=True, delta={delta})
-r_mvfw = core.zoomv.Analyse(r_super{analyse_kwargs}, isb=False, delta={delta})
-r_flow_inter = core.zoomv.FlowInter(clip, r_super, r_mvbw, r_mvfw{flow_inter_kwargs})
-
-c_flow_inter.set_output(0)
-r_flow_inter.set_output(1)
-"#,
-        width = clip_config.width,
-        height = clip_config.height,
-        format = clip_config.format,
-        length = clip_config.length,
-        content_script = clip_config.content_type.to_script(),
-        super_kwargs = super_kwargs,
-        analyse_kwargs = analyse_kwargs,
-        flow_inter_kwargs = flow_inter_kwargs,
-        delta = delta,
+    generate_bidirectional_comparison_script(
+        clip_config,
+        super_params,
+        analyse_params,
+        BidirectionalComparison {
+            filter_name: "FlowInter",
+            filter_kwargs: flow_inter_params.to_flow_inter_kwargs(),
+            assume_fps_24: false,
+            expose_source: false,
+        },
     )
 }
 
@@ -1504,4 +1392,46 @@ r_super = core.zoomv.Super(clip{super_kwargs})
 
     script.push_str("\nc_degrain.set_output(0)\nr_degrain.set_output(1)\n");
     script
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefixed_kwargs_omits_empty_prefix() {
+        assert_eq!(prefixed_kwargs(String::new()), "");
+        assert_eq!(prefixed_kwargs("thscd1=1".to_owned()), ", thscd1=1");
+    }
+
+    #[test]
+    fn bidirectional_flow_fps_script_sets_source_output() {
+        let clip = TestClipConfig {
+            width: 320,
+            height: 240,
+            format: "vs.YUV420P8",
+            length: 10,
+            content_type: ClipContentType::MovingBox {
+                speed_x: 2,
+                speed_y: 1,
+            },
+        };
+
+        let script = generate_flow_fps_comparison_script(
+            &clip,
+            &FilterParams::default(),
+            &FilterParams::default(),
+            &FilterParams {
+                num: Some(48),
+                den: Some(1),
+                ..Default::default()
+            },
+        );
+
+        assert!(script.contains("clip = core.std.AssumeFPS(clip, fpsnum=24, fpsden=1)"));
+        assert!(script.contains("c_out = core.mv.FlowFPS"));
+        assert!(script.contains("r_out = core.zoomv.FlowFPS"));
+        assert!(script.contains("clip.set_output(2)"));
+        assert!(script.contains("num=48, den=1"));
+    }
 }

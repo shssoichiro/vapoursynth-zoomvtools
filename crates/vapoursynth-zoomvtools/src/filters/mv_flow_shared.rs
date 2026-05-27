@@ -3,12 +3,18 @@ mod tests;
 
 use std::num::NonZeroUsize;
 
-use anyhow::Result;
-use vapoursynth::node::Node;
+use anyhow::{Result, anyhow};
+use vapoursynth::{core::CoreRef, map::OwnedMap, node::Node, prelude::API};
 
 use crate::{
+    PLUGIN_IDENTIFIER,
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::validation_common::read_super_clip_basic_props, params::Subpel, resize::SimpleResize,
+    filters::{
+        MVAnalysisData, mv_analyse::read_mv_analysis_data_from_vector_clip,
+        validation_common::read_super_clip_basic_props,
+    },
+    params::Subpel,
+    resize::SimpleResize,
 };
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
@@ -18,11 +24,153 @@ pub(crate) struct ResizedVectorPair {
     pub(crate) vy_full: Vec<i16>,
 }
 
+pub(crate) struct FlowVectorGeometry {
+    pub(crate) blk_x_padded: NonZeroUsize,
+    pub(crate) blk_y_padded: NonZeroUsize,
+    pub(crate) width_padded: NonZeroUsize,
+    pub(crate) height_padded: NonZeroUsize,
+    pub(crate) width_padded_uv: NonZeroUsize,
+    pub(crate) height_padded_uv: NonZeroUsize,
+    pub(crate) width_uv: NonZeroUsize,
+    pub(crate) height_uv: NonZeroUsize,
+    pub(crate) x_ratio_uv: NonZeroUsize,
+    pub(crate) y_ratio_uv: NonZeroUsize,
+    pub(crate) vector_pitch: NonZeroUsize,
+    pub(crate) vector_pitch_uv: NonZeroUsize,
+    pub(crate) upsizer: SimpleResize,
+    pub(crate) upsizer_uv: Option<SimpleResize>,
+}
+
+pub(crate) struct FlowVectorPairData {
+    pub(crate) bw: MVAnalysisData,
+    pub(crate) fw: MVAnalysisData,
+}
+
 pub(crate) fn read_flow_super_props<'core>(
     super_clip: &Node<'core>,
     filter_name: &str,
 ) -> Result<(NonZeroUsize, usize, Subpel)> {
     read_super_clip_basic_props(super_clip, filter_name)
+}
+
+pub(crate) fn read_flow_vector_data<'core>(
+    vectors: &Node<'core>,
+    filter_name: &str,
+    vector_name: &str,
+) -> Result<MVAnalysisData> {
+    read_mv_analysis_data_from_vector_clip(vectors, filter_name, vector_name)
+}
+
+pub(crate) fn read_flow_vector_pair_data<'core>(
+    mvbw: &Node<'core>,
+    mvfw: &Node<'core>,
+    filter_name: &str,
+) -> Result<FlowVectorPairData> {
+    Ok(FlowVectorPairData {
+        bw: read_flow_vector_data(mvbw, filter_name, "mvbw")?,
+        fw: read_flow_vector_data(mvfw, filter_name, "mvfw")?,
+    })
+}
+
+pub(crate) fn finest_or_super<'core>(
+    api: API,
+    core: CoreRef<'core>,
+    super_clip: &Node<'core>,
+    pel: Subpel,
+) -> Result<Node<'core>> {
+    if pel == Subpel::Full {
+        return Ok(super_clip.clone());
+    }
+
+    let plugin = core
+        .get_plugin_by_id(PLUGIN_IDENTIFIER)?
+        .expect("our own plugin should exist");
+    let mut args = OwnedMap::new(api);
+    args.set_node("super_clip", super_clip)?;
+    Ok(plugin.invoke("Finest", &args)?.get_video_node("clip")?)
+}
+
+pub(crate) fn build_flow_vector_geometry(
+    data: &MVAnalysisData,
+    include_chroma: bool,
+    filter_name: &str,
+) -> Result<FlowVectorGeometry> {
+    let error = || anyhow!("{filter_name}: wrong source or super clip frame size.");
+
+    let mut blk_x_padded = data.blk_x.get();
+    while blk_x_padded * (data.blk_size_x.get() - data.overlap_x) + data.overlap_x
+        < data.width.get()
+    {
+        blk_x_padded += 1;
+    }
+
+    let mut blk_y_padded = data.blk_y.get();
+    while blk_y_padded * (data.blk_size_y.get() - data.overlap_y) + data.overlap_y
+        < data.height.get()
+    {
+        blk_y_padded += 1;
+    }
+
+    let blk_x_padded = NonZeroUsize::new(blk_x_padded).ok_or_else(error)?;
+    let blk_y_padded = NonZeroUsize::new(blk_y_padded).ok_or_else(error)?;
+    let width_padded = NonZeroUsize::new(
+        blk_x_padded.get() * (data.blk_size_x.get() - data.overlap_x) + data.overlap_x,
+    )
+    .ok_or_else(error)?;
+    let height_padded = NonZeroUsize::new(
+        blk_y_padded.get() * (data.blk_size_y.get() - data.overlap_y) + data.overlap_y,
+    )
+    .ok_or_else(error)?;
+
+    let x_ratio_uv = NonZeroUsize::from(data.x_ratio_uv);
+    let y_ratio_uv = NonZeroUsize::from(data.y_ratio_uv);
+    let width_padded_uv =
+        NonZeroUsize::new(width_padded.get() / x_ratio_uv.get()).ok_or_else(error)?;
+    let height_padded_uv =
+        NonZeroUsize::new(height_padded.get() / y_ratio_uv.get()).ok_or_else(error)?;
+    let width_uv = NonZeroUsize::new(data.width.get() / x_ratio_uv.get()).ok_or_else(error)?;
+    let height_uv = NonZeroUsize::new(data.height.get() / y_ratio_uv.get()).ok_or_else(error)?;
+    let vector_pitch = NonZeroUsize::new((width_padded.get() + 15) & !15).ok_or_else(error)?;
+    let vector_pitch_uv =
+        NonZeroUsize::new((width_padded_uv.get() + 15) & !15).ok_or_else(error)?;
+
+    let upsizer = SimpleResize::new(
+        width_padded,
+        height_padded,
+        blk_x_padded,
+        blk_y_padded,
+        data.width,
+        data.height,
+        data.pel,
+    );
+    let upsizer_uv = include_chroma.then(|| {
+        SimpleResize::new(
+            width_padded_uv,
+            height_padded_uv,
+            blk_x_padded,
+            blk_y_padded,
+            width_uv,
+            height_uv,
+            data.pel,
+        )
+    });
+
+    Ok(FlowVectorGeometry {
+        blk_x_padded,
+        blk_y_padded,
+        width_padded,
+        height_padded,
+        width_padded_uv,
+        height_padded_uv,
+        width_uv,
+        height_uv,
+        x_ratio_uv,
+        y_ratio_uv,
+        vector_pitch,
+        vector_pitch_uv,
+        upsizer,
+        upsizer_uv,
+    })
 }
 
 pub(crate) fn make_vector_small_masks(

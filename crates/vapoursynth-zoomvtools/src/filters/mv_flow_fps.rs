@@ -3,12 +3,11 @@ mod tests;
 
 use std::{mem::size_of, num::NonZeroUsize};
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
-    format::{ColorFamily, SampleType},
+    format::ColorFamily,
     frame::{FrameRef, FrameRefMut},
-    map::OwnedMap,
     node::Node,
     plugins::{Filter, FrameContext},
     prelude::{API, Property},
@@ -16,7 +15,6 @@ use vapoursynth::{
 };
 
 use crate::{
-    PLUGIN_IDENTIFIER,
     fake::group_of_planes::FakeGroupOfPlanes,
     filters::{
         MVAnalysisData,
@@ -25,9 +23,12 @@ use crate::{
             set_duration_props, validate_fps_vector_pair,
         },
         mv_analyse::PROP_VECTORS,
-        validation_common::{SuperClipProps, validate_vector_super_geometry},
+        validation_common::{
+            SuperClipProps, constant_super_resolution, validate_standard_input,
+            validate_vector_super_geometry,
+        },
     },
-    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
+    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
     resize::SimpleResize,
     util::{
         Pixel, check_and_pad_mask_small, frame_window, make_vector_occlusion_mask_time,
@@ -40,7 +41,8 @@ use super::{
         flow_inter, flow_inter_extra, flow_inter_simple, resize_interpolation_field,
     },
     mv_flow_shared::{
-        check_and_pad_small_vectors, make_vector_small_masks, read_flow_super_props,
+        build_flow_vector_geometry, check_and_pad_small_vectors, finest_or_super,
+        make_vector_small_masks, read_flow_super_props, read_flow_vector_pair_data,
         resize_vector_pair, vector_small_mask_y_to_uv,
     },
 };
@@ -104,48 +106,18 @@ impl<'core> FlowFPS<'core> {
         ensure!(ml > 0.0, "FlowFPS: ml must be greater than 0.");
 
         let (super_height, super_hpad, super_pel) = read_flow_super_props(super_clip, "FlowFPS")?;
-        let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
-            &mvbw, "FlowFPS", "mvbw",
-        )?;
-        let mvfw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
-            &mvfw, "FlowFPS", "mvfw",
-        )?;
+        let pair = read_flow_vector_pair_data(&mvbw, &mvfw, "FlowFPS")?;
+        let mvbw_data = pair.bw;
+        let mvfw_data = pair.fw;
 
         validate_fps_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "FlowFPS")?;
 
-        let finest = if mvbw_data.pel == Subpel::Full {
-            super_clip.clone()
-        } else {
-            let plugin = core
-                .get_plugin_by_id(PLUGIN_IDENTIFIER)?
-                .expect("our own plugin should exist");
-            let mut args = OwnedMap::new(api);
-            args.set_node("super_clip", super_clip)?;
-            plugin.invoke("Finest", &args)?.get_video_node("clip")?
-        };
+        let finest = finest_or_super(api, core, super_clip, mvbw_data.pel)?;
 
         let mut info = clip.info();
         let source_num_frames = info.num_frames;
         let format = info.format;
-        let resolution = match info.resolution {
-            Property::Constant(resolution) => resolution,
-            Property::Variable => {
-                bail!(
-                    "FlowFPS: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
-                )
-            }
-        };
-
-        if format.bits_per_sample() > 16
-            || format.sample_type() != SampleType::Integer
-            || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
-            || format.sub_sampling_w() > 1
-            || format.sub_sampling_h() > 1
-        {
-            bail!(
-                "FlowFPS: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
-            );
-        }
+        let resolution = validate_standard_input(info, "FlowFPS")?;
 
         let source_fps = match info.framerate {
             Property::Constant(framerate)
@@ -179,10 +151,7 @@ impl<'core> FlowFPS<'core> {
             "FlowFPS: inconsistent source and vector frame size."
         );
 
-        let super_resolution = match super_clip.info().resolution {
-            Property::Constant(resolution) => resolution,
-            Property::Variable => bail!("super clip from mv.Super must be constant"),
-        };
+        let super_resolution = constant_super_resolution(super_clip, "FlowFPS")?;
         let super_width = super_resolution.width;
 
         let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
@@ -200,76 +169,11 @@ impl<'core> FlowFPS<'core> {
             "FlowFPS: inconsistent clips frame size! Incomprehensible error messages are the best, right?"
         );
 
-        let mut blk_x_padded = mvbw_data.blk_x.get();
-        while blk_x_padded * (mvbw_data.blk_size_x.get() - mvbw_data.overlap_x)
-            + mvbw_data.overlap_x
-            < mvbw_data.width.get()
-        {
-            blk_x_padded += 1;
-        }
-
-        let mut blk_y_padded = mvbw_data.blk_y.get();
-        while blk_y_padded * (mvbw_data.blk_size_y.get() - mvbw_data.overlap_y)
-            + mvbw_data.overlap_y
-            < mvbw_data.height.get()
-        {
-            blk_y_padded += 1;
-        }
-
-        let blk_x_padded = NonZeroUsize::new(blk_x_padded)
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-        let blk_y_padded = NonZeroUsize::new(blk_y_padded)
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-
-        let width_padded = NonZeroUsize::new(
-            blk_x_padded.get() * (mvbw_data.blk_size_x.get() - mvbw_data.overlap_x)
-                + mvbw_data.overlap_x,
-        )
-        .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-        let height_padded = NonZeroUsize::new(
-            blk_y_padded.get() * (mvbw_data.blk_size_y.get() - mvbw_data.overlap_y)
-                + mvbw_data.overlap_y,
-        )
-        .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-
-        let x_ratio_uv = NonZeroUsize::from(mvbw_data.x_ratio_uv);
-        let y_ratio_uv = NonZeroUsize::from(mvbw_data.y_ratio_uv);
-        let width_padded_uv = NonZeroUsize::new(width_padded.get() / x_ratio_uv.get())
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-        let height_padded_uv = NonZeroUsize::new(height_padded.get() / y_ratio_uv.get())
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-        let width_uv = NonZeroUsize::new(mvbw_data.width.get() / x_ratio_uv.get())
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-        let height_uv = NonZeroUsize::new(mvbw_data.height.get() / y_ratio_uv.get())
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-        let v_pitch_y = NonZeroUsize::new((width_padded.get() + 15) & !15)
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-        let v_pitch_uv = NonZeroUsize::new((width_padded_uv.get() + 15) & !15)
-            .ok_or_else(|| anyhow!("FlowFPS: wrong source or super clip frame size."))?;
-
-        let upsizer = SimpleResize::new(
-            width_padded,
-            height_padded,
-            blk_x_padded,
-            blk_y_padded,
-            mvbw_data.width,
-            mvbw_data.height,
-            mvbw_data.pel,
-        );
-
-        let upsizer_uv = if format.color_family() == ColorFamily::Gray {
-            None
-        } else {
-            Some(SimpleResize::new(
-                width_padded_uv,
-                height_padded_uv,
-                blk_x_padded,
-                blk_y_padded,
-                width_uv,
-                height_uv,
-                mvbw_data.pel,
-            ))
-        };
+        let geometry = build_flow_vector_geometry(
+            &mvbw_data,
+            format.color_family() != ColorFamily::Gray,
+            "FlowFPS",
+        )?;
 
         Ok(Self {
             node: clip,
@@ -285,18 +189,18 @@ impl<'core> FlowFPS<'core> {
             blend,
             thscd1,
             thscd2,
-            blk_x_padded,
-            blk_y_padded,
-            height_padded,
-            height_padded_uv,
-            width_uv,
-            height_uv,
-            h_padding_uv: mvbw_data.h_padding / x_ratio_uv.get(),
-            v_padding_uv: mvbw_data.v_padding / y_ratio_uv.get(),
-            v_pitch_y,
-            v_pitch_uv,
-            upsizer,
-            upsizer_uv,
+            blk_x_padded: geometry.blk_x_padded,
+            blk_y_padded: geometry.blk_y_padded,
+            height_padded: geometry.height_padded,
+            height_padded_uv: geometry.height_padded_uv,
+            width_uv: geometry.width_uv,
+            height_uv: geometry.height_uv,
+            h_padding_uv: mvbw_data.h_padding / geometry.x_ratio_uv.get(),
+            v_padding_uv: mvbw_data.v_padding / geometry.y_ratio_uv.get(),
+            v_pitch_y: geometry.vector_pitch,
+            v_pitch_uv: geometry.vector_pitch_uv,
+            upsizer: geometry.upsizer,
+            upsizer_uv: geometry.upsizer_uv,
             fa,
             fb,
         })

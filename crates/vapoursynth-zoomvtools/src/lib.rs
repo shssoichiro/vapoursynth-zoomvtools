@@ -591,7 +591,7 @@ make_filter_function! {
             api,
             core,
             clip,
-            super_clip,
+            &super_clip,
             vectors,
             time,
             mode,
@@ -621,7 +621,7 @@ make_filter_function! {
         opt: Option<i64>,
     ) -> Result<Option<Box<dyn Filter<'core> + 'core>>, Error> {
         let mvflowblur = FlowBlur::new(
-            api, core, clip, super_clip, mvbw, mvfw, blur, prec, thscd1, thscd2,
+            api, core, clip, &super_clip, mvbw, mvfw, blur, prec, thscd1, thscd2,
         )?;
 
         Ok(Some(Box::new(mvflowblur)))
