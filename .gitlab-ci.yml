@@ -36,7 +36,7 @@ stages:
     # Arch official images strip pacman's local signing key, so CI must initialize it first.
     - pacman-key --init
     - pacman -Sy --needed --noconfirm archlinux-keyring
-    - pacman -Syu --needed --noconfirm rustup cargo-llvm-cov fftw vapoursynth pkgconf curl
+    - pacman -Syu --needed --noconfirm rustup cargo-llvm-cov vapoursynth pkgconf curl
     - rustup toolchain install $RUST_VERSION --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
     - rustup default $RUST_VERSION
     - rustc --version
@@ -50,7 +50,7 @@ stages:
     # Arch official images strip pacman's local signing key, so CI must initialize it first.
     - pacman-key --init
     - pacman -Sy --needed --noconfirm archlinux-keyring
-    - pacman -Syu --needed --noconfirm rustup fftw vapoursynth pkgconf curl mingw-w64-gcc zip
+    - pacman -Syu --needed --noconfirm rustup vapoursynth pkgconf curl mingw-w64-gcc zip
     - rustup toolchain install $RUST_VERSION --profile minimal
     - rustup default $RUST_VERSION
     - rustup target add --toolchain $RUST_VERSION x86_64-pc-windows-gnu
@@ -213,27 +213,9 @@ build-windows-release:
 
       cp "target/x86_64-pc-windows-gnu/release/vapoursynth_zoomvtools.dll" "$package_dir/"
 
-      fftw3_dll=$(find target -type f -name "libfftw3-3.dll" -path "*/release/build/fftw-src-*/*" -print -quit)
-      fftw3f_dll=$(find target -type f -name "libfftw3f-3.dll" -path "*/release/build/fftw-src-*/*" -print -quit)
-
-      if [ -z "$fftw3_dll" ]; then
-        printf '%s\n' 'libfftw3-3.dll not found under target/*/release/build/fftw-src-*/'
-        exit 1
-      fi
-
-      if [ -z "$fftw3f_dll" ]; then
-        printf '%s\n' 'libfftw3f-3.dll not found under target/*/release/build/fftw-src-*/'
-        exit 1
-      fi
-
-      cp "$fftw3_dll" "$package_dir/"
-      cp "$fftw3f_dll" "$package_dir/"
-
       rm -f "dist/${RELEASE_VARIANT}/${RELEASE_OUTPUT}"
       zip -j "dist/${RELEASE_VARIANT}/${RELEASE_OUTPUT}" \
-        "$package_dir/vapoursynth_zoomvtools.dll" \
-        "$package_dir/libfftw3-3.dll" \
-        "$package_dir/libfftw3f-3.dll"
+        "$package_dir/vapoursynth_zoomvtools.dll"
   artifacts:
     paths:
       - dist/

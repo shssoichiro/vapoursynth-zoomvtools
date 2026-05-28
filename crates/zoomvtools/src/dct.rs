@@ -6,12 +6,10 @@ mod avx2;
 mod rust;
 
 use std::num::{NonZeroU8, NonZeroUsize};
+use std::sync::Arc;
 
 use anyhow::Result;
-use fftw::{
-    plan::{R2RPlan, R2RPlan32},
-    types::{Flag, R2RKind},
-};
+use rustdct::{DctPlanner, TransformType2And3};
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -24,7 +22,11 @@ pub struct DctHelper {
     dct_shift: usize,
     dct_shift0: usize,
 
-    plan: R2RPlan32,
+    row_dct: Arc<dyn TransformType2And3<f32>>,
+    col_dct: Arc<dyn TransformType2And3<f32>>,
+    row_scratch: Box<[f32]>,
+    col_scratch: Box<[f32]>,
+    column: Box<[f32]>,
     src: Box<[f32]>,
     src_dct: Box<[f32]>,
 }
@@ -45,6 +47,9 @@ impl DctHelper {
         }
         let dct_shift0 = dct_shift + 2;
 
+        let mut planner = DctPlanner::new();
+        let row_dct = planner.plan_dct2(size_x.get());
+        let col_dct = planner.plan_dct2(size_y.get());
         let src = vec![0.0; size_2d.get()].into_boxed_slice();
         let src_dct = vec![0.0; size_2d.get()].into_boxed_slice();
         let this = DctHelper {
@@ -53,11 +58,11 @@ impl DctHelper {
             bits_per_sample,
             dct_shift,
             dct_shift0,
-            plan: R2RPlan32::aligned(
-                &[size_x.get(), size_y.get()],
-                R2RKind::FFTW_REDFT10,
-                Flag::ESTIMATE,
-            )?,
+            row_scratch: vec![0.0; row_dct.get_scratch_len()].into_boxed_slice(),
+            col_scratch: vec![0.0; col_dct.get_scratch_len()].into_boxed_slice(),
+            column: vec![0.0; size_y.get()].into_boxed_slice(),
+            row_dct,
+            col_dct,
             src,
             src_dct,
         };
@@ -77,10 +82,54 @@ impl DctHelper {
         dct_pitch: NonZeroUsize,
     ) -> Result<()> {
         self.pixels_to_float_src(src_plane, src_pitch);
-        self.plan.r2r(&mut self.src, &mut self.src_dct)?;
+        self.transform_src_to_dct();
         self.float_src_to_pixels(dct_plane, dct_pitch);
 
         Ok(())
+    }
+
+    #[inline]
+    fn transform_src_to_dct(&mut self) {
+        let size_x = self.size_x.get();
+
+        for (src_row, dst_row) in self
+            .src
+            .chunks_exact(size_x)
+            .zip(self.src_dct.chunks_exact_mut(size_x))
+        {
+            dst_row.copy_from_slice(src_row);
+            self.row_dct
+                .process_dct2_with_scratch(dst_row, &mut self.row_scratch);
+        }
+
+        for x in 0..size_x {
+            for (value, row) in self
+                .column
+                .iter_mut()
+                .zip(self.src_dct.chunks_exact(size_x))
+            {
+                *value = *semisafe_get(row, x);
+            }
+
+            self.col_dct
+                .process_dct2_with_scratch(&mut self.column, &mut self.col_scratch);
+
+            for (&value, row) in self
+                .column
+                .iter()
+                .zip(self.src_dct.chunks_exact_mut(size_x))
+            {
+                *semisafe_get_mut(row, x) = value;
+            }
+        }
+
+        // COMPAT: C MVTools uses FFTW's 2D REDFT10 entry point, which produces coefficients at
+        // 4x the amplitude of rustdct's raw separable DCT-II output for the same input block.
+        // Match the historical coefficient amplitude so existing pixel conversion and SAD code
+        // keep the same behavior.
+        for value in &mut self.src_dct {
+            *value *= 4.0;
+        }
     }
 
     #[inline]
@@ -131,6 +180,18 @@ impl DctHelper {
             self.dct_shift,
             self.dct_shift0,
         );
+    }
+
+    #[cfg(test)]
+    #[inline]
+    pub fn transform_pixels_to_coefficients<T: Pixel>(
+        &mut self,
+        src_plane: &[T],
+        src_pitch: NonZeroUsize,
+    ) -> &[f32] {
+        self.pixels_to_float_src(src_plane, src_pitch);
+        self.transform_src_to_dct();
+        &self.src_dct
     }
 
     #[cfg(feature = "bench")]

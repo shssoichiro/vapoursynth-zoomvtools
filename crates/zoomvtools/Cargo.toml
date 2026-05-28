@@ -10,13 +10,8 @@ bench = false
 [dependencies]
 anyhow = { workspace = true }
 bitflags = { workspace = true }
-# TODO: Investigate pure-Rust alternatives
-# The fftw crate is unmaintained,
-# is using an old `thread_local` dependency with an open vulnerability,
-# and fails to build on Windows.
-# We use a fork that resolves these issues.
-fftw = { workspace = true, default-features = false }
 num-traits = { workspace = true }
+rustdct = { workspace = true }
 safefma = { workspace = true }
 semisafe = { workspace = true }
 smallvec = { workspace = true }
@@ -31,10 +26,10 @@ rand = "0.10.1"
 rand_xoshiro = "0.8.0"
 
 [features]
-default = ["avx2", "avx512", "fftw/source"]
+default = ["avx2", "avx512"]
 avx2 = []
 avx512 = ["avx2"]
-system_fftw = ["fftw/system"]
+system_fftw = []
 bench = []
 tracing = ["dep:tracing"]
 experimental = []

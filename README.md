@@ -23,9 +23,9 @@ The repository is a Cargo workspace with two crates:
 
 The latest release tag will contain compiled libraries for Windows and Linux.
 
-**Linux users**: Download the `.so` library and place it in your VapourSynth plugins folder. You will also need to install the `fftw` library, which is most easily obtainable via your system package manager.
+**Linux users**: Download the `.so` library and place it in your VapourSynth plugins folder.
 
-**Windows users**: Download the `.zip` archive and extract the files. You will need to copy the `zoomvtools` dll and the two `fftw` dlls to your VapourSynth plugins folder.
+**Windows users**: Download the `.zip` archive and extract the files. Copy `vapoursynth_zoomvtools.dll` to your VapourSynth plugins folder.
 
 ## Optimized Compilation
 

@@ -39,7 +39,7 @@ crates/vapoursynth-zoomvtools/
 
 - Keep all `make_filter_function!` registrations and the single `export_vapoursynth_plugin!` block in `src/lib.rs`; do not scatter registration into filter modules.
 - `src/filters.rs` is the re-export boundary. Under `bench`, `filters` becomes public so Criterion can reach internals; outside `bench`, keep it private.
-- Feature shape is intentional: `default`, `avx2`, `avx512`, `system_fftw`, `experimental` forward to `zoomvtools`; `tracing` forwards plus enables wrapper tracing deps; `bench` forwards plus unlocks bench-only visibility; `e2e` gates integration tests only; `static_simd` is deprecated compatibility ballast.
+- Feature shape is intentional: `default`, `avx2`, `avx512`, and `experimental` forward to `zoomvtools`; `system_fftw` remains as deprecated compatibility ballast but is currently a no-op; `tracing` forwards plus enables wrapper tracing deps; `bench` forwards plus unlocks bench-only visibility; `e2e` gates integration tests only; `static_simd` is deprecated compatibility ballast.
 - Constructor signatures in `src/lib.rs` must preserve VapourSynth/C-facing argument shapes, including compatibility-only params such as `opt`.
 - If a filter constructor signature changes, update `src/lib.rs`, the filter module `new(...)`, and any affected E2E script generation/tests together.
 - `src/tests.rs` is for shared helper code and SIMD-vs-scalar assertions inside this crate. Passing those tests does not prove the installed plugin path works.

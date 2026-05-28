@@ -8,7 +8,7 @@
 
 Rust Cargo workspace that ports VapourSynth MVTools from C to Rust while preserving C-facing behavior. The workspace splits into a host-neutral core crate (`crates/zoomvtools`) and a VapourSynth wrapper/plugin crate (`crates/vapoursynth-zoomvtools`) with E2E parity tests and benchmarks.
 
-Core stack: Rust 2024, VapourSynth plugin API, runtime-selected SIMD (`avx2`/`avx512`), FFTW, GitLab CI on Arch Linux, MSRV/Rust version 1.95.
+Core stack: Rust 2024, VapourSynth plugin API, runtime-selected SIMD (`avx2`/`avx512`), `rustdct` for runtime DCT, GitLab CI on Arch Linux, MSRV/Rust version 1.95.
 
 ## STRUCTURE
 
@@ -18,7 +18,7 @@ vapoursynth-zoomvtools/
 ├── Justfile                                # Canonical install/test/coverage/bench recipes
 ├── crates/
 │   ├── zoomvtools/
-│   │   ├── Cargo.toml                      # Core crate features and FFTW policy
+│   │   ├── Cargo.toml                      # Core crate features and DCT/parity-test deps
 │   │   ├── AGENTS.md                       # Crate-level core boundaries
 │   │   └── src/                            # Motion search, pyramid, SIMD, metadata
 │   └── vapoursynth-zoomvtools/
@@ -107,7 +107,7 @@ just bench-build
 - `avx2` / `avx512` — core SIMD backends; `avx512` implies `avx2`
 - `bench` — exposes internals for Criterion benches
 - `e2e` — wrapper integration tests against installed C MVTools
-- `system_fftw` — use system FFTW instead of bundled/source FFTW
+- `system_fftw` — deprecated compatibility feature; currently a no-op
 - `tracing` — Perfetto tracing hooks
 - `experimental` — testing-only features not ready for production
 
@@ -117,9 +117,8 @@ just bench-build
 
 - `just install-debug` is required before rerunning E2E tests after non-test code changes because VapourSynth loads the installed plugin, not the fresh build artifact in `target/`.
 - `just precommit` requires `sudo` because it runs `just e2e`, which copies the plugin into the system VapourSynth plugin directory.
-- Local optimized install recipes (`install`, `install-relwithdebug`, `install-tracing`) deliberately use `--no-default-features --features avx512,system_fftw`; they assume system FFTW is available.
+- Local optimized install recipes (`install`, `install-relwithdebug`, `install-tracing`) deliberately use `--no-default-features --features avx512`.
 - CI validates `fmt`, several clippy feature matrices, tests/clippy for test targets, coverage upload preparation, and `cargo bench --features bench --no-run`.
 - Tag pipelines currently build one Linux release `.so` and one Windows cross-compiled `.zip`; older notes about extra `znver3` release variants are stale.
-- The bundled `fftw` dependency is a git fork with an inline rationale in `crates/zoomvtools/Cargo.toml`; do not assume crates.io behavior.
 - `vapoursynth-mvtools/` is reference source only. Editing the submodule does nothing for tests unless the C plugin is separately built and installed.
 - C MVTools parity caveats still matter: `Mask` is effectively 8-bit-only in E2E, `FlowInter` strict scene-change fallback assertions should stay 8-bit-only, and `FlowBlur` scheduling must match C `MVFlowBlur.c` behavior.
