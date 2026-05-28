@@ -1,8 +1,12 @@
 [package]
 name = "zoomvtools"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.95"
+license = "MIT"
+description = "Video motion vector analysis utilities in pure Rust"
+repository = "https://gitlab.com/shssoichiro/vapoursynth-zoomvtools"
+documentation = "https://docs.rs/zoomvtools"
 
 [lib]
 bench = false
@@ -18,12 +22,12 @@ smallvec = { workspace = true }
 tracing = { workspace = true, optional = true }
 
 [dev-dependencies]
-float-cmp = "0.10"
-pastey = "0.2.1"
-quickcheck = "1.0.3"
-quickcheck_macros = "1.1.0"
-rand = "0.10.1"
-rand_xoshiro = "0.8.0"
+float-cmp = { workspace = true }
+pastey = { workspace = true }
+quickcheck = { workspace = true }
+quickcheck_macros = { workspace = true }
+rand = { workspace = true }
+rand_xoshiro = { workspace = true }
 
 [features]
 default = ["avx2", "avx512"]

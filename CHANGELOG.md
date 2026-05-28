@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 1.1.0
+
+- feat: split into separate Rust library crate, which can be used independent of Vapoursynth
+- chore: deprecate static_simd feature by automating it
+- chore: migrate to rustdct for no C fft dependency
+- fix: flow_fps frame count fixes
+
 ## Version 1.0.1
 
 - fix: compatibility with Arch Linux Vapoursynth r75
