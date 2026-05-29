@@ -1,8 +1,12 @@
+#[cfg(test)]
+mod tests;
+
 use std::num::NonZeroUsize;
 
 use anyhow::{Result, anyhow};
 
 #[derive(Debug, Clone)]
+/// Owned storage for a single frame plane and its stride metadata.
 pub struct FramePlane<T> {
     data: Box<[T]>,
     width: NonZeroUsize,
@@ -11,6 +15,9 @@ pub struct FramePlane<T> {
 }
 
 impl<T> FramePlane<T> {
+    /// Creates an owned plane from a backing buffer and logical dimensions.
+    ///
+    /// Returns an error when `data.len()` is smaller than `stride * height`.
     #[inline]
     pub fn new(
         data: Box<[T]>,
@@ -35,24 +42,28 @@ impl<T> FramePlane<T> {
         })
     }
 
+    /// Returns the full backing storage, including any stride padding.
     #[must_use]
     #[inline]
     pub fn data(&self) -> &[T] {
         &self.data
     }
 
+    /// Returns the logical plane width in pixels.
     #[must_use]
     #[inline]
     pub const fn width(&self) -> NonZeroUsize {
         self.width
     }
 
+    /// Returns the logical plane height in pixels.
     #[must_use]
     #[inline]
     pub const fn height(&self) -> NonZeroUsize {
         self.height
     }
 
+    /// Returns the number of samples between adjacent rows.
     #[must_use]
     #[inline]
     pub const fn stride(&self) -> NonZeroUsize {
@@ -61,29 +72,36 @@ impl<T> FramePlane<T> {
 }
 
 #[derive(Debug, Clone)]
+/// Owned frame data stored as up to three Y/U/V planes.
 pub struct Frame<T> {
     planes: [Option<FramePlane<T>>; 3],
 }
 
 impl<T> Frame<T> {
+    /// Creates an owned frame from optional Y, U, and V planes.
     #[must_use]
     #[inline]
     pub const fn new(planes: [Option<FramePlane<T>>; 3]) -> Self {
         Self { planes }
     }
 
+    /// Returns the requested plane if it is present.
     #[must_use]
     #[inline]
     pub fn plane(&self, plane: usize) -> Option<&FramePlane<T>> {
         self.planes.get(plane).and_then(Option::as_ref)
     }
 
+    /// Returns the raw Y/U/V plane array.
     #[must_use]
     #[inline]
     pub const fn planes(&self) -> &[Option<FramePlane<T>>; 3] {
         &self.planes
     }
 
+    /// Returns per-plane stride metadata for the owned frame.
+    ///
+    /// Returns an error if the luma plane is missing.
     #[inline]
     pub fn pitch(&self) -> Result<PlaneSizeTuple> {
         Ok((
@@ -95,6 +113,7 @@ impl<T> Frame<T> {
         ))
     }
 
+    /// Borrows this frame as immutable plane references.
     #[must_use]
     #[inline]
     pub fn as_planes(&self) -> FramePlanes<'_, T> {
@@ -105,6 +124,7 @@ impl<T> Frame<T> {
         )
     }
 
+    /// Borrows this frame as a [`FrameView`] with matching pitch metadata.
     #[inline]
     pub fn as_view(&self) -> Result<FrameView<'_, T>> {
         Ok(FrameView::new(self.as_planes(), self.pitch()?))
@@ -112,12 +132,14 @@ impl<T> Frame<T> {
 }
 
 #[derive(Debug)]
+/// Borrowed frame planes paired with per-plane pitch information.
 pub struct FrameView<'a, T> {
     planes: FramePlanes<'a, T>,
     pitch: PlaneSizeTuple,
 }
 
 impl<'a, T> FrameView<'a, T> {
+    /// Creates a borrowed frame view from plane slices and per-plane pitch.
     /// CONTRACT: `planes` and `pitch` must describe the same logical plane layout.
     /// Chroma pitch entries must be present if and only if the matching plane exists.
     #[must_use]
@@ -141,12 +163,14 @@ impl<'a, T> FrameView<'a, T> {
         Self { planes, pitch }
     }
 
+    /// Returns the stored per-plane pitch tuple.
     #[must_use]
     #[inline]
     pub const fn pitch(&self) -> PlaneSizeTuple {
         self.pitch
     }
 
+    /// Returns the number of leading planes present in this view.
     #[must_use]
     #[inline]
     pub fn plane_count(&self) -> usize {
@@ -157,17 +181,20 @@ impl<'a, T> FrameView<'a, T> {
             .map_or(0, |last_plane| last_plane + 1)
     }
 
+    /// Returns the borrowed plane set backing this view.
     #[must_use]
     #[inline]
     pub const fn planes(&self) -> &FramePlanes<'a, T> {
         &self.planes
     }
 
+    /// Returns the requested plane slice.
     #[inline]
     pub fn plane(&self, plane: usize) -> Result<&'a [T]> {
         self.planes.plane(plane)
     }
 
+    /// Returns the stride for the requested plane.
     #[inline]
     pub fn pitch_for_plane(&self, plane: usize) -> Result<NonZeroUsize> {
         let pitch = match plane {
@@ -182,17 +209,20 @@ impl<'a, T> FrameView<'a, T> {
 }
 
 #[derive(Debug, Clone, Copy)]
+/// Borrowed reference to one frame plane.
 pub struct PlaneRef<'a, T> {
     data: &'a [T],
 }
 
 impl<'a, T> PlaneRef<'a, T> {
+    /// Wraps a borrowed plane slice.
     #[must_use]
     #[inline]
     pub const fn new(data: &'a [T]) -> Self {
         Self { data }
     }
 
+    /// Returns the borrowed plane slice.
     #[must_use]
     #[inline]
     pub const fn data(&self) -> &'a [T] {
@@ -201,17 +231,20 @@ impl<'a, T> PlaneRef<'a, T> {
 }
 
 #[derive(Debug)]
+/// Borrowed Y/U/V plane slices without stride metadata.
 pub struct FramePlanes<'a, T> {
     planes: [Option<PlaneRef<'a, T>>; 3],
 }
 
 impl<'a, T> FramePlanes<'a, T> {
+    /// Creates a borrowed plane set from optional Y, U, and V planes.
     #[must_use]
     #[inline]
     pub const fn new(planes: [Option<PlaneRef<'a, T>>; 3]) -> Self {
         Self { planes }
     }
 
+    /// Returns the requested plane slice.
     #[inline]
     pub fn plane(&self, plane: usize) -> Result<&'a [T]> {
         self.planes
@@ -222,12 +255,14 @@ impl<'a, T> FramePlanes<'a, T> {
 }
 
 #[derive(Debug)]
+/// Mutable borrowed Y/U/V plane slices stored behind stable raw pointers.
 pub struct FramePlanesMut<'a, T> {
     planes: [Option<(*mut T, usize)>; 3],
     _marker: std::marker::PhantomData<&'a mut [T]>,
 }
 
 impl<'a, T> FramePlanesMut<'a, T> {
+    /// Creates a mutable plane set from optional Y, U, and V slices.
     #[must_use]
     #[inline]
     pub fn new(planes: [Option<&'a mut [T]>; 3]) -> Self {
@@ -238,6 +273,7 @@ impl<'a, T> FramePlanesMut<'a, T> {
         }
     }
 
+    /// Returns an immutable view of the requested plane.
     #[inline]
     pub fn plane(&self, plane: usize) -> Result<&[T]> {
         let (ptr, len) = self
@@ -250,6 +286,7 @@ impl<'a, T> FramePlanesMut<'a, T> {
         Ok(unsafe { std::slice::from_raw_parts(ptr.cast_const(), len) })
     }
 
+    /// Returns a mutable view of the requested plane.
     #[inline]
     pub fn plane_mut(&mut self, plane: usize) -> Result<&mut [T]> {
         let (ptr, len) = self
@@ -262,6 +299,8 @@ impl<'a, T> FramePlanesMut<'a, T> {
         Ok(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
     }
 
+    /// Returns immutable and mutable views over the same plane backing storage.
+    ///
     /// # Safety
     ///
     /// The caller must ensure the returned immutable and mutable slices are only used on
@@ -285,177 +324,7 @@ impl<'a, T> FramePlanesMut<'a, T> {
     }
 }
 
+/// Per-plane stride tuple in Y/U/V order.
+///
+/// Chroma entries are `None` when the matching plane is absent.
 pub type PlaneSizeTuple = (NonZeroUsize, Option<NonZeroUsize>, Option<NonZeroUsize>);
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::indexing_slicing, reason = "allow in test files")]
-    #![allow(clippy::unwrap_used, reason = "allow in test files")]
-
-    use std::num::NonZeroUsize;
-
-    use super::{Frame, FramePlanes, FramePlanesMut, PlaneRef};
-
-    #[test]
-    fn frame_planes_returns_requested_plane() {
-        let y = [1u8, 2, 3, 4];
-        let planes = FramePlanes::new([Some(PlaneRef::new(&y)), None, None]);
-
-        assert_eq!(planes.plane(0).unwrap(), &y);
-    }
-
-    #[test]
-    fn frame_planes_reports_missing_plane() {
-        let planes = FramePlanes::<u8>::new([None, None, None]);
-
-        let err = planes.plane(0).unwrap_err();
-        assert!(
-            err.to_string()
-                .contains("requested plane 0 is not available")
-        );
-    }
-
-    #[test]
-    fn frame_planes_mut_can_write_plane() {
-        let mut y = [0u8; 4];
-        let mut planes = FramePlanesMut::new([Some(&mut y), None, None]);
-
-        planes.plane_mut(0).unwrap().copy_from_slice(&[5, 6, 7, 8]);
-
-        assert_eq!(planes.plane(0).unwrap(), &[5, 6, 7, 8]);
-    }
-
-    #[test]
-    fn frame_planes_mut_split_exposes_shared_backing() {
-        let mut y = [10u8, 20, 30, 40];
-        let mut planes = FramePlanesMut::new([Some(&mut y), None, None]);
-
-        // SAFETY: Test reads and writes disjoint logical usage through the returned views.
-        let (src, dst) = unsafe { planes.plane_split(0).unwrap() };
-        assert_eq!(src, &[10, 20, 30, 40]);
-        dst[2] = 99;
-
-        assert_eq!(planes.plane(0).unwrap(), &[10, 20, 99, 40]);
-    }
-
-    #[test]
-    fn owned_frame_exposes_borrowed_frame_planes() {
-        let y = super::FramePlane::new(
-            vec![1u8, 2, 3, 4].into_boxed_slice(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-        )
-        .unwrap();
-        let frame = super::Frame::new([Some(y), None, None]);
-
-        let planes = frame.as_planes();
-
-        assert_eq!(planes.plane(0).unwrap(), &[1, 2, 3, 4]);
-    }
-
-    #[test]
-    fn owned_frame_rejects_plane_shorter_than_stride_times_height() {
-        let err = super::FramePlane::new(
-            vec![0u8; 3].into_boxed_slice(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-        )
-        .unwrap_err();
-
-        assert!(
-            err.to_string()
-                .contains("plane data is shorter than stride * height")
-        );
-    }
-
-    #[test]
-    fn owned_frame_can_build_borrowed_view_with_pitch() {
-        let y = super::FramePlane::new(
-            vec![1u8, 2, 3, 4].into_boxed_slice(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-        )
-        .unwrap();
-        let frame = Frame::new([Some(y), None, None]);
-
-        let view = frame.as_view().unwrap();
-
-        assert_eq!(view.plane(0).unwrap(), &[1, 2, 3, 4]);
-        assert_eq!(view.pitch().0.get(), 2);
-        assert!(view.pitch().1.is_none());
-        assert!(view.pitch().2.is_none());
-    }
-
-    #[test]
-    fn frame_view_reports_plane_count_and_pitch_per_plane() {
-        let y = super::FramePlane::new(
-            vec![1u8, 2, 3, 4, 5, 6].into_boxed_slice(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(3).unwrap(),
-        )
-        .unwrap();
-        let u = super::FramePlane::new(
-            vec![7u8, 8].into_boxed_slice(),
-            NonZeroUsize::new(1).unwrap(),
-            NonZeroUsize::new(1).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-        )
-        .unwrap();
-        let v = super::FramePlane::new(
-            vec![9u8, 10].into_boxed_slice(),
-            NonZeroUsize::new(1).unwrap(),
-            NonZeroUsize::new(1).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-        )
-        .unwrap();
-        let frame = Frame::new([Some(y), Some(u), Some(v)]);
-
-        let view = frame.as_view().unwrap();
-
-        assert_eq!(view.plane_count(), 3);
-        assert_eq!(view.pitch_for_plane(0).unwrap().get(), 3);
-        assert_eq!(view.pitch_for_plane(1).unwrap().get(), 2);
-        assert_eq!(view.pitch_for_plane(2).unwrap().get(), 2);
-    }
-
-    #[test]
-    fn frame_view_reports_missing_chroma_pitch() {
-        let y = super::FramePlane::new(
-            vec![1u8, 2, 3, 4].into_boxed_slice(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-            NonZeroUsize::new(2).unwrap(),
-        )
-        .unwrap();
-        let frame = Frame::new([Some(y), None, None]);
-
-        let view = frame.as_view().unwrap();
-        let err = view.pitch_for_plane(1).unwrap_err();
-
-        assert_eq!(view.plane_count(), 1);
-        assert!(
-            err.to_string()
-                .contains("requested plane 1 is not available")
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "FrameView planes and pitch must agree for chroma U")]
-    fn frame_view_new_rejects_misaligned_chroma_u_pitch() {
-        let y = [1u8, 2, 3, 4];
-        let planes = FramePlanes::new([Some(PlaneRef::new(&y)), None, None]);
-
-        let _ = super::FrameView::new(
-            planes,
-            (
-                NonZeroUsize::new(2).unwrap(),
-                Some(NonZeroUsize::new(1).unwrap()),
-                None,
-            ),
-        );
-    }
-}

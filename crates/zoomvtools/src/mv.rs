@@ -2,13 +2,17 @@ use std::mem::size_of;
 
 use bitflags::bitflags;
 
-pub const MV_SIZE: usize = size_of::<MotionVector>();
+pub(crate) const MV_SIZE: usize = size_of::<MotionVector>();
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
+/// One motion vector and its matching cost.
 pub struct MotionVector {
+    /// Horizontal displacement in subpixel units of the owning analysis level.
     pub x: i32,
+    /// Vertical displacement in subpixel units of the owning analysis level.
     pub y: i32,
+    /// Matching cost associated with this vector.
     pub sad: i64,
 }
 
@@ -16,7 +20,7 @@ impl MotionVector {
     /// computes square distance between two vectors
     #[must_use]
     #[inline]
-    pub const fn square_difference_norm(v1: MotionVector, v2: MotionVector) -> u64 {
+    pub(crate) const fn square_difference_norm(v1: MotionVector, v2: MotionVector) -> u64 {
         ((v1.x - v2.x).pow(2) + (v1.y - v2.y).pow(2)) as u64
     }
 }
@@ -37,7 +41,7 @@ impl MotionVector {
 bitflags! {
     /// Bitflags for motion vector checking options.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-    pub struct CheckMVFlags: u32 {
+    pub(crate) struct CheckMVFlags: u32 {
         /// Penalty for new motion vectors.
         const PENALTY_NEW = 1 << 1;
         /// Update direction during motion vector checking.
@@ -50,7 +54,7 @@ bitflags! {
 impl MotionVector {
     #[must_use]
     #[inline]
-    pub const fn zero() -> Self {
+    pub(crate) const fn zero() -> Self {
         MotionVector {
             x: 0,
             y: 0,

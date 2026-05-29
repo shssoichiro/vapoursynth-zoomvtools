@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use std::{
     cmp::{max, min},
     num::NonZeroUsize,
@@ -17,19 +20,26 @@ use crate::{
     video::{ColorFamily, SampleType, VideoInfo},
 };
 
+/// Options used to construct [`FlowInter`].
 #[derive(Debug, Clone, Copy)]
 pub struct FlowInterOptions {
+    /// Position between the backward and forward frames in the `0.0..=100.0` range.
     pub time: f64,
+    /// Motion-length scaling factor used for occlusion masks.
     pub ml: f64,
 }
 
+/// Two-way motion-interpolation filter.
 pub struct FlowInter {
     base: FlowInterpolationBase,
     time256: i32,
 }
 
+/// Additional motion fields used by the extra-vector interpolation path.
 pub struct FlowInterExtraVectors<'a> {
+    /// Extra backward vectors matching the primary interpolation geometry.
     pub backward: &'a FakeGroupOfPlanes,
+    /// Extra forward vectors matching the primary interpolation geometry.
     pub forward: &'a FakeGroupOfPlanes,
 }
 
@@ -70,6 +80,10 @@ pub(crate) struct InterpolationField {
 }
 
 impl FlowInter {
+    /// Builds an interpolation filter from validated clip and vector metadata.
+    ///
+    /// # Errors
+    /// Returns an error if the clip format, vector metadata, or options are invalid.
     #[inline]
     pub fn new(
         info: VideoInfo,
@@ -97,7 +111,7 @@ impl FlowInter {
 
     #[must_use]
     #[inline]
-    pub fn vectors_are_usable(
+    pub(crate) fn vectors_are_usable(
         &self,
         backward: &FakeGroupOfPlanes,
         forward: &FakeGroupOfPlanes,
@@ -108,6 +122,11 @@ impl FlowInter {
             .vectors_are_usable(backward, forward, thscd1, thscd2)
     }
 
+    /// Renders one interpolated frame into `output`.
+    ///
+    /// # Errors
+    /// Returns an error if the frames, vectors, optional extra vectors, or output buffers do not
+    /// match the filter configuration.
     #[inline]
     pub fn render_frame<T: Pixel>(
         &self,
@@ -132,6 +151,10 @@ impl FlowInter {
         )
     }
 
+    /// Linearly blends `current` and `future` using the configured interpolation time.
+    ///
+    /// # Errors
+    /// Returns an error if the frames or output buffers do not match the filter configuration.
     #[inline]
     pub fn blend_frame<T: Pixel>(
         &self,
@@ -909,6 +932,7 @@ fn sample_plane<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
+#[doc(hidden)]
 #[inline]
 pub fn flow_inter_simple<T: Pixel>(
     dst: &mut [T],
@@ -1002,6 +1026,7 @@ pub fn flow_inter_simple<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
+#[doc(hidden)]
 #[inline]
 pub fn flow_inter<T: Pixel>(
     dst: &mut [T],
@@ -1095,6 +1120,7 @@ pub fn flow_inter<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
+#[doc(hidden)]
 #[inline]
 pub fn flow_inter_extra<T: Pixel>(
     dst: &mut [T],
@@ -1182,6 +1208,13 @@ pub fn flow_inter_extra<T: Pixel>(
     }
 }
 
+#[cfg(feature = "bench")]
+pub use flow_inter as bench_flow_inter;
+#[cfg(feature = "bench")]
+pub use flow_inter_extra as bench_flow_inter_extra;
+#[cfg(feature = "bench")]
+pub use flow_inter_simple as bench_flow_inter_simple;
+
 fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> {
     match plane {
         0 => Ok(pitch.0),
@@ -1203,144 +1236,4 @@ const fn reference_origin_offset(
     pel: Subpel,
 ) -> isize {
     (stride.get() * v_padding * pel as usize + h_padding * pel as usize) as isize
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "allow in test files")]
-
-    use std::num::{NonZeroU8, NonZeroUsize};
-
-    use crate::{
-        analysis::MVAnalysisData,
-        frame::{FramePlanes, FramePlanesMut, FrameView, PlaneRef, PlaneSizeTuple},
-        params::{MotionFlags, Subpel},
-        video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
-    };
-
-    use super::{FlowInter, FlowInterOptions, flow_inter_extra};
-
-    fn gray8_info(width: usize, height: usize) -> VideoInfo {
-        VideoInfo {
-            format: VideoFormat {
-                color_family: ColorFamily::Gray,
-                sample_type: SampleType::Integer,
-                bits_per_sample: NonZeroU8::new(8).unwrap(),
-                bytes_per_sample: NonZeroU8::new(1).unwrap(),
-                sub_sampling_w: 0,
-                sub_sampling_h: 0,
-            },
-            resolution: Resolution { width, height },
-            num_frames: 10,
-        }
-    }
-
-    fn analysis_data(width: usize, height: usize) -> MVAnalysisData {
-        MVAnalysisData {
-            blk_size_x: NonZeroUsize::new(width).unwrap(),
-            blk_size_y: NonZeroUsize::new(height).unwrap(),
-            pel: Subpel::Full,
-            level_count: 1,
-            delta_frame: 1,
-            is_backward: true,
-            motion_flags: MotionFlags::empty(),
-            width: NonZeroUsize::new(width).unwrap(),
-            height: NonZeroUsize::new(height).unwrap(),
-            overlap_x: 0,
-            overlap_y: 0,
-            blk_x: NonZeroUsize::new(1).unwrap(),
-            blk_y: NonZeroUsize::new(1).unwrap(),
-            bits_per_sample: NonZeroU8::new(8).unwrap(),
-            y_ratio_uv: NonZeroU8::new(1).unwrap(),
-            x_ratio_uv: NonZeroU8::new(1).unwrap(),
-            h_padding: 0,
-            v_padding: 0,
-        }
-    }
-
-    fn gray_view<'a>(plane: &'a [u8], stride: usize) -> FrameView<'a, u8> {
-        FrameView::new(
-            FramePlanes::new([Some(PlaneRef::new(plane)), None, None]),
-            plane_sizes(stride),
-        )
-    }
-
-    fn plane_sizes(stride: usize) -> PlaneSizeTuple {
-        (NonZeroUsize::new(stride).unwrap(), None, None)
-    }
-
-    #[test]
-    fn check_and_pad_small_vectors_handles_single_block_grid() {
-        let mut vx = vec![3i16, 0, 0, 0, 0, 0];
-        let mut vy = vec![5i16, 0, 0, 0, 0, 0];
-
-        super::check_and_pad_small_vectors(&mut vx, &mut vy, 3, 2, 1, 1);
-
-        assert_eq!(vx, vec![3, 0, 0, 3, 0, 0]);
-        assert_eq!(vy, vec![5, 5, 5, 0, 0, 0]);
-    }
-
-    #[test]
-    fn flow_inter_blend_frame_blends_current_and_future_samples() {
-        let mut forward_data = analysis_data(1, 1);
-        forward_data.is_backward = false;
-        let flow_inter = FlowInter::new(
-            gray8_info(1, 1),
-            analysis_data(1, 1),
-            forward_data,
-            FlowInterOptions {
-                time: 50.0,
-                ml: 100.0,
-            },
-        )
-        .unwrap();
-        let current = gray_view(&[20], 1);
-        let future = gray_view(&[10], 1);
-        let mut output_plane = [0u8; 1];
-        let mut output = FramePlanesMut::new([Some(&mut output_plane), None, None]);
-
-        flow_inter
-            .blend_frame(&current, &future, &mut output, plane_sizes(1))
-            .unwrap();
-
-        assert_eq!(output_plane, [15]);
-    }
-
-    #[test]
-    fn flow_inter_extra_uses_secondary_vectors_when_masks_keep_them_in_range() {
-        let mut dst = vec![99u8; 1];
-        let backward = vec![10u8, 4];
-        let forward = vec![0u8, 6];
-        let zero = vec![0i16];
-        let one_pixel_shift = vec![2i16];
-        let mask = vec![128u8];
-
-        flow_inter_extra(
-            &mut dst,
-            1,
-            &backward,
-            2,
-            0,
-            &forward,
-            2,
-            0,
-            &zero,
-            &zero,
-            &zero,
-            &zero,
-            &mask,
-            &mask,
-            1,
-            1,
-            1,
-            128,
-            Subpel::Full,
-            &one_pixel_shift,
-            &one_pixel_shift,
-            &zero,
-            &zero,
-        );
-
-        assert_eq!(dst, vec![5]);
-    }
 }

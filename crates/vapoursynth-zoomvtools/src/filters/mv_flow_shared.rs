@@ -13,19 +13,18 @@ use std::num::NonZeroUsize;
 
 use anyhow::{Result, anyhow};
 use vapoursynth::{core::CoreRef, map::OwnedMap, node::Node, prelude::API};
+use zoomvtools::{FakeGroupOfPlanes, Subpel};
 
 use crate::{
     PLUGIN_IDENTIFIER,
-    fake::group_of_planes::FakeGroupOfPlanes,
     filters::{
         MVAnalysisData, mv_analyse::read_mv_analysis_data_from_vector_clip,
         validation_common::read_super_clip_basic_props,
     },
-    params::Subpel,
-    resize::SimpleResize,
 };
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
+use zoomvtools::resize::SimpleResize;
 
 #[allow(
     dead_code,

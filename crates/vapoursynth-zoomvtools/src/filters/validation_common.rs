@@ -11,11 +11,8 @@ use vapoursynth::{
     video_info::{Resolution, VideoInfo},
 };
 
-use crate::{
-    filters::MVAnalysisData,
-    params::{MVPlaneSet, Subpel},
-};
-use zoomvtools::filters::analyse::SuperClipInfo;
+use crate::filters::MVAnalysisData;
+use zoomvtools::{MVPlaneSet, Subpel, SuperClipInfo};
 
 pub(crate) struct SuperClipProps {
     pub(crate) height: NonZeroUsize,

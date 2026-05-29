@@ -10,7 +10,7 @@ use vapoursynth::{
     prelude::Property,
     video_info::{Framerate as VsFramerate, VideoInfo},
 };
-use zoomvtools::video::Framerate;
+use zoomvtools::Framerate;
 
 use crate::{
     filters::{MVAnalysisData, validation_common::validate_vector_pair},

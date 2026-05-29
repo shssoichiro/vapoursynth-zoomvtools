@@ -10,13 +10,15 @@ use crate::{
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
+/// Decoded motion-vector pyramid reconstructed from serialized analysis data.
 pub struct FakeGroupOfPlanes {
-    pub level_count: usize,
-    pub validity: bool,
-    pub planes: Vec<FakePlaneOfBlocks>,
+    level_count: usize,
+    validity: bool,
+    planes: Vec<FakePlaneOfBlocks>,
 }
 
 impl FakeGroupOfPlanes {
+    /// Reconstructs the block hierarchy described by [`MVAnalysisData`].
     #[must_use]
     #[inline]
     pub fn new(analysis_data: &MVAnalysisData) -> Self {
@@ -79,6 +81,7 @@ impl FakeGroupOfPlanes {
         }
     }
 
+    /// Updates the stored block vectors from a packed `MVTools_vectors` payload.
     #[inline]
     pub fn update(&mut self, vectors_data: &[u8]) -> Result<()> {
         self.validity = Self::get_validity(vectors_data)?;
@@ -98,10 +101,23 @@ impl FakeGroupOfPlanes {
         Ok(())
     }
 
+    /// Returns one decoded block from the requested pyramid level.
     #[must_use]
     #[inline]
     pub fn get_block(&self, level: usize, blk: usize) -> &FakeBlockData {
         semisafe_get(&self.planes, level).get_block(blk)
+    }
+
+    pub(crate) fn plane(&self, level: usize) -> &FakePlaneOfBlocks {
+        semisafe_get(&self.planes, level)
+    }
+
+    pub(crate) fn plane_mut(&mut self, level: usize) -> &mut FakePlaneOfBlocks {
+        semisafe_get_mut(&mut self.planes, level)
+    }
+
+    pub(crate) const fn set_validity(&mut self, validity: bool) {
+        self.validity = validity;
     }
 
     fn get_validity(vectors_data: &[u8]) -> Result<bool> {
@@ -115,6 +131,7 @@ impl FakeGroupOfPlanes {
         Ok(validity > 0)
     }
 
+    /// Returns whether the stored vectors are valid and below the scene-change thresholds.
     #[must_use]
     #[inline]
     pub fn is_usable(&self, thscd1: u64, thscd2: u64) -> bool {
@@ -125,7 +142,7 @@ impl FakeGroupOfPlanes {
         semisafe_get(&self.planes, 0).is_scenechange(thscd1, thscd2)
     }
 
-    const fn is_valid(&self) -> bool {
+    pub(crate) const fn is_valid(&self) -> bool {
         self.validity
     }
 }

@@ -6,7 +6,7 @@
 
 ## OVERVIEW
 
-Rust Cargo workspace that ports VapourSynth MVTools from C to Rust while preserving C-facing behavior. The workspace splits into a host-neutral core crate (`crates/zoomvtools`) and a VapourSynth wrapper/plugin crate (`crates/vapoursynth-zoomvtools`) with E2E parity tests and benchmarks.
+Rust Cargo workspace that ports VapourSynth MVTools from C to Rust while preserving C-facing behavior. The workspace splits into a host-neutral core crate (`crates/zoomvtools`) and a VapourSynth wrapper/plugin crate (`crates/vapoursynth-zoomvtools`) with E2E parity tests plus separate core microbenchmarks.
 
 Core stack: Rust 2024, VapourSynth plugin API, runtime-selected SIMD (`avx2`/`avx512`), `rustdct` for runtime DCT, GitLab CI on Arch Linux, MSRV/Rust version 1.95.
 
@@ -20,12 +20,12 @@ vapoursynth-zoomvtools/
 │   ├── zoomvtools/
 │   │   ├── Cargo.toml                      # Core crate features and DCT/parity-test deps
 │   │   ├── AGENTS.md                       # Crate-level core boundaries
+│   │   ├── benches/                        # Criterion microbenches behind `bench`
 │   │   └── src/                            # Motion search, pyramid, SIMD, metadata
 │   └── vapoursynth-zoomvtools/
-│       ├── Cargo.toml                      # cdylib+rlib wrapper crate, bench declarations
+│       ├── Cargo.toml                      # cdylib+rlib wrapper crate
 │       ├── src/                            # Plugin registration, VS adapters, filters
-│       ├── tests/                          # Feature-gated E2E parity suite vs C MVTools
-│       └── benches/                        # Criterion benches behind `bench`
+│       └── tests/                          # Feature-gated E2E parity suite vs C MVTools
 ├── scripts/                                # Python benchmark/report utilities + tests
 ├── test_files/                             # Video inputs for wall-clock benchmarks/E2E helpers
 └── vapoursynth-mvtools/                    # Git submodule: C reference implementation
@@ -42,7 +42,7 @@ vapoursynth-zoomvtools/
 | SIMD or dispatch changes | `crates/zoomvtools/src/{sad,satd,degrain,reduce,refine,util}/` | Dispatch is runtime-selected in core |
 | Wrapper-side plane/frame adaptation | `crates/vapoursynth-zoomvtools/src/util.rs`, `src/util/plane.rs` | Use padded helpers only |
 | E2E parity tests | `crates/vapoursynth-zoomvtools/tests/`, `tests/common/` | Tests compare installed Rust plugin against installed C plugin |
-| Benchmarks | `crates/vapoursynth-zoomvtools/benches/`, `scripts/benchmark.py`, `scripts/simd_compare.py` | Criterion is build-only in CI; do not auto-run benchmarks in agent sessions |
+| Benchmarks | `crates/zoomvtools/benches/`, `scripts/benchmark.py`, `scripts/simd_compare.py` | Criterion microbenches live in the core crate; do not auto-run benchmarks in agent sessions |
 | Release/CI behavior | `.gitlab-ci.yml`, `Justfile` | Tag pipelines build Linux `.so` and Windows `.zip` artifacts |
 
 ## CONVENTIONS
@@ -78,6 +78,7 @@ vapoursynth-zoomvtools/
 - Bench fixtures use deterministic `Xoshiro128StarStar::from_seed(*b"deadbeeflolcakes")`.
 - E2E tests generate VapourSynth Python scripts and compare `core.mv.*` against `core.zoomv.*` output.
 - Wrapper filter constructors preserve C-compatible argument shapes, including compatibility-only parameters like `opt`.
+- ALL unit tests belong in a `tests.rs` submodule, not in the same file as the code under test.
 
 ## COMMANDS
 

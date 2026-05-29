@@ -12,18 +12,15 @@ use vapoursynth::{
     prelude::Property,
     video_info::Resolution,
 };
+use zoomvtools::mv_plane::{plane_height_luma, plane_width_luma};
 use zoomvtools::{
-    filters::super_filter::{Super as CoreSuper, SuperOptions as CoreSuperOptions, SuperPelClip},
-    video::{
-        ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
-    },
+    ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
+    Super as CoreSuper, SuperOptions as CoreSuperOptions, SuperPelClip,
+    VideoFormat as CoreVideoFormat, VideoInfo as CoreVideoInfo,
 };
 
-use crate::{
-    mv_plane::{plane_height_luma, plane_width_luma},
-    params::{ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, frame_planes_mut, frame_view_from_vs},
-};
+use crate::util::{Pixel, frame_planes_mut, frame_view_from_vs};
+use zoomvtools::{ReduceFilter, Subpel, SubpelMethod};
 
 /// Get source clip and prepare special "super" clip with multilevel
 /// (hierarchical scaled) frames data. The super clip is used by both `MAnalyse`
@@ -340,15 +337,15 @@ impl<'core> Super<'core> {
 
 fn core_video_info<'core>(
     info: vapoursynth::video_info::VideoInfo<'core>,
-) -> Result<zoomvtools::video::VideoInfo> {
+) -> Result<CoreVideoInfo> {
     let resolution = match info.resolution {
         Property::Variable => bail!("Super: variable resolution input clips are not supported"),
         Property::Constant(resolution) => resolution,
     };
     let format = info.format;
 
-    Ok(zoomvtools::video::VideoInfo {
-        format: zoomvtools::video::VideoFormat {
+    Ok(CoreVideoInfo {
+        format: CoreVideoFormat {
             color_family: match format.color_family() {
                 ColorFamily::Gray => CoreColorFamily::Gray,
                 ColorFamily::YUV => CoreColorFamily::Yuv,

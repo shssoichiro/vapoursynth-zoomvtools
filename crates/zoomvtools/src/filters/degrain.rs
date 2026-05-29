@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use std::{
     mem::size_of,
     num::{NonZeroU8, NonZeroUsize},
@@ -23,17 +26,27 @@ use crate::{
 
 use super::analyse::SuperClipInfo;
 
+/// Largest supported [`Degrain`] radius.
 pub const MAX_RADIUS: usize = 6;
+/// Maximum number of reference vector clips accepted by [`Degrain`].
 pub const MAX_REFS_SIZE: usize = 2 * MAX_RADIUS;
 
+/// Options used to construct [`Degrain`].
 #[derive(Debug, Clone, Copy)]
 pub struct DegrainOptions {
+    /// SAD threshold for luma vector acceptance.
     pub thsad: u64,
+    /// SAD threshold for chroma vector acceptance.
     pub thsad_chroma: u64,
+    /// Plane-selection mask for filtering.
     pub plane: PlaneSelection,
+    /// Maximum per-pixel luma correction.
     pub limit: u16,
+    /// Maximum per-pixel chroma correction.
     pub limit_chroma: u16,
+    /// First scene-change threshold.
     pub thscd1: u64,
+    /// Second scene-change threshold.
     pub thscd2: u64,
 }
 
@@ -46,6 +59,7 @@ struct DegrainFunctions {
     degrain_uv: DegrainFn,
 }
 
+/// Temporal denoiser driven by motion-compensated references.
 pub struct Degrain<const RADIUS: usize> {
     info: VideoInfo,
     super_info: SuperClipInfo,
@@ -64,6 +78,11 @@ pub struct Degrain<const RADIUS: usize> {
 }
 
 impl<const RADIUS: usize> Degrain<RADIUS> {
+    /// Builds a degrain filter for `RADIUS` backward/forward vector pairs.
+    ///
+    /// # Errors
+    /// Returns an error if the clip format, super geometry, vector metadata, radius, or options
+    /// are invalid.
     #[inline]
     pub fn new(
         info: VideoInfo,
@@ -196,6 +215,13 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         })
     }
 
+    /// Renders one degrained frame into `output`.
+    ///
+    /// `vectors` and `reference_supers` must each contain `RADIUS * 2` entries.
+    ///
+    /// # Errors
+    /// Returns an error if the input frames, vectors, references, or output buffers do not match
+    /// the filter configuration.
     #[inline]
     pub fn render_frame<T: Pixel>(
         &self,
@@ -993,210 +1019,4 @@ fn validate_super_geometry(
 const fn pitch_to_bytes<T: Pixel>(pitch_pixels: NonZeroUsize) -> NonZeroUsize {
     // SAFETY: `pitch_pixels` is non-zero and `Pixel` implementations are non-zero-sized.
     unsafe { NonZeroUsize::new_unchecked(pitch_pixels.get() * size_of::<T>()) }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "allow in test files")]
-
-    use std::num::{NonZeroU8, NonZeroUsize};
-
-    use smallvec::SmallVec;
-
-    use crate::{
-        analysis::MVAnalysisData,
-        fake::group_of_planes::FakeGroupOfPlanes,
-        frame::{FramePlanes, FramePlanesMut, FrameView, PlaneRef},
-        mv::MotionVector,
-        params::{MVPlaneSet, MotionFlags, PlaneSelection, Subpel},
-        video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
-    };
-
-    use super::{Degrain, DegrainOptions};
-    use crate::filters::analyse::SuperClipInfo;
-
-    fn gray8_info(width: usize, height: usize) -> VideoInfo {
-        VideoInfo {
-            format: VideoFormat {
-                color_family: ColorFamily::Gray,
-                sample_type: SampleType::Integer,
-                bits_per_sample: NonZeroU8::new(8).unwrap(),
-                bytes_per_sample: NonZeroU8::new(1).unwrap(),
-                sub_sampling_w: 0,
-                sub_sampling_h: 0,
-            },
-            resolution: Resolution { width, height },
-            num_frames: 10,
-        }
-    }
-
-    fn super_info(height: usize, hpad: usize, vpad: usize) -> SuperClipInfo {
-        SuperClipInfo {
-            height: NonZeroUsize::new(height).unwrap(),
-            hpad,
-            vpad,
-            pel: Subpel::Full,
-            mode_yuv: MVPlaneSet::YPLANE,
-            levels: 1,
-        }
-    }
-
-    fn actual_super_width(width: usize, hpad: usize) -> usize {
-        width + hpad * 2
-    }
-
-    fn analysis_data(
-        width: usize,
-        height: usize,
-        blk_size_x: usize,
-        blk_size_y: usize,
-        overlap_x: usize,
-        overlap_y: usize,
-        blk_x: usize,
-        blk_y: usize,
-        is_backward: bool,
-    ) -> MVAnalysisData {
-        MVAnalysisData {
-            blk_size_x: NonZeroUsize::new(blk_size_x).unwrap(),
-            blk_size_y: NonZeroUsize::new(blk_size_y).unwrap(),
-            pel: Subpel::Full,
-            level_count: 1,
-            delta_frame: 1,
-            is_backward,
-            motion_flags: MotionFlags::empty(),
-            width: NonZeroUsize::new(width).unwrap(),
-            height: NonZeroUsize::new(height).unwrap(),
-            overlap_x,
-            overlap_y,
-            blk_x: NonZeroUsize::new(blk_x).unwrap(),
-            blk_y: NonZeroUsize::new(blk_y).unwrap(),
-            bits_per_sample: NonZeroU8::new(8).unwrap(),
-            y_ratio_uv: NonZeroU8::new(1).unwrap(),
-            x_ratio_uv: NonZeroU8::new(1).unwrap(),
-            h_padding: 1,
-            v_padding: 1,
-        }
-    }
-
-    fn degrain_options(limit: u16) -> DegrainOptions {
-        DegrainOptions {
-            thsad: 400,
-            thsad_chroma: 400,
-            plane: PlaneSelection::All,
-            limit,
-            limit_chroma: limit,
-            thscd1: 400,
-            thscd2: 130,
-        }
-    }
-
-    fn frame_view<'a>(plane: &'a [u8], stride: usize) -> FrameView<'a, u8> {
-        FrameView::new(
-            FramePlanes::new([Some(PlaneRef::new(plane)), None, None]),
-            (NonZeroUsize::new(stride).unwrap(), None, None),
-        )
-    }
-
-    fn fake_vectors(data: &MVAnalysisData, sad: i64) -> FakeGroupOfPlanes {
-        let mut fake_gop = FakeGroupOfPlanes::new(data);
-        fake_gop.validity = true;
-        let plane = fake_gop.planes.first_mut().expect("expected luma plane");
-        for block in &mut plane.blocks {
-            block.vector = MotionVector { x: 0, y: 0, sad };
-        }
-        fake_gop
-    }
-
-    #[test]
-    fn degrain_render_frame_limits_changes_after_filtering_no_overlap() {
-        let backward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, true);
-        let forward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, false);
-        let degrain = Degrain::<1>::new(
-            gray8_info(2, 2),
-            actual_super_width(2, 1),
-            super_info(2, 1, 1),
-            SmallVec::from_vec(vec![backward, forward]),
-            degrain_options(5),
-        )
-        .unwrap();
-        let source = [40u8; 4];
-        let backward_super = [100u8; 16];
-        let forward_super = [100u8; 16];
-        let source_view = frame_view(&source, 2);
-        let backward_view = frame_view(&backward_super, 4);
-        let forward_view = frame_view(&forward_super, 4);
-        let vectors = vec![fake_vectors(&backward, 0), fake_vectors(&forward, 0)];
-        let references = [Some(&backward_view), Some(&forward_view)];
-        let mut output = [0u8; 4];
-        let mut output_planes = FramePlanesMut::new([Some(&mut output), None, None]);
-
-        degrain
-            .render_frame(
-                &source_view,
-                &mut output_planes,
-                (NonZeroUsize::new(2).unwrap(), None, None),
-                &vectors,
-                &references,
-            )
-            .unwrap();
-
-        assert_eq!(output, [45, 45, 45, 45]);
-    }
-
-    #[test]
-    fn degrain_render_frame_limits_changes_after_filtering_overlap() {
-        let backward = analysis_data(8, 8, 4, 4, 2, 2, 3, 3, true);
-        let forward = analysis_data(8, 8, 4, 4, 2, 2, 3, 3, false);
-        let degrain = Degrain::<1>::new(
-            gray8_info(8, 8),
-            actual_super_width(8, 1),
-            super_info(8, 1, 1),
-            SmallVec::from_vec(vec![backward, forward]),
-            degrain_options(5),
-        )
-        .unwrap();
-        let source = [40u8; 64];
-        let backward_super = [100u8; 100];
-        let forward_super = [100u8; 100];
-        let source_view = frame_view(&source, 8);
-        let backward_view = frame_view(&backward_super, 10);
-        let forward_view = frame_view(&forward_super, 10);
-        let vectors = vec![fake_vectors(&backward, 0), fake_vectors(&forward, 0)];
-        let references = [Some(&backward_view), Some(&forward_view)];
-        let mut output = [0u8; 64];
-        let mut output_planes = FramePlanesMut::new([Some(&mut output), None, None]);
-
-        degrain
-            .render_frame(
-                &source_view,
-                &mut output_planes,
-                (NonZeroUsize::new(8).unwrap(), None, None),
-                &vectors,
-                &references,
-            )
-            .unwrap();
-
-        assert_eq!(output, [45u8; 64]);
-    }
-
-    #[test]
-    fn degrain_new_rejects_wrong_actual_super_width() {
-        let backward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, true);
-        let forward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, false);
-
-        let Err(err) = Degrain::<1>::new(
-            gray8_info(2, 2),
-            3,
-            super_info(2, 1, 1),
-            SmallVec::from_vec(vec![backward, forward]),
-            degrain_options(5),
-        ) else {
-            panic!("expected malformed super width to be rejected");
-        };
-
-        assert_eq!(
-            err.to_string(),
-            "Degrain: wrong source or super clip frame size"
-        );
-    }
 }

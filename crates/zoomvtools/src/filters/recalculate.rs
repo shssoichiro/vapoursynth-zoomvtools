@@ -19,23 +19,42 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
+/// Options used to construct [`Recalculate`].
+///
+/// `None` selects the MVTools-compatible default for optional fields.
 #[derive(Debug, Clone, Copy)]
 pub struct RecalculateOptions {
+    /// SAD threshold above which vectors are recalculated.
     pub th_sad: Option<u64>,
+    /// Enables temporal smoothing of the refined vectors.
     pub smooth: Option<bool>,
+    /// Horizontal block size in pixels.
     pub blk_size_x: Option<usize>,
+    /// Vertical block size in pixels.
     pub blk_size_y: Option<usize>,
+    /// Search strategy for refinement.
     pub search_type: Option<SearchType>,
+    /// Search radius or step count for the selected search strategy.
     pub search_param: Option<i32>,
+    /// Motion-vector penalty scale for refinement.
     pub lambda: Option<u32>,
+    /// Enables chroma-guided refinement when `true`.
     pub chroma: Option<bool>,
+    /// Enables MVTools true-motion defaults.
     pub truemotion: bool,
+    /// Penalty applied to new candidate vectors.
     pub penalty_new: Option<u16>,
+    /// Horizontal overlap between neighbouring blocks.
     pub overlap_x: Option<usize>,
+    /// Vertical overlap between neighbouring blocks.
     pub overlap_y: Option<usize>,
+    /// Optional extra block subdivision mode.
     pub divide_extra: Option<DivideMode>,
+    /// Enables meander block traversal.
     pub meander: bool,
+    /// Treats the clip as field-based.
     pub fields: bool,
+    /// DCT or SATD mode used for block matching.
     pub dct_mode: Option<DctMode>,
 }
 
@@ -63,6 +82,7 @@ impl Default for RecalculateOptions {
     }
 }
 
+/// Motion-vector refinement filter state.
 #[derive(Debug, Clone)]
 pub struct Recalculate {
     th_sad: u64,
@@ -83,13 +103,21 @@ pub struct Recalculate {
     frame_count: usize,
 }
 
+/// Output of [`Recalculate::recalculate_frame`].
 #[derive(Debug, Clone)]
 pub struct RecalculateResult {
+    /// Metadata describing the returned vector stream.
     pub analysis_data: MVAnalysisData,
+    /// Packed vectors for the refined frame.
     pub vectors: MvsOutput,
 }
 
 impl Recalculate {
+    /// Builds a recalculation filter from clip, super, and vector metadata.
+    ///
+    /// # Errors
+    /// Returns an error if the clip format, super metadata, source vectors, or options are
+    /// invalid.
     #[inline]
     pub fn new(
         info: VideoInfo,
@@ -293,72 +321,86 @@ impl Recalculate {
         })
     }
 
+    /// Returns metadata for vectors produced by this recalculator.
     #[must_use]
     #[inline]
     pub const fn analysis_data(&self) -> MVAnalysisData {
         self.analysis_data
     }
 
+    /// Returns metadata for the divided vector stream when division is enabled.
     #[must_use]
     #[inline]
     pub const fn analysis_data_divided(&self) -> Option<MVAnalysisData> {
         self.analysis_data_divided
     }
 
+    /// Returns whether the recalculator is configured for field-based search.
     #[must_use]
     #[inline]
     pub const fn fields(&self) -> bool {
         self.fields
     }
 
+    /// Returns the configured search strategy.
     #[must_use]
     #[inline]
     pub const fn search_type(&self) -> SearchType {
         self.search_type
     }
 
+    /// Returns the validated search parameter.
     #[must_use]
     #[inline]
     pub const fn search_param(&self) -> i32 {
         self.search_param
     }
 
+    /// Returns the motion penalty scale.
     #[must_use]
     #[inline]
     pub const fn lambda(&self) -> u32 {
         self.lambda
     }
 
+    /// Returns the penalty applied to new candidate vectors.
     #[must_use]
     #[inline]
     pub const fn penalty_new(&self) -> u16 {
         self.penalty_new
     }
 
+    /// Returns the configured block-matching metric.
     #[must_use]
     #[inline]
     pub const fn dct_mode(&self) -> DctMode {
         self.dct_mode
     }
 
+    /// Returns the extra block-division mode.
     #[must_use]
     #[inline]
     pub const fn divide_extra(&self) -> DivideMode {
         self.divide_extra
     }
 
+    /// Returns whether temporal smoothing is enabled.
     #[must_use]
     #[inline]
     pub const fn smooth(&self) -> bool {
         self.smooth
     }
 
+    /// Returns whether meander traversal is enabled.
     #[must_use]
     #[inline]
     pub const fn meander(&self) -> bool {
         self.meander
     }
 
+    /// Returns the reference frame index paired with source frame `n`.
+    ///
+    /// Returns `None` when the reference would fall outside the source clip.
     #[must_use]
     #[inline]
     pub fn reference_frame_number(&self, n: usize) -> Option<usize> {
@@ -376,6 +418,11 @@ impl Recalculate {
         (nref >= 0 && (nref as usize) < self.frame_count).then_some(nref as usize)
     }
 
+    /// Recalculates one packed vector frame and returns the refined result.
+    ///
+    /// # Errors
+    /// Returns an error if the frames, field flags, or packed vectors do not match the filter
+    /// configuration.
     #[inline]
     pub fn recalculate_frame<T: Pixel>(
         &self,
@@ -405,7 +452,7 @@ impl Recalculate {
             self.analysis_data.bits_per_sample,
         )?;
 
-        let vectors = if fake_gop.validity {
+        let vectors = if fake_gop.is_valid() {
             if let Some(reference) = reference {
                 let ref_top_field = self.resolve_top_field(ref_top_field, "reference")?;
                 let field_shift = self.field_shift(src_top_field, ref_top_field);

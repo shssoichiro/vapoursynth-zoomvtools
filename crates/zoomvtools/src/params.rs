@@ -3,17 +3,24 @@ use std::num::NonZeroU8;
 use anyhow::{Result, bail};
 use bitflags::bitflags;
 
+/// Default `thscd1` scene-change threshold used by motion-vector filters.
 pub const MV_DEFAULT_SCD1: u64 = 400;
+/// Default `thscd2` scene-change percentage used by motion-vector filters.
 pub const MV_DEFAULT_SCD2: u64 = 130;
 
+/// Subpixel precision used when building and refining motion vectors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Subpel {
+    /// Use full-pixel motion vectors.
     Full = 1,
+    /// Refine motion vectors to half-pixel positions.
     Half = 2,
+    /// Refine motion vectors to quarter-pixel positions.
     Quarter = 4,
 }
 
 impl Subpel {
+    /// Returns the pel level as the internal pyramid shift.
     #[must_use]
     #[inline]
     pub fn log(self) -> usize {
@@ -54,10 +61,14 @@ impl From<Subpel> for NonZeroU8 {
     }
 }
 
+/// Interpolation kernel used to generate subpixel reference samples.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubpelMethod {
+    /// Use bilinear interpolation.
     Bilinear = 0,
+    /// Use bicubic interpolation.
     Bicubic = 1,
+    /// Use Wiener interpolation.
     Wiener = 2,
 }
 
@@ -75,12 +86,18 @@ impl TryFrom<i64> for SubpelMethod {
     }
 }
 
+/// Reduction filter used when building lower-resolution search levels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReduceFilter {
+    /// Average neighboring pixels.
     Average = 0,
+    /// Use a triangle filter.
     Triangle = 1,
+    /// Use bilinear reduction.
     Bilinear = 2,
+    /// Use a quadratic reduction filter.
     Quadratic = 3,
+    /// Use a cubic reduction filter.
     Cubic = 4,
 }
 
@@ -100,15 +117,24 @@ impl TryFrom<i64> for ReduceFilter {
     }
 }
 
+/// Search pattern used to locate matching motion blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchType {
+    /// Run a one-time predictor search.
     Onetime = 0,
+    /// Run the classic n-step search.
     Nstep = 1,
+    /// Run a logarithmic search pattern.
     Logarithmic = 2,
+    /// Evaluate the full search window.
     Exhaustive = 3,
+    /// Run the `hex2` hexagon search.
     Hex2 = 4,
+    /// Run the uneven multi-hexagon search.
     UnevenMultiHexagon = 5,
+    /// Search horizontal offsets only.
     Horizontal = 6,
+    /// Search vertical offsets only.
     Vertical = 7,
 }
 
@@ -201,6 +227,7 @@ impl From<DctMode> for u8 {
 }
 
 impl DctMode {
+    /// Returns whether this mode uses SATD-based block matching.
     #[must_use]
     #[inline]
     pub const fn uses_satd(self) -> bool {
@@ -216,11 +243,14 @@ impl DctMode {
     }
 }
 
+/// Penalty scaling applied to motion-vector predictors across levels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PenaltyScaling {
+    /// Disable predictor penalty scaling.
     None = 0,
+    /// Scale penalties linearly with level size.
     Linear = 1,
-    /// Quadratic dependence from hierarchical level size
+    /// Scale penalties quadratically with level size.
     Quadratic = 2,
 }
 
@@ -238,13 +268,14 @@ impl TryFrom<i64> for PenaltyScaling {
     }
 }
 
+/// Block-division mode used to split vectors into smaller subblocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DivideMode {
-    /// do not divide
+    /// Keep the original block grid.
     None = 0,
-    /// divide blocks and assign the original vector to all 4 subblocks
+    /// Split blocks and copy the original vector into each subblock.
     Original = 1,
-    /// divide blocks and assign median (with 2 neighbors) vectors to subblocks
+    /// Split blocks and seed subblocks from median neighbor vectors.
     Median = 2,
 }
 
@@ -265,24 +296,38 @@ impl TryFrom<i64> for DivideMode {
 bitflags! {
     #[repr(C)]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    /// Motion-vector flags stored alongside analysis metadata.
     pub struct MotionFlags: u8 {
+        /// Marks vectors that point backward in time.
         const IS_BACKWARD = 0x00000002;
+        /// Marks vectors from the smallest analysis plane.
         const SMALLEST_PLANE = 0x00000004;
+        /// Enables chroma-assisted motion matching.
         const USE_CHROMA_MOTION = 0x00000008;
+        /// Uses SSD instead of SAD for block cost.
         const USE_SSD = 0x00000010;
+        /// Uses SATD for block cost.
         const USE_SATD =  0x00000020;
     }
 }
 
 bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    /// Set of planes enabled for analysis or mask generation.
     pub struct MVPlaneSet: u8 {
+        /// Enable the luma plane.
         const YPLANE = (1 << 0);
+        /// Enable the U chroma plane.
         const UPLANE = (1 << 1);
+        /// Enable the V chroma plane.
         const VPLANE = (1 << 2);
+        /// Enable luma and U chroma.
         const YUPLANES = Self::YPLANE.bits() | Self::UPLANE.bits();
+        /// Enable luma and V chroma.
         const YVPLANES = Self::YPLANE.bits() | Self::VPLANE.bits();
+        /// Enable both chroma planes.
         const UVPLANES = Self::UPLANE.bits() | Self::VPLANE.bits();
+        /// Enable luma and both chroma planes.
         const YUVPLANES = Self::YPLANE.bits() | Self::UPLANE.bits() | Self::VPLANE.bits();
     }
 }
@@ -300,11 +345,12 @@ impl From<PlaneSelection> for MVPlaneSet {
     }
 }
 
+/// Frame source used when scene-change detection marks vectors unusable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SceneChangeBehavior {
-    /// Use the reference frame during scene changes
+    /// Output the reference frame on scene changes.
     ReferenceFrame = 0,
-    /// Use the current/source frame during scene changes
+    /// Output the current source frame on scene changes.
     #[default]
     CurrentFrame = 1,
 }
@@ -322,12 +368,18 @@ impl TryFrom<i64> for SceneChangeBehavior {
     }
 }
 
+/// Plane selection used by plane-restricted filters.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub enum PlaneSelection {
+    /// Select the luma plane.
     Luma = 0,
+    /// Select the U chroma plane.
     ChromaU = 1,
+    /// Select the V chroma plane.
     ChromaV = 2,
+    /// Select both chroma planes.
     ChromaBoth = 3,
+    /// Select luma and both chroma planes.
     #[default]
     All = 4,
 }
@@ -348,14 +400,21 @@ impl TryFrom<i64> for PlaneSelection {
     }
 }
 
+/// Mask output mode used by the `Mask` filter family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MaskKind {
+    /// Output vector-length magnitude.
     #[default]
     VectorLength = 0,
+    /// Output block SAD as a mask.
     SadMask = 1,
+    /// Output the occlusion mask.
     OcclusionMask = 2,
+    /// Output horizontal motion.
     HorizontalMotion = 3,
+    /// Output vertical motion.
     VerticalMotion = 4,
+    /// Output the motion color map.
     MotionColormap = 5,
 }
 

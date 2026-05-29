@@ -31,7 +31,8 @@ pub fn has_avx2() -> bool {
     false
 }
 
-// Feature set supported by Skylake, Cannon Lake, Cascade Lake, Cooper Lake, and later
+/// Returns `true` when the current machine supports the AVX-512 feature set
+/// used by Skylake-class implementations.
 #[cfg(all(
     target_arch = "x86_64",
     feature = "avx512",
@@ -66,6 +67,8 @@ pub fn has_avx512_skylake() -> bool {
 ))]
 #[must_use]
 #[inline]
+/// Returns `true` when the current machine supports the AVX-512 feature set
+/// used by Skylake-class implementations.
 pub fn has_avx512_skylake() -> bool {
     is_x86_feature_detected!("avx512f")
         && is_x86_feature_detected!("avx512cd")
@@ -82,6 +85,8 @@ pub fn has_avx512_skylake() -> bool {
 )]
 #[allow(dead_code)]
 #[inline]
+/// Returns `true` when the current machine supports the AVX-512 feature set
+/// used by Skylake-class implementations.
 pub fn has_avx512_skylake() -> bool {
     false
 }
@@ -150,9 +155,8 @@ pub fn has_avx512_znver4() -> bool {
     false
 }
 
-// Feature set supported by Zen 5.
-// We primarily need a separate Zen 5 set to enable some functions that are
-// performant on Zen 5's full-width AVX-512 pipeline, but not on Zen 4's half-width pipeline.
+/// Returns `true` when the current machine supports the AVX-512 feature set
+/// used by Zen 5-specific implementations.
 #[cfg(all(
     target_arch = "x86_64",
     feature = "avx512",
@@ -171,6 +175,8 @@ pub fn has_avx512_znver5() -> bool {
 ))]
 #[must_use]
 #[inline]
+/// Returns `true` when the current machine supports the AVX-512 feature set
+/// used by Zen 5-specific implementations.
 pub fn has_avx512_znver5() -> bool {
     has_avx512_znver4() && is_x86_feature_detected!("avx512vp2intersect")
 }
@@ -183,6 +189,8 @@ pub fn has_avx512_znver5() -> bool {
 )]
 #[allow(dead_code)]
 #[inline]
+/// Returns `true` when the current machine supports the AVX-512 feature set
+/// used by Zen 5-specific implementations.
 pub fn has_avx512_znver5() -> bool {
     false
 }

@@ -33,14 +33,15 @@ fn fake_group_of_planes(blk_x: usize, blk_y: usize, vectors: &[(i32, i32)]) -> F
     };
 
     let mut fake_gop = FakeGroupOfPlanes::new(&analysis_data);
-    for (block, (x, y)) in &mut fake_gop.planes[0]
+    for (block, (x, y)) in &mut fake_gop
+        .plane_mut(0)
         .blocks
         .iter_mut()
         .zip(vectors.iter().copied())
     {
         block.vector = MotionVector { x, y, sad: 0 };
     }
-    fake_gop.validity = true;
+    fake_gop.set_validity(true);
     fake_gop
 }
 

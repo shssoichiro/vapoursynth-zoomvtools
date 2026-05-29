@@ -42,9 +42,11 @@ pub trait Pixel:
 {
     #[must_use]
     #[allow(dead_code)]
+    /// Converts from `u16`, saturating to the pixel type's maximum on overflow.
     fn from_u16_or_max_value(value: u16) -> Self;
 
     #[must_use]
+    /// Converts from `u32`, saturating to the pixel type's maximum on overflow.
     fn from_u32_or_max_value(value: u32) -> Self;
 }
 
@@ -77,6 +79,7 @@ where
 
 #[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
 #[inline]
+/// Copies a padded plane from `src` to `dest` using pixel strides.
 pub fn vs_bitblt<T: Pixel>(
     dest: &mut [T],
     dest_stride_pixels: std::num::NonZeroUsize,
@@ -105,6 +108,7 @@ pub fn vs_bitblt<T: Pixel>(
 
 #[inline(always)]
 #[must_use]
+/// Allocates a vector of uninitialized elements for callers that fill every slot.
 pub fn uninit_vec<T>(len: usize) -> Vec<MaybeUninit<T>> {
     let mut values = Vec::with_capacity(len);
     // SAFETY: `MaybeUninit<T>` may be left uninitialized until callers write every slot.

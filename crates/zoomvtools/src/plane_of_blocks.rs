@@ -775,7 +775,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         };
 
         // get old vectors plane
-        let plane = semisafe_get(&fake_gop.planes, 0);
+        let plane = fake_gop.plane(0);
         let blk_x_old = plane.blk_x.get();
         let blk_y_old = plane.blk_y.get();
         let blk_size_x_old = plane.blk_size_x.get();
@@ -3136,8 +3136,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 }
 
 #[derive(Debug, Clone)]
+/// Search output for one analysis plane.
 pub struct MvsOutput {
+    /// Whether the analyzed frame pair produced valid vectors.
     pub validity: bool,
+    /// Packed block payload for this plane in the MVTools-compatible layout.
     pub block_data: Box<[u8]>,
 }
 

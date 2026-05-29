@@ -1,29 +1,217 @@
 mod plane;
 
+#[cfg(test)]
+mod tests;
+
 use anyhow::Result;
 use std::{mem::size_of, num::NonZeroUsize};
 use vapoursynth::{frame::Frame as VsFrame, prelude::Component};
-use zoomvtools::frame::{
+use zoomvtools::{
     Frame as CoreFrame, FramePlane, FramePlanes, FramePlanesMut, FrameView, PlaneRef,
 };
 
 pub use plane::*;
-pub use zoomvtools::frame::PlaneSizeTuple;
+pub use zoomvtools::PlaneSizeTuple;
 #[allow(unused_imports)]
-pub use zoomvtools::util::{
-    BlockFunctions, FrameWindow, assume_init_vec, blend_plane, check_and_pad_mask_small,
-    frame_window, make_sad_mask_time, make_vector_occlusion_mask_time, median, output_num_frames,
-    reduce_fraction, resolve_target_fps, round_ties_to_even, select_block_functions, uninit_vec,
-    vs_bitblt,
+pub use zoomvtools::{
+    FrameWindow, blend_plane, check_and_pad_mask_small, frame_window,
+    make_vector_occlusion_mask_time, reduce_fraction, resolve_target_fps,
 };
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-#[allow(unused_imports)]
-pub use zoomvtools::util::{has_avx2, has_avx512_skylake, has_avx512_znver5};
-
 /// Root-crate pixel bound for VapourSynth adapters.
-pub trait Pixel: zoomvtools::util::Pixel + Component {}
+pub trait Pixel: zoomvtools::Pixel + Component {}
 
-impl<T> Pixel for T where T: zoomvtools::util::Pixel + Component {}
+impl<T> Pixel for T where T: zoomvtools::Pixel + Component {}
+
+/// Returns `true` if the current machine supports the AVX2 instruction set.
+#[cfg(all(target_arch = "x86_64", feature = "avx2", target_feature = "avx2"))]
+#[must_use]
+#[expect(
+    clippy::missing_const_for_fn,
+    reason = "must be compatible with non-avx2 version"
+)]
+#[inline]
+pub fn has_avx2() -> bool {
+    true
+}
+
+/// Returns `true` if the current machine supports the AVX2 instruction set.
+#[cfg(all(target_arch = "x86_64", feature = "avx2", not(target_feature = "avx2")))]
+#[must_use]
+#[inline]
+pub fn has_avx2() -> bool {
+    is_x86_feature_detected!("avx2")
+}
+
+/// Returns `true` if the current machine supports the AVX2 instruction set.
+#[cfg(not(all(target_arch = "x86_64", feature = "avx2")))]
+#[must_use]
+#[expect(
+    clippy::missing_const_for_fn,
+    reason = "must be compatible with non-avx2 version"
+)]
+#[allow(dead_code)]
+#[inline]
+pub fn has_avx2() -> bool {
+    false
+}
+
+#[cfg(all(
+    target_arch = "x86_64",
+    feature = "avx512",
+    all(
+        target_feature = "avx512f",
+        target_feature = "avx512cd",
+        target_feature = "avx512vl",
+        target_feature = "avx512dq",
+        target_feature = "avx512bw"
+    )
+))]
+#[must_use]
+#[expect(
+    clippy::missing_const_for_fn,
+    reason = "must be compatible with non-avx2 version"
+)]
+#[inline]
+pub fn has_avx512_skylake() -> bool {
+    true
+}
+
+#[cfg(all(
+    target_arch = "x86_64",
+    feature = "avx512",
+    not(all(
+        target_feature = "avx512f",
+        target_feature = "avx512cd",
+        target_feature = "avx512vl",
+        target_feature = "avx512dq",
+        target_feature = "avx512bw"
+    ))
+))]
+#[must_use]
+#[inline]
+pub fn has_avx512_skylake() -> bool {
+    is_x86_feature_detected!("avx512f")
+        && is_x86_feature_detected!("avx512cd")
+        && is_x86_feature_detected!("avx512vl")
+        && is_x86_feature_detected!("avx512dq")
+        && is_x86_feature_detected!("avx512bw")
+}
+
+#[cfg(not(all(target_arch = "x86_64", feature = "avx512")))]
+#[must_use]
+#[expect(
+    clippy::missing_const_for_fn,
+    reason = "must be compatible with non-avx2 version"
+)]
+#[allow(dead_code)]
+#[inline]
+pub fn has_avx512_skylake() -> bool {
+    false
+}
+
+#[cfg(all(
+    target_arch = "x86_64",
+    feature = "avx512",
+    all(
+        target_feature = "avx512vpopcntdq",
+        target_feature = "avx512ifma",
+        target_feature = "avx512vbmi",
+        target_feature = "avx512vnni",
+        target_feature = "avx512vbmi2",
+        target_feature = "avx512bitalg",
+        target_feature = "vpclmulqdq",
+        target_feature = "gfni",
+        target_feature = "vaes"
+    )
+))]
+#[must_use]
+#[inline]
+fn has_avx512_znver4() -> bool {
+    has_avx512_skylake()
+}
+
+#[cfg(all(
+    target_arch = "x86_64",
+    feature = "avx512",
+    not(all(
+        target_feature = "avx512vpopcntdq",
+        target_feature = "avx512ifma",
+        target_feature = "avx512vbmi",
+        target_feature = "avx512vnni",
+        target_feature = "avx512vbmi2",
+        target_feature = "avx512bitalg",
+        target_feature = "vpclmulqdq",
+        target_feature = "gfni",
+        target_feature = "vaes"
+    ))
+))]
+#[must_use]
+#[inline]
+fn has_avx512_znver4() -> bool {
+    has_avx512_skylake()
+        && is_x86_feature_detected!("avx512vpopcntdq")
+        && is_x86_feature_detected!("avx512ifma")
+        && is_x86_feature_detected!("avx512vbmi")
+        && is_x86_feature_detected!("avx512vnni")
+        && is_x86_feature_detected!("avx512vbmi2")
+        && is_x86_feature_detected!("avx512bitalg")
+        && is_x86_feature_detected!("vpclmulqdq")
+        && is_x86_feature_detected!("gfni")
+        && is_x86_feature_detected!("vaes")
+}
+
+#[cfg(not(all(target_arch = "x86_64", feature = "avx512")))]
+#[must_use]
+#[expect(
+    clippy::missing_const_for_fn,
+    reason = "must be compatible with non-avx2 version"
+)]
+#[allow(dead_code)]
+#[inline]
+fn has_avx512_znver4() -> bool {
+    false
+}
+
+#[cfg(all(
+    target_arch = "x86_64",
+    feature = "avx512",
+    target_feature = "avx512vp2intersect"
+))]
+#[must_use]
+#[inline]
+pub fn has_avx512_znver5() -> bool {
+    has_avx512_znver4()
+}
+
+#[cfg(all(
+    target_arch = "x86_64",
+    feature = "avx512",
+    not(target_feature = "avx512vp2intersect")
+))]
+#[must_use]
+#[inline]
+pub fn has_avx512_znver5() -> bool {
+    has_avx512_znver4() && is_x86_feature_detected!("avx512vp2intersect")
+}
+
+#[cfg(not(all(target_arch = "x86_64", feature = "avx512")))]
+#[must_use]
+#[expect(
+    clippy::missing_const_for_fn,
+    reason = "must be compatible with non-avx2 version"
+)]
+#[allow(dead_code)]
+#[inline]
+pub fn has_avx512_znver5() -> bool {
+    false
+}
+
+#[must_use]
+#[inline]
+pub fn output_num_frames(input_frames: usize, fa: u64, fb: u64) -> usize {
+    1 + (input_frames - 1) * usize::try_from(fb).expect("fps ratio fits usize")
+        / usize::try_from(fa).expect("fps ratio fits usize")
+}
 
 pub fn frame_planes<'a, T: Component>(
     frame: &'a VsFrame,
@@ -124,36 +312,4 @@ pub fn copy_owned_frame_to_vs<T: Component + Copy>(
     }
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "allow in test files")]
-
-    use vapoursynth::format::PresetFormat;
-
-    use crate::tests::create_test_env;
-
-    #[test]
-    fn frame_view_from_vs_converts_u16_stride_to_pixels() {
-        let env = create_test_env(18, 10, PresetFormat::YUV420P16, 1).unwrap();
-        let (node, _) = env.get_output(0).unwrap();
-        let frame = node.get_frame(0).unwrap();
-
-        let view = super::frame_view_from_vs::<u16>(&frame, 3).unwrap();
-
-        assert_eq!(view.plane_count(), 3);
-        assert_eq!(
-            view.pitch_for_plane(0).unwrap().get(),
-            frame.stride(0) / size_of::<u16>()
-        );
-        assert_eq!(
-            view.pitch_for_plane(1).unwrap().get(),
-            frame.stride(1) / size_of::<u16>()
-        );
-        assert_eq!(
-            view.pitch_for_plane(2).unwrap().get(),
-            frame.stride(2) / size_of::<u16>()
-        );
-    }
 }

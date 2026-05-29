@@ -1,7 +1,3 @@
-#[cfg(feature = "bench")]
-pub mod merge;
-#[cfg(all(not(feature = "bench"), test))]
-mod merge;
 #[cfg(test)]
 mod tests;
 
@@ -18,10 +14,9 @@ use vapoursynth::{
     video_info::{Resolution, VideoInfo},
 };
 use zoomvtools::{
-    filters::{analyse::SuperClipInfo, finest::Finest as CoreFinest},
-    video::{
-        ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
-    },
+    ColorFamily as CoreColorFamily, Finest as CoreFinest, Resolution as CoreResolution,
+    SampleType as CoreSampleType, SuperClipInfo, VideoFormat as CoreVideoFormat,
+    VideoInfo as CoreVideoInfo,
 };
 
 use crate::{
@@ -103,7 +98,7 @@ fn super_clip_info<'core>(super_clip: &Node<'core>) -> Result<SuperClipInfo> {
     Ok(read_super_clip_props(super_clip, "Finest")?.into())
 }
 
-fn core_video_info<'core>(info: VideoInfo<'core>) -> Result<zoomvtools::video::VideoInfo> {
+fn core_video_info<'core>(info: VideoInfo<'core>) -> Result<CoreVideoInfo> {
     let resolution = match info.resolution {
         Property::Constant(resolution) => resolution,
         Property::Variable => {
@@ -124,8 +119,8 @@ fn core_video_info<'core>(info: VideoInfo<'core>) -> Result<zoomvtools::video::V
         );
     }
 
-    Ok(zoomvtools::video::VideoInfo {
-        format: zoomvtools::video::VideoFormat {
+    Ok(CoreVideoInfo {
+        format: CoreVideoFormat {
             color_family: match format.color_family() {
                 ColorFamily::Gray => CoreColorFamily::Gray,
                 ColorFamily::YUV => CoreColorFamily::Yuv,

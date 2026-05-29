@@ -12,19 +12,13 @@ use vapoursynth::{
     video_info::{Resolution, VideoInfo},
 };
 use zoomvtools::{
-    fake::group_of_planes::FakeGroupOfPlanes,
-    filters::mask::{Mask as CoreMask, MaskOptions},
-    params::MaskKind,
-    video::{
-        ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
-    },
+    ColorFamily as CoreColorFamily, FakeGroupOfPlanes, Mask as CoreMask, MaskKind, MaskOptions,
+    PROP_VECTORS, Resolution as CoreResolution, SampleType as CoreSampleType,
+    VideoFormat as CoreVideoFormat, VideoInfo as CoreVideoInfo,
 };
 
 use crate::{
-    filters::{
-        MVAnalysisData, mv_analyse::PROP_VECTORS,
-        validation_common::validate_non_negative_scene_thresholds,
-    },
+    filters::{MVAnalysisData, validation_common::validate_non_negative_scene_thresholds},
     util::{frame_planes_mut, frame_view_from_vs},
 };
 
@@ -180,7 +174,7 @@ fn adapt_output_info<'core>(
 fn clip_info_to_core<'core>(
     info: vapoursynth::video_info::VideoInfo<'core>,
     filter_name: &str,
-) -> Result<zoomvtools::video::VideoInfo> {
+) -> Result<CoreVideoInfo> {
     let resolution = match info.resolution {
         vapoursynth::prelude::Property::Variable => {
             bail!("{filter_name}: variable resolution input clips are not supported")
@@ -189,8 +183,8 @@ fn clip_info_to_core<'core>(
     };
     let format = info.format;
 
-    Ok(zoomvtools::video::VideoInfo {
-        format: zoomvtools::video::VideoFormat {
+    Ok(CoreVideoInfo {
+        format: CoreVideoFormat {
             color_family: match format.color_family() {
                 ColorFamily::Gray => CoreColorFamily::Gray,
                 ColorFamily::YUV => CoreColorFamily::Yuv,

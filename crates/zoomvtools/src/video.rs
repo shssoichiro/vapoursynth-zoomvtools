@@ -1,37 +1,59 @@
+#[cfg(test)]
+mod tests;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Rational frame rate.
 pub struct Framerate {
+    /// Frame-rate numerator.
     pub numerator: u64,
+    /// Frame-rate denominator.
     pub denominator: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Supported plane families for host-neutral video descriptions.
 pub enum ColorFamily {
+    /// Single-plane luma or grayscale data.
     Gray,
+    /// Three-plane YUV data.
     Yuv,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Supported sample storage types.
 pub enum SampleType {
+    /// Integer-valued samples.
     Integer,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Frame dimensions in pixels.
 pub struct Resolution {
+    /// Frame width.
     pub width: usize,
+    /// Frame height.
     pub height: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Static pixel-format metadata shared by all frames in a clip.
 pub struct VideoFormat {
+    /// Plane family used by the clip.
     pub color_family: ColorFamily,
+    /// Sample storage type for each plane.
     pub sample_type: SampleType,
+    /// Significant bits stored in each sample.
     pub bits_per_sample: std::num::NonZeroU8,
+    /// Bytes used to store each sample.
     pub bytes_per_sample: std::num::NonZeroU8,
+    /// Horizontal chroma subsampling shift relative to luma.
     pub sub_sampling_w: u8,
+    /// Vertical chroma subsampling shift relative to luma.
     pub sub_sampling_h: u8,
 }
 
 impl VideoFormat {
+    /// Returns the number of planes required by this format.
     #[must_use]
     #[inline]
     pub const fn plane_count(self) -> usize {
@@ -43,64 +65,12 @@ impl VideoFormat {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Clip-wide video metadata.
 pub struct VideoInfo {
+    /// Pixel-format metadata shared by all frames.
     pub format: VideoFormat,
+    /// Constant frame dimensions.
     pub resolution: Resolution,
+    /// Total number of frames in the clip.
     pub num_frames: usize,
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "allow in test files")]
-
-    use std::num::NonZeroU8;
-
-    use super::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo};
-
-    #[test]
-    fn video_format_reports_plane_count_for_gray_and_yuv() {
-        let gray = VideoFormat {
-            color_family: ColorFamily::Gray,
-            sample_type: SampleType::Integer,
-            bits_per_sample: NonZeroU8::new(8).unwrap(),
-            bytes_per_sample: NonZeroU8::new(1).unwrap(),
-            sub_sampling_w: 0,
-            sub_sampling_h: 0,
-        };
-        let yuv = VideoFormat {
-            color_family: ColorFamily::Yuv,
-            sample_type: SampleType::Integer,
-            bits_per_sample: NonZeroU8::new(10).unwrap(),
-            bytes_per_sample: NonZeroU8::new(2).unwrap(),
-            sub_sampling_w: 1,
-            sub_sampling_h: 1,
-        };
-
-        assert_eq!(gray.plane_count(), 1);
-        assert_eq!(yuv.plane_count(), 3);
-    }
-
-    #[test]
-    fn video_info_keeps_constant_dimensions_and_frame_count() {
-        let format = VideoFormat {
-            color_family: ColorFamily::Yuv,
-            sample_type: SampleType::Integer,
-            bits_per_sample: NonZeroU8::new(8).unwrap(),
-            bytes_per_sample: NonZeroU8::new(1).unwrap(),
-            sub_sampling_w: 1,
-            sub_sampling_h: 1,
-        };
-        let info = VideoInfo {
-            format,
-            resolution: Resolution {
-                width: 672,
-                height: 2750,
-            },
-            num_frames: 10,
-        };
-
-        assert_eq!(info.resolution.width, 672);
-        assert_eq!(info.resolution.height, 2750);
-        assert_eq!(info.num_frames, 10);
-    }
 }

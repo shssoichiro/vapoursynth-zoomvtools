@@ -7,123 +7,8 @@ license = "MIT"
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
 bench = false
-
-[[bench]]
-harness = false
-name = "average"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "pad"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "reduce_average"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "reduce_bilinear"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "reduce_cubic"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "reduce_quadratic"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "reduce_triangle"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "resize"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "refine_ext"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "refine_bilinear"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "refine_bicubic"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "refine_wiener"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "bitblt"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "luma"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "limit"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "overlaps"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "to_pixels"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "sad"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "satd"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "degrain"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "merge_planes"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "dct"
-required-features = ["bench"]
-
-[[bench]]
-harness = false
-name = "flow_interpolation"
-required-features = ["bench"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 anyhow = { workspace = true }
@@ -140,7 +25,6 @@ vapoursynth = { workspace = true }
 zoomvtools = { workspace = true }
 
 [dev-dependencies]
-criterion = { workspace = true }
 float-cmp = { workspace = true }
 parameterized = { workspace = true }
 pastey = { workspace = true }
@@ -153,16 +37,19 @@ rand_xoshiro = { workspace = true }
 default = ["zoomvtools/default"]
 avx2 = ["zoomvtools/avx2"]
 avx512 = ["zoomvtools/avx512"]
+bench = ["zoomvtools/bench"]
+e2e = []
+# Features in testing that are not ready for production
+experimental = ["zoomvtools/experimental"]
 # DEPRECATED: Static SIMD detection is now automatic.
 static_simd = []
 system_fftw = ["zoomvtools/system_fftw"]
-bench = ["zoomvtools/bench"]
-e2e = []
 tracing = [
-    "dep:tracing",
-    "dep:tracing-perfetto",
-    "dep:tracing-subscriber",
-    "zoomvtools/tracing",
+  "dep:tracing",
+  "dep:tracing-perfetto",
+  "dep:tracing-subscriber",
+  "zoomvtools/tracing",
 ]
-# Features in testing that are not ready for production
-experimental = ["zoomvtools/experimental"]
+
+[lints]
+workspace = true

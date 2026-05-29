@@ -4,23 +4,23 @@ use crate::{fake::block_data::FakeBlockData, mv::MotionVector, params::Subpel};
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
-pub struct FakePlaneOfBlocks {
+pub(crate) struct FakePlaneOfBlocks {
     /// width in number of blocks
-    pub blk_x: NonZeroUsize,
+    pub(crate) blk_x: NonZeroUsize,
     /// height in number of blocks
-    pub blk_y: NonZeroUsize,
+    pub(crate) blk_y: NonZeroUsize,
     /// width of a block
-    pub blk_size_x: NonZeroUsize,
+    pub(crate) blk_size_x: NonZeroUsize,
     /// height of a block
-    pub blk_size_y: NonZeroUsize,
+    pub(crate) blk_size_y: NonZeroUsize,
     /// number of blocks in the plane (isn't this just `blk_x` * `blk_y`?)
-    pub blk_count: NonZeroUsize,
-    pub pel: Subpel,
+    pub(crate) blk_count: NonZeroUsize,
+    pub(crate) pel: Subpel,
     /// horizontal overlap of blocks
-    pub overlap_x: usize,
+    pub(crate) overlap_x: usize,
     /// vertical overlap of blocks
-    pub overlap_y: usize,
-    pub blocks: Vec<FakeBlockData>,
+    pub(crate) overlap_y: usize,
+    pub(crate) blocks: Vec<FakeBlockData>,
 }
 
 impl FakePlaneOfBlocks {

@@ -13,24 +13,24 @@ use vapoursynth::{
     prelude::{API, Property},
     video_info::VideoInfo,
 };
-use zoomvtools::filters::flow_fps::{FlowFPS as CoreFlowFPS, FlowFPSOptions};
-use zoomvtools::filters::flow_inter::FlowInterExtraVectors as CoreFlowInterExtraVectors;
+use zoomvtools::{
+    ColorFamily as CoreColorFamily, FakeGroupOfPlanes, FlowFPS as CoreFlowFPS, FlowFPSOptions,
+    FlowInterExtraVectors as CoreFlowInterExtraVectors, PROP_VECTORS, Resolution as CoreResolution,
+    SampleType as CoreSampleType, VideoFormat as CoreVideoFormat, VideoInfo as CoreVideoInfo,
+};
 
 use crate::{
-    fake::group_of_planes::FakeGroupOfPlanes,
     filters::{
-        MVAnalysisData,
+        MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVAnalysisData,
         fps_common::{
             blended_fallback, copy_with_duration_props, resolve_flow_fps_output_timing,
             set_duration_props, validate_fps_vector_pair,
         },
-        mv_analyse::PROP_VECTORS,
         validation_common::{
             SuperClipProps, constant_super_resolution, validate_non_negative_scene_thresholds,
             validate_standard_input, validate_vector_super_geometry,
         },
     },
-    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
     util::{FrameWindow, Pixel, frame_planes_mut, frame_view_from_vs},
 };
 
@@ -360,7 +360,7 @@ fn flow_fps_frame_window(n: usize, fa: u64, fb: u64, off: usize) -> FrameWindow 
 fn core_video_info<'core>(
     info: vapoursynth::video_info::VideoInfo<'core>,
     filter_name: &str,
-) -> Result<zoomvtools::video::VideoInfo> {
+) -> Result<CoreVideoInfo> {
     let resolution = match info.resolution {
         Property::Variable => {
             bail!("{filter_name}: variable resolution input clips are not supported")
@@ -375,15 +375,15 @@ fn core_video_info<'core>(
         bail!("{filter_name}: input clip must be integer super_format");
     }
     let color_family = match format.color_family() {
-        vapoursynth::format::ColorFamily::Gray => zoomvtools::video::ColorFamily::Gray,
-        vapoursynth::format::ColorFamily::YUV => zoomvtools::video::ColorFamily::Yuv,
+        vapoursynth::format::ColorFamily::Gray => CoreColorFamily::Gray,
+        vapoursynth::format::ColorFamily::YUV => CoreColorFamily::Yuv,
         _ => bail!("{filter_name}: input clip must be GRAY, 420, 422, 440, or 444"),
     };
 
-    Ok(zoomvtools::video::VideoInfo {
-        format: zoomvtools::video::VideoFormat {
+    Ok(CoreVideoInfo {
+        format: CoreVideoFormat {
             color_family,
-            sample_type: zoomvtools::video::SampleType::Integer,
+            sample_type: CoreSampleType::Integer,
             bits_per_sample: std::num::NonZeroU8::new(format.bits_per_sample())
                 .expect("VapourSynth bit depth cannot be zero"),
             bytes_per_sample: std::num::NonZeroU8::new(format.bytes_per_sample())
@@ -391,7 +391,7 @@ fn core_video_info<'core>(
             sub_sampling_w: format.sub_sampling_w(),
             sub_sampling_h: format.sub_sampling_h(),
         },
-        resolution: zoomvtools::video::Resolution {
+        resolution: CoreResolution {
             width: resolution.width,
             height: resolution.height,
         },

@@ -8,6 +8,7 @@ Reusable core library crate for the motion-analysis and interpolation pipeline. 
 
 ```
 crates/zoomvtools/
+├── benches/              # Criterion microbenches for core kernels and host-neutral filters
 ├── src/lib.rs           # Core crate entry and re-exports
 ├── src/frame.rs         # Host-neutral frame-plane adapters
 ├── src/analysis.rs      # MVAnalysisData serialization and property keys
@@ -22,6 +23,8 @@ crates/zoomvtools/
 
 - No `vapoursynth` imports anywhere in this crate.
 - Core algorithm modules live directly in this crate; the root plugin re-exports them instead of compiling duplicate sources.
+- Stable public API items are reexported from `src/lib.rs`; implementation modules stay private or `pub(crate)` unless `feature = "bench"` needs temporary benchmark access.
+- Public filter consumers should import from `zoomvtools::{Super, Analyse, MVAnalysisData, FrameView, ...}` rather than `zoomvtools::filters::*` or other internal modules.
 - `frame::FramePlanes` and `frame::FramePlanesMut` are the boundary for host-owned pixel buffers.
 - `analysis::MVAnalysisData` owns the serialized vector metadata format; wrapper crates handle clip/property IO.
 - Root wrapper-only helpers such as `with_trace(...)` stay in the plugin crate.
@@ -33,4 +36,5 @@ crates/zoomvtools/
 | Frame coupling   | `src/frame.rs`, `src/mv_frame.rs`, `src/mv_gof.rs`, `src/group_of_planes.rs`, `src/plane_of_blocks.rs` | Core frame seam                 |
 | Metadata changes | `src/analysis.rs`                                                                                      | Keep byte layout compatible     |
 | SIMD/kernel work | `src/{sad,satd,degrain,reduce,refine,...}`                                                             | Runtime dispatch stays in core  |
+| Core microbenches | `benches/`, `Cargo.toml`                                                                              | Criterion suites live here and build with `--features bench` |
 | Core tests       | `cargo test -p zoomvtools`                                                                             | Includes crate-local unit tests |

@@ -3,7 +3,8 @@
 
 use std::{arch::x86_64::*, mem::size_of};
 
-use crate::{params::Subpel, util::Pixel};
+use crate::util::Pixel;
+use zoomvtools::Subpel;
 
 #[inline]
 #[target_feature(enable = "avx2")]

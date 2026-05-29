@@ -45,6 +45,7 @@ const fn gcd_u64(mut x: u64, mut y: u64) -> u64 {
 
 #[must_use]
 #[inline(always)]
+/// Reduces a fraction to lowest terms.
 pub const fn reduce_fraction(num: u64, den: u64) -> (u64, u64) {
     let gcd = gcd_u64(num, den);
     (num / gcd, den / gcd)

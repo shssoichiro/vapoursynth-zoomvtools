@@ -13,27 +13,23 @@ use vapoursynth::{
     video_info::VideoInfo,
 };
 use zoomvtools::{
-    filters::block_fps::{BlockFPS as CoreBlockFPS, BlockFPSOptions},
-    video::{
-        ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
-    },
+    BlockFPS as CoreBlockFPS, BlockFPSOptions, ColorFamily as CoreColorFamily, FakeGroupOfPlanes,
+    PROP_VECTORS, Resolution as CoreResolution, SampleType as CoreSampleType,
+    VideoFormat as CoreVideoFormat, VideoInfo as CoreVideoInfo,
 };
 
 use crate::{
-    fake::group_of_planes::FakeGroupOfPlanes,
     filters::{
-        MVAnalysisData,
+        MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVAnalysisData,
         fps_common::{
             blended_fallback, copy_with_duration_props, resolve_output_timing, set_duration_props,
             validate_fps_vector_pair,
         },
-        mv_analyse::PROP_VECTORS,
         validation_common::{
             constant_super_resolution, read_super_clip_props,
             validate_non_negative_scene_thresholds, validate_standard_input,
         },
     },
-    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
     util::{FrameWindow, Pixel, frame_planes_mut, frame_view_from_vs, frame_window},
 };
 
@@ -375,10 +371,8 @@ impl<'core> BlockFPS<'core> {
     }
 }
 
-const fn core_resolution(
-    resolution: vapoursynth::video_info::Resolution,
-) -> zoomvtools::video::Resolution {
-    zoomvtools::video::Resolution {
+const fn core_resolution(resolution: vapoursynth::video_info::Resolution) -> CoreResolution {
+    CoreResolution {
         width: resolution.width,
         height: resolution.height,
     }
@@ -387,7 +381,7 @@ const fn core_resolution(
 fn core_video_info<'core>(
     info: vapoursynth::video_info::VideoInfo<'core>,
     filter_name: &str,
-) -> Result<zoomvtools::video::VideoInfo> {
+) -> Result<CoreVideoInfo> {
     let resolution = match info.resolution {
         Property::Variable => {
             bail!("{filter_name}: variable resolution input clips are not supported")
@@ -402,8 +396,8 @@ fn core_video_info<'core>(
         bail!("{filter_name}: input clip must be integer format");
     }
 
-    Ok(zoomvtools::video::VideoInfo {
-        format: zoomvtools::video::VideoFormat {
+    Ok(CoreVideoInfo {
+        format: CoreVideoFormat {
             color_family: match format.color_family() {
                 vapoursynth::format::ColorFamily::Gray => CoreColorFamily::Gray,
                 vapoursynth::format::ColorFamily::YUV => CoreColorFamily::Yuv,

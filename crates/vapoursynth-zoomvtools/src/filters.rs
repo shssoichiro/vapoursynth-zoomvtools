@@ -35,4 +35,7 @@ pub use mv_mask::Mask;
 pub use mv_recalculate::Recalculate;
 pub use mv_sc_detection::SCDetection;
 pub use mv_super::Super;
-pub use zoomvtools::analysis::MVAnalysisData;
+pub use zoomvtools::MVAnalysisData;
+
+pub(crate) const MV_DEFAULT_SCD1: u64 = zoomvtools::MV_DEFAULT_SCD1;
+pub(crate) const MV_DEFAULT_SCD2: u64 = zoomvtools::MV_DEFAULT_SCD2;

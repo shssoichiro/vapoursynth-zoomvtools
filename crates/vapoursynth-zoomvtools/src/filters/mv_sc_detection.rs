@@ -11,14 +11,8 @@ use vapoursynth::{
     video_info::VideoInfo,
 };
 
-use crate::{
-    fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{
-        MVAnalysisData, mv_analyse::PROP_VECTORS,
-        validation_common::validate_non_negative_scene_thresholds,
-    },
-};
-use zoomvtools::filters::sc_detection::SCDetection as CoreSCDetection;
+use crate::filters::{MVAnalysisData, validation_common::validate_non_negative_scene_thresholds};
+use zoomvtools::{FakeGroupOfPlanes, PROP_VECTORS, SCDetection as CoreSCDetection};
 
 pub struct SCDetection<'core> {
     node: Node<'core>,

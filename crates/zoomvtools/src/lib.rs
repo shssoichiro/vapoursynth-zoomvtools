@@ -1,157 +1,141 @@
-// Performance
-#![warn(clippy::clear_with_drain)]
-#![warn(clippy::format_collect)]
-#![warn(clippy::format_push_string)]
-#![warn(clippy::imprecise_flops)]
-#![warn(clippy::inefficient_to_string)]
-#![warn(clippy::iter_with_drain)]
-#![warn(clippy::large_include_file)]
-#![warn(clippy::large_types_passed_by_value)]
-#![deny(clippy::linkedlist)]
-#![deny(clippy::disallowed_methods)]
-#![warn(clippy::indexing_slicing, reason = "use semisafe::slice::get instead")]
-#![allow(
-    clippy::manual_div_ceil,
-    reason = "Can result in worse code generation: https://github.com/rust-lang/rust-clippy/issues/14944"
-)]
-#![warn(clippy::missing_const_for_fn)]
-#![warn(clippy::missing_inline_in_public_items)]
-#![warn(clippy::mutex_atomic)]
-#![warn(clippy::mutex_integer)]
-#![warn(clippy::naive_bytecount)]
-#![warn(clippy::needless_bitwise_bool)]
-#![warn(clippy::needless_collect)]
-#![warn(clippy::needless_pass_by_value)]
-#![warn(clippy::non_std_lazy_statics)]
-#![warn(clippy::non_zero_suggestions)]
-#![warn(clippy::or_fun_call)]
-#![warn(clippy::rc_buffer)]
-#![warn(clippy::redundant_clone)]
-#![warn(clippy::ref_option)]
-#![warn(clippy::set_contains_or_insert)]
-#![warn(clippy::stable_sort_primitive)]
-#![warn(clippy::string_lit_chars_any)]
-#![warn(clippy::suboptimal_flops)]
-#![warn(clippy::trivial_regex)]
-#![warn(clippy::trivially_copy_pass_by_ref)]
-#![warn(clippy::unnecessary_box_returns)]
-#![warn(clippy::unnecessary_join)]
-#![warn(clippy::unused_async)]
-#![warn(clippy::verbose_file_reads)]
-// Readability/Code Intention
-#![warn(clippy::checked_conversions)]
-#![warn(clippy::clone_on_ref_ptr)]
-#![warn(clippy::cloned_instead_of_copied)]
-#![warn(clippy::enum_glob_use)]
-#![warn(clippy::equatable_if_let)]
-#![warn(clippy::filter_map_next)]
-#![warn(clippy::flat_map_option)]
-#![warn(clippy::if_then_some_else_none)]
-#![warn(clippy::implicit_clone)]
-#![warn(clippy::inconsistent_struct_constructor)]
-#![warn(clippy::invalid_upcast_comparisons)]
-#![warn(clippy::iter_filter_is_ok)]
-#![warn(clippy::iter_filter_is_some)]
-#![warn(clippy::iter_on_empty_collections)]
-#![warn(clippy::iter_on_single_items)]
-#![warn(clippy::macro_use_imports)]
-#![warn(clippy::manual_assert)]
-#![warn(clippy::manual_instant_elapsed)]
-#![warn(clippy::manual_is_power_of_two)]
-#![warn(clippy::manual_is_variant_and)]
-#![warn(clippy::manual_let_else)]
-#![warn(clippy::manual_string_new)]
-#![warn(clippy::map_unwrap_or)]
-#![warn(clippy::map_with_unused_argument_over_ranges)]
-#![warn(clippy::match_bool)]
-#![warn(clippy::mod_module_files)]
-#![warn(clippy::needless_continue)]
-#![warn(clippy::needless_pass_by_ref_mut)]
-#![warn(clippy::option_as_ref_cloned)]
-#![warn(clippy::option_if_let_else)]
-#![warn(clippy::pathbuf_init_then_push)]
-#![warn(clippy::precedence_bits)]
-#![warn(clippy::range_minus_one)]
-#![warn(clippy::range_plus_one)]
-#![warn(clippy::redundant_test_prefix)]
-#![warn(clippy::ref_option_ref)]
-#![warn(clippy::semicolon_if_nothing_returned)]
-#![warn(clippy::tests_outside_test_module)]
-#![warn(clippy::transmute_ptr_to_ptr)]
-#![warn(clippy::unused_peekable)]
-#![warn(clippy::unused_rounding)]
-#![warn(clippy::verbose_bit_mask)]
-#![warn(clippy::zero_sized_map_values)]
-// Correctness/Safety
-#![warn(clippy::case_sensitive_file_extension_comparisons)]
-#![deny(clippy::cfg_not_test)]
-#![warn(clippy::collection_is_never_read)]
-#![warn(clippy::create_dir)]
-#![warn(clippy::dbg_macro)]
-#![deny(clippy::debug_assert_with_mut_call)]
-#![deny(clippy::expl_impl_clone_on_copy)]
-#![warn(clippy::filetype_is_file)]
-#![warn(clippy::future_not_send)]
-#![warn(clippy::ignore_without_reason)]
-#![warn(clippy::infinite_loop)]
-#![warn(clippy::large_futures)]
-#![warn(clippy::large_stack_arrays)]
-#![warn(clippy::large_stack_frames)]
-#![warn(clippy::manual_midpoint)]
-#![warn(clippy::maybe_infinite_iter)]
-#![warn(clippy::mem_forget)]
-#![warn(clippy::mismatching_type_param_order)]
-#![warn(clippy::mixed_read_write_in_expression)]
-#![warn(clippy::must_use_candidate)]
-#![warn(clippy::mut_mut)]
-#![deny(clippy::non_send_fields_in_send_ty)]
-#![warn(clippy::path_buf_push_overwrite)]
-#![warn(clippy::rc_mutex)]
-#![warn(clippy::read_zero_byte_vec)]
-#![deny(clippy::significant_drop_in_scrutinee)]
-#![warn(clippy::str_split_at_newline)]
-#![warn(clippy::string_slice)]
-#![warn(clippy::suspicious_operation_groupings)]
-#![warn(clippy::suspicious_xor_used_as_pow)]
-#![warn(clippy::transmute_undefined_repr)]
-#![warn(clippy::undocumented_unsafe_blocks)]
-#![warn(clippy::unnecessary_debug_formatting)]
-#![warn(clippy::unwrap_used)]
-// Annoyances
-#![allow(clippy::needless_range_loop)]
-#![allow(clippy::too_many_arguments)]
-#![allow(clippy::uninlined_format_args)]
-#![allow(unsafe_op_in_unsafe_fn)]
+//! Host-neutral motion-vector analysis and interpolation filters.
+//!
+//! This crate contains the reusable core of `vapoursynth-zoomvtools` without any
+//! VapourSynth dependency. Host integrations pass borrowed plane slices through
+//! [`FrameView`] and [`FramePlanesMut`], persist vector metadata with
+//! [`MVAnalysisData`], and call filter structs such as [`Super`], [`Analyse`],
+//! [`Compensate`], and [`Degrain`].
 
 #[cfg(test)]
 #[macro_use]
 mod tests;
 
-pub mod analysis;
-pub mod filters;
-pub mod frame;
-pub mod util;
-pub mod video;
-
+mod analysis;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod average;
+#[cfg(not(feature = "bench"))]
+mod average;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod copy;
+#[cfg(not(feature = "bench"))]
+mod copy;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod dct;
+#[cfg(not(feature = "bench"))]
+mod dct;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod degrain;
-pub mod fake;
-pub mod group_of_planes;
+#[cfg(not(feature = "bench"))]
+mod degrain;
+mod fake;
+mod filters;
+mod frame;
+mod group_of_planes;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod limit;
+#[cfg(not(feature = "bench"))]
+mod limit;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod luma;
-pub mod mv;
-pub mod mv_frame;
+#[cfg(not(feature = "bench"))]
+mod luma;
+mod mv;
+mod mv_frame;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod mv_gof;
+#[cfg(not(feature = "bench"))]
+mod mv_gof;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod mv_plane;
+#[cfg(not(feature = "bench"))]
+mod mv_plane;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod overlaps;
+#[cfg(not(feature = "bench"))]
+mod overlaps;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod pad;
-pub mod params;
-pub mod plane_of_blocks;
+#[cfg(not(feature = "bench"))]
+mod pad;
+mod params;
+mod plane_of_blocks;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod reduce;
+#[cfg(not(feature = "bench"))]
+mod reduce;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod refine;
+#[cfg(not(feature = "bench"))]
+mod refine;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod resize;
+#[cfg(not(feature = "bench"))]
+mod resize;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod sad;
+#[cfg(not(feature = "bench"))]
+mod sad;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod satd;
+#[cfg(not(feature = "bench"))]
+mod satd;
+#[cfg(feature = "bench")]
+#[doc(hidden)]
 pub mod simd;
+#[cfg(not(feature = "bench"))]
+mod simd;
+mod util;
+mod video;
+
+pub use analysis::{MVAnalysisData, PROP_MVANALYSISDATA, PROP_VECTORS};
+pub use fake::{block_data::FakeBlockData, group_of_planes::FakeGroupOfPlanes};
+#[cfg(feature = "bench")]
+#[doc(hidden)]
+pub use filters::flow_inter::{bench_flow_inter, bench_flow_inter_extra, bench_flow_inter_simple};
+pub use filters::{
+    analyse::{Analyse, AnalyseOptions, AnalyseResult, SuperClipInfo},
+    block_fps::{BlockFPS, BlockFPSOptions},
+    compensate::{Compensate, CompensateOptions},
+    degrain::{Degrain, DegrainOptions, MAX_RADIUS, MAX_REFS_SIZE},
+    finest::Finest,
+    flow::{Flow, FlowMode, FlowOptions},
+    flow_blur::{FlowBlur, FlowBlurOptions},
+    flow_fps::{FlowFPS, FlowFPSOptions},
+    flow_inter::{FlowInter, FlowInterExtraVectors, FlowInterOptions},
+    mask::{Mask, MaskOptions},
+    recalculate::{Recalculate, RecalculateOptions, RecalculateResult},
+    sc_detection::SCDetection,
+    super_filter::{Super, SuperOptions, SuperPelClip},
+};
+pub use frame::{
+    Frame, FramePlane, FramePlanes, FramePlanesMut, FrameView, PlaneRef, PlaneSizeTuple,
+};
+pub use mv::MotionVector;
+pub use params::{
+    DctMode, DivideMode, MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, MaskKind, MotionFlags,
+    PenaltyScaling, PlaneSelection, ReduceFilter, SceneChangeBehavior, SearchType, Subpel,
+    SubpelMethod,
+};
+pub use plane_of_blocks::MvsOutput;
+pub use util::Pixel;
+#[doc(hidden)]
+pub use util::{
+    FrameWindow, blend_plane, check_and_pad_mask_small, frame_window,
+    make_vector_occlusion_mask_time, reduce_fraction, resolve_target_fps, vs_bitblt,
+};
+pub use video::{ColorFamily, Framerate, Resolution, SampleType, VideoFormat, VideoInfo};

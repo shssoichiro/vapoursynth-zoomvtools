@@ -19,45 +19,83 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
+/// Metadata recovered from a [`Super`](crate::Super) clip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SuperClipInfo {
+    /// Source-frame height before the super clip padding is applied.
     pub height: NonZeroUsize,
+    /// Horizontal padding, in source pixels.
     pub hpad: usize,
+    /// Vertical padding, in source pixels.
     pub vpad: usize,
+    /// Subpixel precision stored by the super clip.
     pub pel: Subpel,
+    /// Plane set stored by the super clip.
     pub mode_yuv: MVPlaneSet,
+    /// Number of pyramid levels carried by the super clip.
     pub levels: usize,
 }
 
+/// Options used to construct [`Analyse`].
+///
+/// `None` selects the MVTools-compatible default for optional fields.
 #[derive(Debug, Clone, Copy)]
 pub struct AnalyseOptions {
+    /// Horizontal block size in pixels.
     pub blk_size_x: Option<usize>,
+    /// Vertical block size in pixels.
     pub blk_size_y: Option<usize>,
+    /// Number of search levels to analyse.
     pub levels: Option<usize>,
+    /// Search strategy for the finest level.
     pub search_type: Option<SearchType>,
+    /// Search radius or step count for the selected search strategy.
     pub search_param: Option<i32>,
+    /// Subpixel refinement radius.
     pub pel_search: Option<usize>,
+    /// Selects backward instead of forward vectors.
     pub is_backward: bool,
+    /// Motion-vector penalty scale for block matching.
     pub lambda: Option<u32>,
+    /// Enables chroma-guided motion search when `true`.
     pub chroma: Option<bool>,
+    /// Reference-frame offset; negative values select an absolute frame index.
     pub delta_frame: isize,
+    /// Enables MVTools true-motion defaults.
     pub truemotion: bool,
+    /// Additional SAD weighting factor.
     pub lambda_sad: Option<u32>,
+    /// Preset used to scale motion penalties.
     pub penalty_level: Option<PenaltyScaling>,
+    /// Enables the global-motion predictor.
     pub global: Option<bool>,
+    /// Penalty applied to new candidate vectors.
     pub penalty_new: Option<u16>,
+    /// Penalty applied to the zero vector.
     pub penalty_zero: Option<u16>,
+    /// Penalty applied to the global predictor.
     pub penalty_global: Option<u16>,
+    /// Horizontal overlap between neighbouring blocks.
     pub overlap_x: Option<usize>,
+    /// Vertical overlap between neighbouring blocks.
     pub overlap_y: Option<usize>,
+    /// Optional extra block subdivision mode.
     pub divide_extra: Option<DivideMode>,
+    /// SAD threshold used to mark unreliable vectors.
     pub bad_sad: Option<u64>,
+    /// Search expansion used after a bad SAD match.
     pub bad_range: Option<i32>,
+    /// Enables meander block traversal.
     pub meander: bool,
+    /// Tries additional candidate predictors.
     pub try_many: bool,
+    /// Treats the clip as field-based.
     pub fields: bool,
+    /// Overrides top-field-first when `fields` is enabled.
     pub tff: Option<bool>,
+    /// Search strategy for coarse pyramid levels.
     pub search_type_coarse: Option<SearchType>,
+    /// DCT or SATD mode used for block matching.
     pub dct_mode: Option<DctMode>,
 }
 
@@ -97,6 +135,7 @@ impl Default for AnalyseOptions {
     }
 }
 
+/// Motion-analysis filter state for repeated frame analysis.
 #[derive(Debug, Clone)]
 pub struct Analyse {
     search_type: SearchType,
@@ -125,13 +164,20 @@ pub struct Analyse {
     frame_count: usize,
 }
 
+/// Output of [`Analyse::analyse_frame`].
 #[derive(Debug, Clone)]
 pub struct AnalyseResult {
+    /// Metadata describing the returned vector stream.
     pub analysis_data: MVAnalysisData,
+    /// Packed vectors for the analysed frame.
     pub vectors: MvsOutput,
 }
 
 impl Analyse {
+    /// Builds an analyser from clip metadata and validated options.
+    ///
+    /// # Errors
+    /// Returns an error if the clip format, super metadata, or analysis options are invalid.
     #[inline]
     pub fn new(
         info: VideoInfo,
@@ -408,150 +454,177 @@ impl Analyse {
         })
     }
 
+    /// Returns metadata for vectors produced by this analyser.
     #[must_use]
     #[inline]
     pub const fn analysis_data(&self) -> MVAnalysisData {
         self.analysis_data
     }
 
+    /// Returns metadata for the divided vector stream when division is enabled.
     #[must_use]
     #[inline]
     pub const fn analysis_data_divided(&self) -> Option<MVAnalysisData> {
         self.analysis_data_divided
     }
 
+    /// Returns the super-clip metadata used by this analyser.
     #[must_use]
     #[inline]
     pub const fn super_info(&self) -> SuperClipInfo {
         self.super_info
     }
 
+    /// Returns the number of image planes processed per frame.
     #[must_use]
     #[inline]
     pub const fn plane_count(&self) -> usize {
         self.plane_count
     }
 
+    /// Returns the source clip frame count captured at construction time.
     #[must_use]
     #[inline]
     pub const fn frame_count(&self) -> usize {
         self.frame_count
     }
 
+    /// Returns the finest-level search strategy.
     #[must_use]
     #[inline]
     pub const fn search_type(&self) -> SearchType {
         self.search_type
     }
 
+    /// Returns the coarse-level search strategy.
     #[must_use]
     #[inline]
     pub const fn search_type_coarse(&self) -> SearchType {
         self.search_type_coarse
     }
 
+    /// Returns the validated search parameter.
     #[must_use]
     #[inline]
     pub const fn search_param(&self) -> i32 {
         self.search_param
     }
 
+    /// Returns the validated subpixel refinement radius.
     #[must_use]
     #[inline]
     pub const fn pel_search(&self) -> i32 {
         self.pel_search
     }
 
+    /// Returns the motion penalty scale.
     #[must_use]
     #[inline]
     pub const fn lambda(&self) -> u32 {
         self.lambda
     }
 
+    /// Returns the additional SAD weighting factor.
     #[must_use]
     #[inline]
     pub const fn lambda_sad(&self) -> u32 {
         self.lambda_sad
     }
 
+    /// Returns the configured penalty-scaling preset.
     #[must_use]
     #[inline]
     pub const fn penalty_level(&self) -> PenaltyScaling {
         self.penalty_level
     }
 
+    /// Returns whether the global-motion predictor is enabled.
     #[must_use]
     #[inline]
     pub const fn global(&self) -> bool {
         self.global
     }
 
+    /// Returns the penalty applied to new candidate vectors.
     #[must_use]
     #[inline]
     pub const fn penalty_new(&self) -> u16 {
         self.penalty_new
     }
 
+    /// Returns the penalty applied to the zero vector.
     #[must_use]
     #[inline]
     pub const fn penalty_zero(&self) -> u16 {
         self.penalty_zero
     }
 
+    /// Returns the penalty applied to the global predictor.
     #[must_use]
     #[inline]
     pub const fn penalty_global(&self) -> u16 {
         self.penalty_global
     }
 
+    /// Returns the configured block-matching metric.
     #[must_use]
     #[inline]
     pub const fn dct_mode(&self) -> DctMode {
         self.dct_mode
     }
 
+    /// Returns the extra block-division mode.
     #[must_use]
     #[inline]
     pub const fn divide_extra(&self) -> DivideMode {
         self.divide_extra
     }
 
+    /// Returns the bad-match SAD threshold.
     #[must_use]
     #[inline]
     pub const fn bad_sad(&self) -> u64 {
         self.bad_sad
     }
 
+    /// Returns the extra search range used after a bad match.
     #[must_use]
     #[inline]
     pub const fn bad_range(&self) -> i32 {
         self.bad_range
     }
 
+    /// Returns whether meander traversal is enabled.
     #[must_use]
     #[inline]
     pub const fn meander(&self) -> bool {
         self.meander
     }
 
+    /// Returns whether additional predictors are tried.
     #[must_use]
     #[inline]
     pub const fn try_many(&self) -> bool {
         self.try_many
     }
 
+    /// Returns whether the analyser is configured for field-based search.
     #[must_use]
     #[inline]
     pub const fn fields(&self) -> bool {
         self.fields
     }
 
+    /// Returns the top-field-first override used for field-based search.
     #[must_use]
     #[inline]
     pub const fn tff(&self) -> Option<bool> {
         self.tff
     }
 
+    /// Returns the reference frame index paired with source frame `n`.
+    ///
+    /// Returns `None` when the reference would fall outside the source clip.
     #[must_use]
     #[inline]
     pub fn reference_frame_number(&self, n: usize) -> Option<usize> {
@@ -569,6 +642,11 @@ impl Analyse {
         (nref >= 0 && (nref as usize) < self.frame_count).then_some(nref as usize)
     }
 
+    /// Analyses one source frame and returns packed vectors plus their metadata.
+    ///
+    /// # Errors
+    /// Returns an error if the input frames, field flags, or frame geometry do not match the
+    /// analyser configuration.
     #[inline]
     pub fn analyse_frame<T: Pixel>(
         &self,

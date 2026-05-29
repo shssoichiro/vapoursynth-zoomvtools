@@ -12,14 +12,14 @@ use vapoursynth::{
     plugins::{Filter, FrameContext},
     prelude::API,
 };
-
-use crate::{
-    filters::validation_common::read_super_clip_props,
-    params::{DctMode, DivideMode, PenaltyScaling, SearchType},
-    util::Pixel,
+use zoomvtools::{
+    Analyse as CoreAnalyse, AnalyseOptions, ColorFamily as CoreColorFamily, DctMode, DivideMode,
+    MVAnalysisData, MVPlaneSet, PROP_MVANALYSISDATA, PROP_VECTORS, PenaltyScaling,
+    Resolution as CoreResolution, SampleType as CoreSampleType, SearchType, Subpel,
+    VideoFormat as CoreVideoFormat, VideoInfo as CoreVideoInfo,
 };
-pub use zoomvtools::analysis::{MVAnalysisData, PROP_MVANALYSISDATA, PROP_VECTORS};
-use zoomvtools::filters::analyse::{Analyse as CoreAnalyse, AnalyseOptions};
+
+use crate::{filters::validation_common::read_super_clip_props, util::Pixel};
 
 pub(crate) fn read_mv_analysis_data_from_vector_clip<'core>(
     vectors: &Node<'core>,
@@ -39,10 +39,6 @@ pub(crate) fn read_mv_analysis_data_from_vector_clip<'core>(
     MVAnalysisData::from_bytes(data, filter_name, vector_name)
 }
 
-#[allow(
-    dead_code,
-    reason = "cached wrapper metadata keeps existing constructor tests stable during the core Analyse migration"
-)]
 #[derive(Debug)]
 pub struct Analyse<'core> {
     node: Node<'core>,
@@ -71,8 +67,8 @@ pub struct Analyse<'core> {
     format: Format<'core>,
     super_hpad: usize,
     super_vpad: usize,
-    super_pel: zoomvtools::params::Subpel,
-    super_mode_yuv: zoomvtools::params::MVPlaneSet,
+    super_pel: Subpel,
+    super_mode_yuv: MVPlaneSet,
     super_levels: usize,
 }
 
@@ -182,10 +178,7 @@ impl<'core> Analyse<'core> {
 
     #[must_use]
     #[inline]
-    #[allow(
-        dead_code,
-        reason = "available for wrapper-local tests and future callers"
-    )]
+    #[cfg(test)]
     pub(crate) const fn core(&self) -> &CoreAnalyse {
         &self.core
     }
@@ -282,7 +275,7 @@ impl<'core> Filter<'core> for Analyse<'core> {
 
 fn core_video_info<'core>(
     info: vapoursynth::video_info::VideoInfo<'core>,
-) -> Result<zoomvtools::video::VideoInfo> {
+) -> Result<CoreVideoInfo> {
     let resolution = match info.resolution {
         vapoursynth::prelude::Property::Variable => {
             bail!("Analyse: variable resolution input clips are not supported")
@@ -297,15 +290,15 @@ fn core_video_info<'core>(
         bail!("Analyse: input clip must be integer super_format");
     }
     let color_family = match format.color_family() {
-        VsColorFamily::Gray => zoomvtools::video::ColorFamily::Gray,
-        VsColorFamily::YUV => zoomvtools::video::ColorFamily::Yuv,
+        VsColorFamily::Gray => CoreColorFamily::Gray,
+        VsColorFamily::YUV => CoreColorFamily::Yuv,
         _ => bail!("Analyse: input clip must be GRAY, 420, 422, 440, or 444"),
     };
 
-    Ok(zoomvtools::video::VideoInfo {
-        format: zoomvtools::video::VideoFormat {
+    Ok(CoreVideoInfo {
+        format: CoreVideoFormat {
             color_family,
-            sample_type: zoomvtools::video::SampleType::Integer,
+            sample_type: CoreSampleType::Integer,
             bits_per_sample: NonZeroU8::new(format.bits_per_sample())
                 .expect("VapourSynth bit depth cannot be zero"),
             bytes_per_sample: NonZeroU8::new(format.bytes_per_sample())
@@ -313,7 +306,7 @@ fn core_video_info<'core>(
             sub_sampling_w: format.sub_sampling_w(),
             sub_sampling_h: format.sub_sampling_h(),
         },
-        resolution: zoomvtools::video::Resolution {
+        resolution: CoreResolution {
             width: resolution.width,
             height: resolution.height,
         },

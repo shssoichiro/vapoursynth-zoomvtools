@@ -1,34 +1,59 @@
+#[cfg(test)]
+mod tests;
+
 use anyhow::{Result, bail, ensure};
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use crate::params::{MotionFlags, Subpel};
 
+/// Frame property key for serialized [`MVAnalysisData`] metadata.
 pub const PROP_MVANALYSISDATA: &str = "MVTools_MVAnalysisData";
+/// Frame property key for packed motion-vector block data.
 pub const PROP_VECTORS: &str = "MVTools_vectors";
 
+/// Serialized analysis metadata that describes a motion-vector clip's geometry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MVAnalysisData {
+    /// Motion-analysis block width in pixels.
     pub blk_size_x: NonZeroUsize,
+    /// Motion-analysis block height in pixels.
     pub blk_size_y: NonZeroUsize,
+    /// Subpixel precision used at the finest analysis level.
     pub pel: Subpel,
+    /// Number of pyramid levels stored in the vector stream.
     pub level_count: usize,
+    /// Signed frame offset between source and reference frames.
     pub delta_frame: isize,
+    /// Whether vectors point to a past frame instead of a future frame.
     pub is_backward: bool,
+    /// Motion-analysis feature flags that affect compatibility and threshold scaling.
     pub motion_flags: MotionFlags,
+    /// Frame width in pixels.
     pub width: NonZeroUsize,
+    /// Frame height in pixels.
     pub height: NonZeroUsize,
+    /// Horizontal overlap between neighboring blocks in pixels.
     pub overlap_x: usize,
+    /// Vertical overlap between neighboring blocks in pixels.
     pub overlap_y: usize,
+    /// Number of blocks across the finest analysis plane.
     pub blk_x: NonZeroUsize,
+    /// Number of blocks down the finest analysis plane.
     pub blk_y: NonZeroUsize,
+    /// Bit depth shared by the referenced clip planes.
     pub bits_per_sample: NonZeroU8,
+    /// Vertical chroma subsampling ratio relative to luma.
     pub y_ratio_uv: NonZeroU8,
+    /// Horizontal chroma subsampling ratio relative to luma.
     pub x_ratio_uv: NonZeroU8,
+    /// Horizontal frame padding required by the analysis pipeline.
     pub h_padding: usize,
+    /// Vertical frame padding required by the analysis pipeline.
     pub v_padding: usize,
 }
 
 impl MVAnalysisData {
+    /// Serializes this metadata into the stable property-byte layout.
     #[must_use]
     #[inline]
     pub fn bytes(&self) -> Vec<u8> {
@@ -43,6 +68,9 @@ impl MVAnalysisData {
         }
     }
 
+    /// Decodes metadata from a [`PROP_MVANALYSISDATA`] property payload.
+    ///
+    /// Returns an error if the byte length or any encoded field is invalid.
     #[inline]
     pub fn from_bytes(data: &[u8], filter_name: &str, vector_name: &str) -> Result<Self> {
         if data.len() != size_of::<MVAnalysisPropData>() {
@@ -56,6 +84,7 @@ impl MVAnalysisData {
         Self::try_from(data)
     }
 
+    /// Scales scene-change thresholds to this stream's block size and bit depth.
     #[inline]
     pub fn scale_thscd(&self, thscd1: &mut u64, thscd2: &mut u64, filter_name: &str) -> Result<()> {
         const MAX_SAD: u64 = 8 * 8 * 255;
@@ -78,6 +107,7 @@ impl MVAnalysisData {
         Ok(())
     }
 
+    /// Validates that another vector stream matches this stream's required layout.
     #[inline]
     pub fn check_similarity(
         &self,
@@ -217,72 +247,5 @@ impl TryFrom<MVAnalysisPropData> for MVAnalysisData {
             h_padding: usize::try_from(value.h_padding)?,
             v_padding: usize::try_from(value.v_padding)?,
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, reason = "allow in test files")]
-
-    use std::num::{NonZeroU8, NonZeroUsize};
-
-    use crate::params::{MotionFlags, Subpel};
-
-    use super::MVAnalysisData;
-
-    fn sample_analysis_data() -> MVAnalysisData {
-        MVAnalysisData {
-            blk_size_x: NonZeroUsize::new(8).unwrap(),
-            blk_size_y: NonZeroUsize::new(8).unwrap(),
-            pel: Subpel::Half,
-            level_count: 3,
-            delta_frame: 1,
-            is_backward: true,
-            motion_flags: MotionFlags::USE_CHROMA_MOTION,
-            width: NonZeroUsize::new(640).unwrap(),
-            height: NonZeroUsize::new(480).unwrap(),
-            overlap_x: 2,
-            overlap_y: 2,
-            blk_x: NonZeroUsize::new(80).unwrap(),
-            blk_y: NonZeroUsize::new(60).unwrap(),
-            bits_per_sample: NonZeroU8::new(10).unwrap(),
-            y_ratio_uv: NonZeroU8::new(2).unwrap(),
-            x_ratio_uv: NonZeroU8::new(2).unwrap(),
-            h_padding: 16,
-            v_padding: 16,
-        }
-    }
-
-    #[test]
-    fn bytes_round_trip_through_from_bytes() {
-        let data = sample_analysis_data();
-
-        let decoded = MVAnalysisData::from_bytes(&data.bytes(), "Analyse", "vectors").unwrap();
-
-        assert_eq!(decoded.blk_size_x, data.blk_size_x);
-        assert_eq!(decoded.blk_size_y, data.blk_size_y);
-        assert_eq!(decoded.pel, data.pel);
-        assert_eq!(decoded.level_count, data.level_count);
-        assert_eq!(decoded.delta_frame, data.delta_frame);
-        assert_eq!(decoded.is_backward, data.is_backward);
-        assert_eq!(decoded.motion_flags, data.motion_flags);
-        assert_eq!(decoded.width, data.width);
-        assert_eq!(decoded.height, data.height);
-        assert_eq!(decoded.overlap_x, data.overlap_x);
-        assert_eq!(decoded.overlap_y, data.overlap_y);
-        assert_eq!(decoded.blk_x, data.blk_x);
-        assert_eq!(decoded.blk_y, data.blk_y);
-        assert_eq!(decoded.bits_per_sample, data.bits_per_sample);
-        assert_eq!(decoded.y_ratio_uv, data.y_ratio_uv);
-        assert_eq!(decoded.x_ratio_uv, data.x_ratio_uv);
-        assert_eq!(decoded.h_padding, data.h_padding);
-        assert_eq!(decoded.v_padding, data.v_padding);
-    }
-
-    #[test]
-    fn from_bytes_rejects_wrong_size() {
-        let err = MVAnalysisData::from_bytes(&[0u8; 4], "Analyse", "vectors").unwrap_err();
-
-        assert!(err.to_string().contains("has wrong size"));
     }
 }

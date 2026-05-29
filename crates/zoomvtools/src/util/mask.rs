@@ -8,6 +8,8 @@ use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
 #[inline]
+/// Extends a smaller block mask to the padded block grid by repeating the last
+/// valid row and column.
 pub fn check_and_pad_mask_small(
     mask_small: &mut [u8],
     blk_x_padded: usize,
@@ -56,6 +58,7 @@ fn byte_norm(sad: i64, sad_norm_factor: f64, gamma: f64) -> u8 {
 )]
 #[must_use]
 #[inline]
+/// Builds the per-block occlusion mask used by flow-based interpolation.
 pub fn make_vector_occlusion_mask_time(
     fake_gop: &FakeGroupOfPlanes,
     is_backward: bool,
@@ -148,6 +151,7 @@ pub fn make_vector_occlusion_mask_time(
 #[expect(clippy::too_many_arguments, reason = "mirror C MakeSADMaskTime inputs")]
 #[must_use]
 #[inline]
+/// Builds the per-block SAD mask used by flow-based interpolation.
 pub fn make_sad_mask_time(
     fake_gop: &FakeGroupOfPlanes,
     blk_x: usize,

@@ -15,15 +15,15 @@ use std::{
     cmp::{max, min},
     num::NonZeroUsize,
 };
+use zoomvtools::Subpel;
 
 use crate::{
     filters::mv_flow_shared::{ResizedVectorPair, resize_vector_pair},
-    params::Subpel,
-    resize::SimpleResize,
     util::Pixel,
 };
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
+use zoomvtools::resize::SimpleResize;
 
 #[allow(
     dead_code,
