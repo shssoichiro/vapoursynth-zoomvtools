@@ -14,8 +14,8 @@ use vapoursynth::{
 };
 use zoomvtools::{
     Analyse as CoreAnalyse, AnalyseOptions, ColorFamily as CoreColorFamily, DctMode, DivideMode,
-    MVAnalysisData, MVPlaneSet, PROP_MVANALYSISDATA, PROP_VECTORS, PenaltyScaling,
-    Resolution as CoreResolution, SampleType as CoreSampleType, SearchType, Subpel,
+    MVAnalysisData, PROP_MVANALYSISDATA, PROP_VECTORS, PenaltyScaling,
+    Resolution as CoreResolution, SampleType as CoreSampleType, SearchType,
     VideoFormat as CoreVideoFormat, VideoInfo as CoreVideoInfo,
 };
 
@@ -43,33 +43,7 @@ pub(crate) fn read_mv_analysis_data_from_vector_clip<'core>(
 pub struct Analyse<'core> {
     node: Node<'core>,
     core: CoreAnalyse,
-    search_type: SearchType,
-    search_type_coarse: SearchType,
-    search_param: i32,
-    pel_search: i32,
-    lambda: u32,
-    lambda_sad: u32,
-    penalty_level: PenaltyScaling,
-    global: bool,
-    penalty_new: u16,
-    penalty_zero: u16,
-    penalty_global: u16,
-    dct_mode: DctMode,
-    divide_extra: DivideMode,
-    bad_sad: u64,
-    bad_range: i32,
-    meander: bool,
-    try_many: bool,
-    fields: bool,
-    tff: Option<bool>,
-    analysis_data: MVAnalysisData,
-    analysis_data_divided: Option<MVAnalysisData>,
     format: Format<'core>,
-    super_hpad: usize,
-    super_vpad: usize,
-    super_pel: Subpel,
-    super_mode_yuv: MVPlaneSet,
-    super_levels: usize,
 }
 
 impl<'core> Analyse<'core> {
@@ -141,46 +115,11 @@ impl<'core> Analyse<'core> {
             read_super_clip_props(&super_, "Analyse")?.into(),
             options,
         )?;
-        let super_info = core.super_info();
-
         Ok(Self {
             node: super_,
-            search_type: core.search_type(),
-            search_type_coarse: core.search_type_coarse(),
-            search_param: core.search_param(),
-            pel_search: core.pel_search(),
-            lambda: core.lambda(),
-            lambda_sad: core.lambda_sad(),
-            penalty_level: core.penalty_level(),
-            global: core.global(),
-            penalty_new: core.penalty_new(),
-            penalty_zero: core.penalty_zero(),
-            penalty_global: core.penalty_global(),
-            dct_mode: core.dct_mode(),
-            divide_extra: core.divide_extra(),
-            bad_sad: core.bad_sad(),
-            bad_range: core.bad_range(),
-            meander: core.meander(),
-            try_many: core.try_many(),
-            fields: core.fields(),
-            tff: core.tff(),
-            analysis_data: core.analysis_data(),
-            analysis_data_divided: core.analysis_data_divided(),
             core,
             format,
-            super_hpad: super_info.hpad,
-            super_vpad: super_info.vpad,
-            super_pel: super_info.pel,
-            super_mode_yuv: super_info.mode_yuv,
-            super_levels: super_info.levels,
         })
-    }
-
-    #[must_use]
-    #[inline]
-    #[cfg(test)]
-    pub(crate) const fn core(&self) -> &CoreAnalyse {
-        &self.core
     }
 
     #[cfg_attr(

@@ -109,19 +109,6 @@ impl FlowInter {
         })
     }
 
-    #[must_use]
-    #[inline]
-    pub(crate) fn vectors_are_usable(
-        &self,
-        backward: &FakeGroupOfPlanes,
-        forward: &FakeGroupOfPlanes,
-        thscd1: u64,
-        thscd2: u64,
-    ) -> bool {
-        self.base
-            .vectors_are_usable(backward, forward, thscd1, thscd2)
-    }
-
     /// Renders one interpolated frame into `output`.
     ///
     /// # Errors
@@ -246,18 +233,6 @@ impl FlowInterpolationBase {
             upsizer: geometry.upsizer,
             upsizer_uv: geometry.upsizer_uv,
         })
-    }
-
-    #[must_use]
-    #[inline]
-    pub(crate) fn vectors_are_usable(
-        &self,
-        backward: &FakeGroupOfPlanes,
-        forward: &FakeGroupOfPlanes,
-        thscd1: u64,
-        thscd2: u64,
-    ) -> bool {
-        backward.is_usable(thscd1, thscd2) && forward.is_usable(thscd1, thscd2)
     }
 
     #[inline]

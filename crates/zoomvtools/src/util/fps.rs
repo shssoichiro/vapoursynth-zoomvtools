@@ -25,6 +25,7 @@ pub struct FrameWindow {
 #[must_use]
 #[inline]
 /// Returns the output frame count for block-based FPS conversion.
+#[cfg(test)]
 pub fn output_num_frames(input_frames: usize, fa: u64, fb: u64) -> usize {
     1 + (input_frames - 1) * usize::try_from(fb).expect("fps ratio fits usize")
         / usize::try_from(fa).expect("fps ratio fits usize")

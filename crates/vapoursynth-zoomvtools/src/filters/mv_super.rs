@@ -12,7 +12,6 @@ use vapoursynth::{
     prelude::Property,
     video_info::Resolution,
 };
-use zoomvtools::mv_plane::{plane_height_luma, plane_width_luma};
 use zoomvtools::{
     ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
     Super as CoreSuper, SuperOptions as CoreSuperOptions, SuperPelClip,
@@ -35,44 +34,6 @@ use zoomvtools::{ReduceFilter, Subpel, SubpelMethod};
 pub struct Super<'core> {
     /// Input clip
     clip: Node<'core>,
-    /// Horizontal padding added to source frame (both left and right).
-    /// Small padding is added for more correct motion estimation near frame
-    /// borders.
-    hpad: usize,
-    /// Vertical padding added to source frame (both top and bottom).
-    vpad: usize,
-    /// Accuracy of the motion estimation. Value can only be 1, 2 or 4.
-    ///
-    /// - 1 means a precision to the pixel
-    /// - 2 means a precision to half a pixel,
-    /// - 4 means a precision to quarter a pixel, produced by spatial
-    ///   interpolation (more accurate but slower and not always better due to
-    ///   big level scale step).
-    pel: Subpel,
-    /// Number of hierarchical levels in super clip frames. `Analyse` is needed
-    /// in all levels, but for other client functions single finest level is
-    /// enough (coarser levels are not used).
-    ///
-    /// Default `0` = auto, all levels are produced
-    levels: usize,
-    /// If set to true, it allows to also prepare chroma planes in super clip.
-    chroma: bool,
-    /// subpixel interpolation method for pel=2,4.
-    ///
-    /// - 0 for soft interpolation (bilinear)
-    /// - 1 for bicubic interpolation (4-tap Catmull-Rom)
-    /// - 2 for sharper Wiener interpolation (6-tap, similar o Lanczos).
-    sharp: SubpelMethod,
-    /// Hierarchical levels smoothing and reducing (halving) filter.
-    ///
-    /// - 0 is simple 4 pixels averaging like unfiltered `SimpleResize`
-    /// - 1 is triangle (shifted) filter like `ReduceBy2` for more smoothing
-    ///   (decrease aliasing)
-    /// - 2 is triangle filter like `BilinearResize` for even more smoothing
-    /// - 3 is quadratic filter for even more smoothing
-    /// - 4 is cubic filter like `BicubicResize(b=1, c=0)` for even more
-    ///   smoothing
-    rfilter: ReduceFilter,
     /// Optional upsampled source clip instead of using internal subpixel
     /// interpolation (for `pel>1`). Pixels at rows and columns positions
     /// multiple to `pel` (0,2,4,... for `pel=2`) (without padding) must be
@@ -84,14 +45,9 @@ pub struct Super<'core> {
     /// Another useful example is EEDI2 edge-directed resampling.
     pelclip: Option<Node<'core>>,
 
-    // Internal fields
-    width: NonZeroUsize,
-    height: NonZeroUsize,
     format: Format<'core>,
     super_width: NonZeroUsize,
     super_height: NonZeroUsize,
-    x_ratio_uv: NonZeroU8,
-    y_ratio_uv: NonZeroU8,
     is_pelclip_padded: bool,
     core: CoreSuper,
 }
@@ -112,7 +68,7 @@ impl<'core> Super<'core> {
         let hpad = hpad.map_or(Ok(16), usize::try_from)?;
         let vpad = vpad.map_or(Ok(16), usize::try_from)?;
         let pel = pel.map_or(Ok(Subpel::Half), Subpel::try_from)?;
-        let mut levels = levels.map_or(Ok(0), usize::try_from)?;
+        let levels = levels.map_or(Ok(0), usize::try_from)?;
         let mut chroma = chroma.is_none_or(|chroma| chroma > 0);
         let sharp = sharp.map_or(Ok(SubpelMethod::Wiener), SubpelMethod::try_from)?;
         let rfilter = rfilter.map_or(Ok(ReduceFilter::Bilinear), ReduceFilter::try_from)?;
@@ -157,19 +113,6 @@ impl<'core> Super<'core> {
                 NonZeroU8::new_unchecked(1 << format.sub_sampling_h()),
             )
         };
-
-        let mut levels_max = 0;
-        while plane_height_luma(height, levels_max, y_ratio_uv, vpad).get()
-            >= y_ratio_uv.get() as usize * 2
-            && plane_width_luma(width, levels_max, x_ratio_uv, hpad).get()
-                >= x_ratio_uv.get() as usize * 2
-        {
-            levels_max += 1;
-        }
-        if levels == 0 || levels > levels_max {
-            levels = levels_max;
-        }
-        debug_assert!(levels > 0);
 
         // Validate `pelclip` video info
         let (use_pelclip, is_pelclip_padded) = if let Some(ref pelclip) = pelclip {
@@ -224,8 +167,6 @@ impl<'core> Super<'core> {
                 rfilter,
             },
         )?;
-        let super_info = core.super_info();
-        levels = super_info.levels;
         let mut super_width = NonZeroUsize::new(core.output_resolution().width)
             .expect("core super width should be non-zero");
         let mut super_height = NonZeroUsize::new(core.output_resolution().height)
@@ -239,21 +180,10 @@ impl<'core> Super<'core> {
 
         Ok(Self {
             clip,
-            hpad,
-            vpad,
-            pel,
-            levels,
-            chroma,
-            sharp,
-            rfilter,
             pelclip: if use_pelclip { pelclip } else { None },
-            width,
-            height,
             format,
             super_width,
             super_height,
-            x_ratio_uv,
-            y_ratio_uv,
             is_pelclip_padded,
             core,
         })

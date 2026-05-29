@@ -41,11 +41,6 @@ pub trait Pixel:
     + 'static
 {
     #[must_use]
-    #[allow(dead_code)]
-    /// Converts from `u16`, saturating to the pixel type's maximum on overflow.
-    fn from_u16_or_max_value(value: u16) -> Self;
-
-    #[must_use]
     /// Converts from `u32`, saturating to the pixel type's maximum on overflow.
     fn from_u32_or_max_value(value: u32) -> Self;
 }
@@ -66,11 +61,6 @@ where
         + AsPrimitive<i64>
         + 'static,
 {
-    #[inline(always)]
-    fn from_u16_or_max_value(value: u16) -> Self {
-        Self::from(value).unwrap_or_else(Self::max_value)
-    }
-
     #[inline(always)]
     fn from_u32_or_max_value(value: u32) -> Self {
         Self::from(value).unwrap_or_else(Self::max_value)

@@ -182,18 +182,6 @@ impl DctHelper {
         );
     }
 
-    #[cfg(test)]
-    #[inline]
-    pub fn transform_pixels_to_coefficients<T: Pixel>(
-        &mut self,
-        src_plane: &[T],
-        src_pitch: NonZeroUsize,
-    ) -> &[f32] {
-        self.pixels_to_float_src(src_plane, src_pitch);
-        self.transform_src_to_dct();
-        &self.src_dct
-    }
-
     #[cfg(feature = "bench")]
     #[inline]
     pub fn src_dct_mut(&mut self) -> &mut [f32] {

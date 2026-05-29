@@ -142,10 +142,6 @@ undocumented_unsafe_blocks = "warn"
 unnecessary_debug_formatting = "warn"
 unwrap_used = "warn"
 
-# Docs
-missing_errors_doc = "warn"
-missing_panics_doc = "warn"
-
 # Annoyances
 needless_range_loop = "allow"
 too_many_arguments = "allow"

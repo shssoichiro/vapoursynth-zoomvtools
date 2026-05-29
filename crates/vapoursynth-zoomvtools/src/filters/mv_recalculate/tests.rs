@@ -7,10 +7,8 @@ use vapoursynth::{
     prelude::Environment,
 };
 use zoomvtools::{
-    analysis::{MVAnalysisData, PROP_MVANALYSISDATA, PROP_VECTORS},
-    filters::recalculate::RecalculateResult,
-    params::{MotionFlags, Subpel},
-    plane_of_blocks::MvsOutput,
+    MVAnalysisData, MotionFlags, MvsOutput, PROP_MVANALYSISDATA, PROP_VECTORS, RecalculateResult,
+    Subpel,
 };
 
 fn prop_round_trip_env() -> Environment {

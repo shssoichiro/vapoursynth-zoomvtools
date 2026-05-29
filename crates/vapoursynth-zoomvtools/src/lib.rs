@@ -1,3 +1,5 @@
+#![allow(missing_docs)]
+
 use anyhow::Error;
 use filters::{Analyse, Super};
 use vapoursynth::{

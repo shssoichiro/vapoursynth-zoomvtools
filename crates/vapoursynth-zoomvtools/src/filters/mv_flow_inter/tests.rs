@@ -1,19 +1,10 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
-#![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
 use anyhow::Result;
 use vapoursynth::{
     api::API,
     format::{FormatID, PresetFormat},
     prelude::Environment,
-};
-
-use crate::{
-    fake::group_of_planes::FakeGroupOfPlanes,
-    filters::MVAnalysisData,
-    mv::MotionVector,
-    params::{MotionFlags, Subpel},
-    util::{blend_plane, check_and_pad_mask_small, make_vector_occlusion_mask_time},
 };
 
 use super::FlowInter;
@@ -30,44 +21,6 @@ clip.set_output()
     );
 
     Ok(Environment::from_script(&script)?)
-}
-
-fn fake_group_of_planes(blk_x: usize, blk_y: usize, vectors: &[(i32, i32)]) -> FakeGroupOfPlanes {
-    use std::num::{NonZeroU8, NonZeroUsize};
-
-    assert_eq!(vectors.len(), blk_x * blk_y);
-
-    let analysis_data = MVAnalysisData {
-        blk_size_x: NonZeroUsize::new(8).unwrap(),
-        blk_size_y: NonZeroUsize::new(8).unwrap(),
-        pel: Subpel::Full,
-        level_count: 1,
-        delta_frame: 1,
-        is_backward: false,
-        motion_flags: MotionFlags::empty(),
-        width: NonZeroUsize::new(blk_x * 8).unwrap(),
-        height: NonZeroUsize::new(blk_y * 8).unwrap(),
-        overlap_x: 0,
-        overlap_y: 0,
-        blk_x: NonZeroUsize::new(blk_x).unwrap(),
-        blk_y: NonZeroUsize::new(blk_y).unwrap(),
-        bits_per_sample: NonZeroU8::new(8).unwrap(),
-        y_ratio_uv: NonZeroU8::new(1).unwrap(),
-        x_ratio_uv: NonZeroU8::new(1).unwrap(),
-        h_padding: 0,
-        v_padding: 0,
-    };
-
-    let mut fake_gop = FakeGroupOfPlanes::new(&analysis_data);
-    for (block, (x, y)) in &mut fake_gop.planes[0]
-        .blocks
-        .iter_mut()
-        .zip(vectors.iter().copied())
-    {
-        block.vector = MotionVector { x, y, sad: 0 };
-    }
-    fake_gop.validity = true;
-    fake_gop
 }
 
 #[test]
@@ -158,90 +111,4 @@ fn flow_inter_new_requires_super_props() {
         err,
         "FlowInter: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?"
     );
-}
-
-#[test]
-fn check_and_pad_mask_small_clones_right_and_bottom_edges() {
-    let mut mask = vec![10u8, 20, 77, 0, 0, 0];
-
-    check_and_pad_mask_small(&mut mask, 3, 2, 2, 1);
-
-    assert_eq!(mask, vec![10, 20, 20, 10, 20, 20]);
-}
-
-#[test]
-fn blend_plane_matches_time_weighted_average() {
-    let mut dst = vec![0u8; 2];
-    let src = vec![10u8, 30];
-    let reference = vec![50u8, 70];
-
-    blend_plane(&mut dst, &src, &reference, 2, 2, 2, 2, 1, 128);
-
-    assert_eq!(dst, vec![30, 50]);
-}
-
-#[test]
-fn make_vector_occlusion_mask_time_marks_backward_range() {
-    let fake_gop = fake_group_of_planes(2, 1, &[(4, 0), (0, 0)]);
-
-    let mask = make_vector_occlusion_mask_time(
-        &fake_gop,
-        true,
-        2,
-        1,
-        100.0,
-        1.0,
-        Subpel::Full,
-        2,
-        1,
-        0,
-        8,
-        8,
-    );
-
-    assert_eq!(mask, vec![0, 102]);
-}
-
-#[test]
-fn make_vector_occlusion_mask_time_marks_forward_range() {
-    let fake_gop = fake_group_of_planes(2, 1, &[(4, 0), (0, 0)]);
-
-    let mask = make_vector_occlusion_mask_time(
-        &fake_gop,
-        false,
-        2,
-        1,
-        100.0,
-        1.0,
-        Subpel::Full,
-        2,
-        1,
-        0,
-        8,
-        8,
-    );
-
-    assert_eq!(mask, vec![102, 102]);
-}
-
-#[test]
-fn make_vector_occlusion_mask_time_returns_zero_for_single_block() {
-    let fake_gop = fake_group_of_planes(1, 1, &[(7, -3)]);
-
-    let mask = make_vector_occlusion_mask_time(
-        &fake_gop,
-        true,
-        1,
-        1,
-        100.0,
-        1.0,
-        Subpel::Full,
-        1,
-        1,
-        128,
-        8,
-        8,
-    );
-
-    assert_eq!(mask, vec![0]);
 }

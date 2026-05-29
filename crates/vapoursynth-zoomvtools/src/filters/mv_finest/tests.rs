@@ -1,6 +1,5 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
 
-use anyhow::Result;
 use vapoursynth::{
     format::{FormatID, PresetFormat},
     prelude::{Environment, Property},
@@ -8,7 +7,8 @@ use vapoursynth::{
 
 use super::Finest;
 
-fn create_test_env_with_super_props() -> Result<Environment> {
+#[test]
+fn finest_wrapper_uses_super_props_for_output_resolution() {
     let format = i32::from(FormatID::from(PresetFormat::YUV420P8));
     let script = format!(
         r#"
@@ -24,27 +24,18 @@ clip = core.std.SetFrameProps(
     Super_modeyuv=7,
     Super_levels=8
 )
-clip.set_output()
+finest = core.zoomv.Finest(clip)
+finest.set_output()
 "#
     );
-
-    Ok(Environment::from_script(&script)?)
-}
-
-#[test]
-fn finest_new_success() {
-    let env = create_test_env_with_super_props().unwrap();
+    let env = Environment::from_script(&script).unwrap();
     let (node, _) = env.get_output(0).unwrap();
-
-    let finest = Finest::new(node.clone()).unwrap();
-    assert_eq!(finest.super_clip.info().format, node.info().format);
-    assert_eq!(finest.core.output_resolution().width, 1344);
-    assert_eq!(finest.core.output_resolution().height, 1024);
-
-    let resolution = match finest.info.resolution {
+    let info = node.info();
+    let resolution = match info.resolution {
         Property::Constant(resolution) => resolution,
         Property::Variable => panic!("expected constant resolution"),
     };
+
     assert_eq!(resolution.width, 1344);
     assert_eq!(resolution.height, 1024);
 }

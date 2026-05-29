@@ -2,16 +2,14 @@
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use crate::{
-    filters::{
-        MVAnalysisData,
-        validation_common::{
-            SuperClipProps, validate_non_negative_scene_thresholds, validate_vector_pair,
-            validate_vector_super_geometry,
-        },
+use crate::filters::{
+    MVAnalysisData,
+    validation_common::{
+        SuperClipProps, validate_non_negative_scene_thresholds, validate_vector_pair,
+        validate_vector_super_geometry,
     },
-    params::{MVPlaneSet, MotionFlags, Subpel},
 };
+use zoomvtools::{MVPlaneSet, MotionFlags, Subpel};
 
 fn analysis_data(delta_frame: isize, is_backward: bool) -> MVAnalysisData {
     MVAnalysisData {

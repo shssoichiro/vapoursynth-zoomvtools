@@ -4,10 +4,8 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use vapoursynth::{prelude::Property, video_info::Framerate};
 
-use crate::{
-    filters::MVAnalysisData,
-    params::{MotionFlags, Subpel},
-};
+use crate::filters::MVAnalysisData;
+use zoomvtools::{MotionFlags, Subpel};
 
 use super::{
     output_duration, resolve_flow_fps_output_timing, resolve_output_timing,

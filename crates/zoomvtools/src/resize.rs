@@ -25,8 +25,6 @@ pub struct SimpleResize {
     dest_width: NonZeroUsize,
     dest_height: NonZeroUsize,
     src_width: NonZeroUsize,
-    #[expect(dead_code)]
-    src_height: NonZeroUsize,
     // Used only to limit the vectors in the 16 bit resizer.
     // dst_width and dst_height are usually the padded dimensions.
     // The two below are the unpadded dimensions, i.e. the actual frame size.
@@ -96,7 +94,6 @@ impl SimpleResize {
             dest_width,
             dest_height,
             src_width,
-            src_height,
             limit_width,
             limit_height,
             pel,

@@ -1,3 +1,5 @@
+#![allow(missing_docs)]
+
 use std::{hint::black_box, num::NonZeroUsize};
 
 use criterion::{Criterion, criterion_group, criterion_main};

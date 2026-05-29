@@ -57,19 +57,6 @@ impl FlowFPS {
         })
     }
 
-    #[must_use]
-    #[inline]
-    pub(crate) fn vectors_are_usable(
-        &self,
-        backward: &FakeGroupOfPlanes,
-        forward: &FakeGroupOfPlanes,
-        thscd1: u64,
-        thscd2: u64,
-    ) -> bool {
-        self.base
-            .vectors_are_usable(backward, forward, thscd1, thscd2)
-    }
-
     /// Renders one interpolated frame into `output`.
     ///
     /// `time256` uses the MVTools 8.8 fixed-point time domain.

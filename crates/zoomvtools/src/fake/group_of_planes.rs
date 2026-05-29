@@ -112,10 +112,12 @@ impl FakeGroupOfPlanes {
         semisafe_get(&self.planes, level)
     }
 
+    #[cfg(test)]
     pub(crate) fn plane_mut(&mut self, level: usize) -> &mut FakePlaneOfBlocks {
         semisafe_get_mut(&mut self.planes, level)
     }
 
+    #[cfg(test)]
     pub(crate) const fn set_validity(&mut self, validity: bool) {
         self.validity = validity;
     }

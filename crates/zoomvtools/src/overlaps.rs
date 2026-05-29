@@ -21,26 +21,8 @@ pub struct OverlapWindows {
     // window sizes
     nx: NonZeroUsize,
     ny: NonZeroUsize,
-    // overlap sizes
-    #[expect(dead_code)]
-    ox: usize,
-    #[expect(dead_code)]
-    oy: usize,
 
     overlap_9_windows: Vec<u16>,
-
-    #[expect(dead_code)]
-    f_win1_uvx: Vec<f32>,
-    #[expect(dead_code)]
-    f_win1_uvx_first: Vec<f32>,
-    #[expect(dead_code)]
-    f_win1_uvx_last: Vec<f32>,
-    #[expect(dead_code)]
-    f_win1_uvy: Vec<f32>,
-    #[expect(dead_code)]
-    f_win1_uvy_first: Vec<f32>,
-    #[expect(dead_code)]
-    f_win1_uvy_last: Vec<f32>,
 }
 
 impl OverlapWindows {
@@ -104,15 +86,7 @@ impl OverlapWindows {
         Self {
             nx,
             ny,
-            ox,
-            oy,
             overlap_9_windows,
-            f_win1_uvx,
-            f_win1_uvx_first,
-            f_win1_uvx_last,
-            f_win1_uvy,
-            f_win1_uvy_first,
-            f_win1_uvy_last,
         }
     }
 

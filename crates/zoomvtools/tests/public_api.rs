@@ -1,3 +1,5 @@
+#![allow(missing_docs, clippy::tests_outside_test_module, clippy::unwrap_used)]
+
 use zoomvtools::{
     Analyse, AnalyseOptions, AnalyseResult, BlockFPS, BlockFPSOptions, ColorFamily, Compensate,
     CompensateOptions, DctMode, Degrain, DegrainOptions, DivideMode, FakeBlockData,
@@ -11,7 +13,7 @@ use zoomvtools::{
     SuperClipInfo, SuperOptions, SuperPelClip, VideoFormat, VideoInfo,
 };
 
-fn assert_pixel<T: Pixel>() {}
+const fn assert_pixel<T: Pixel>() {}
 
 #[test]
 fn filter_api_is_available_from_crate_root() {
