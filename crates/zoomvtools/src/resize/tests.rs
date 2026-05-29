@@ -52,13 +52,6 @@ fn build_rust_resizer(
         pel,
     );
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
-        for weight in &mut resizer.horizontal_weights {
-            *weight >>= 16;
-        }
-    }
-
     resizer
 }
 
@@ -116,6 +109,18 @@ fn resize_i16_to_vec_matches_resize_i16_and_zeroes_stride_padding() {
         assert_eq!(&actual[row..row + 5], &expected[row..row + 5]);
         assert_eq!(&actual[row + 5..row + dest_stride], &[0, 0, 0, 0]);
     }
+}
+
+#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[test]
+fn build_rust_resizer_preserves_scalar_weights_after_avx2_split() {
+    let rust_resizer = build_rust_resizer(12, 7, 8, 5, 11, 6, Subpel::Half);
+    let resizer = build_resizer(12, 7, 8, 5, 11, 6, Subpel::Half);
+
+    assert_eq!(
+        &*rust_resizer.horizontal_weights,
+        &*resizer.horizontal_weights
+    );
 }
 
 #[cfg(all(target_arch = "x86_64", feature = "avx2"))]

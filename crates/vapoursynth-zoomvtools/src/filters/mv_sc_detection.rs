@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use anyhow::{Result, bail};
 use vapoursynth::{
     core::CoreRef,
@@ -11,16 +14,16 @@ use vapoursynth::{
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
     filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
-    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
 };
+use zoomvtools::filters::sc_detection::SCDetection as CoreSCDetection;
 
 pub struct SCDetection<'core> {
     node: Node<'core>,
     info: VideoInfo<'core>,
     vectors: Node<'core>,
     vectors_data: MVAnalysisData,
-    thscd1: u64,
-    thscd2: u64,
+    is_backward: bool,
+    core: CoreSCDetection,
 }
 
 impl<'core> SCDetection<'core> {
@@ -31,22 +34,25 @@ impl<'core> SCDetection<'core> {
         thscd2: Option<i64>,
     ) -> Result<Self> {
         let info = clip.info();
-        let mut thscd1 = thscd1.map_or(MV_DEFAULT_SCD1, |scd| scd as u64);
-        let mut thscd2 = thscd2.map_or(MV_DEFAULT_SCD2, |scd| scd as u64);
         let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
             &vectors,
             "SCDetection",
             "vectors",
         )?;
-        vectors_data.scale_thscd(&mut thscd1, &mut thscd2, "SCDetection")?;
+        let is_backward = vectors_data.is_backward;
+        let core = CoreSCDetection::new(
+            vectors_data,
+            thscd1.map(|scd| scd as u64),
+            thscd2.map(|scd| scd as u64),
+        )?;
 
         Ok(Self {
             node: clip,
             info,
             vectors,
             vectors_data,
-            thscd1,
-            thscd2,
+            is_backward,
+            core,
         })
     }
 
@@ -74,20 +80,21 @@ impl<'core> SCDetection<'core> {
         fake_gop.update(vectors.props().get_data(PROP_VECTORS)?)?;
         drop(vectors);
 
-        let prop_name = if self.vectors_data.is_backward {
-            "_SceneChangeNext"
-        } else {
-            "_SceneChangePrev"
-        };
-        let scene_change = if fake_gop.is_usable(self.thscd1, self.thscd2) {
-            0
-        } else {
-            1
-        };
+        let prop_name = scene_change_prop_name(self.is_backward);
+        let scene_change = i64::from(self.core.scene_change(&fake_gop));
 
         dst.props_mut().set_int(prop_name, scene_change)?;
 
         Ok(dst.into())
+    }
+}
+
+#[inline]
+fn scene_change_prop_name(is_backward: bool) -> &'static str {
+    if is_backward {
+        "_SceneChangeNext"
+    } else {
+        "_SceneChangePrev"
     }
 }
 

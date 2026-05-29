@@ -1,3 +1,8 @@
+#![allow(
+    dead_code,
+    reason = "merge helpers are bench/test-only after core migration"
+)]
+
 #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
 mod rust;

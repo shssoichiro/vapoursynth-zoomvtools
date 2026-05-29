@@ -7,7 +7,6 @@ use vapoursynth::{
 };
 
 use super::Finest;
-use crate::params::{MVPlaneSet, Subpel};
 
 fn create_test_env_with_super_props() -> Result<Environment> {
     let format = i32::from(FormatID::from(PresetFormat::YUV420P8));
@@ -38,16 +37,9 @@ fn finest_new_success() {
     let (node, _) = env.get_output(0).unwrap();
 
     let finest = Finest::new(node.clone()).unwrap();
-    assert_eq!(finest.width.get(), 640);
-    assert_eq!(finest.height.get(), 480);
-    assert_eq!(finest.super_hpad, 16);
-    assert_eq!(finest.super_vpad, 16);
-    assert_eq!(finest.super_pel, Subpel::Half);
-    assert_eq!(finest.super_mode_yuv, MVPlaneSet::from_bits(7).unwrap());
-    assert_eq!(finest.super_levels, 8);
-    assert_eq!(finest.x_ratio_uv.get(), 2);
-    assert_eq!(finest.y_ratio_uv.get(), 2);
     assert_eq!(finest.super_clip.info().format, node.info().format);
+    assert_eq!(finest.core.output_resolution().width, 1344);
+    assert_eq!(finest.core.output_resolution().height, 1024);
 
     let resolution = match finest.info.resolution {
         Property::Constant(resolution) => resolution,

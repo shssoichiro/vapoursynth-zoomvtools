@@ -133,8 +133,9 @@ unsafe fn simple_resize_u8_horizontal_8px_avx2(
     x: usize,
     shuffle_mask: __m256i,
 ) {
-    let dwords_weights_h =
-        _mm256_loadu_si256(semisafe_get(&resizer.horizontal_weights, x) as *const _ as *const _);
+    let dwords_weights_h = _mm256_loadu_si256(
+        semisafe_get(&resizer.horizontal_weights_avx2, x) as *const _ as *const _
+    );
     let dwords_offsets = _mm256_loadu_si256(
         semisafe_get(&resizer.horizontal_offsets_avx2, x) as *const _ as *const _
     );
@@ -341,8 +342,9 @@ unsafe fn simple_resize_i16_horizontal_8px(
     maximum: &mut __m256i,
     horizontal_step: __m256i,
 ) {
-    let dwords_weights_h =
-        _mm256_loadu_si256(semisafe_get(&resizer.horizontal_weights, x) as *const _ as *const _);
+    let dwords_weights_h = _mm256_loadu_si256(
+        semisafe_get(&resizer.horizontal_weights_avx2, x) as *const _ as *const _
+    );
     let dwords_offsets = _mm256_loadu_si256(
         semisafe_get(&resizer.horizontal_offsets_avx2, x) as *const _ as *const _
     );

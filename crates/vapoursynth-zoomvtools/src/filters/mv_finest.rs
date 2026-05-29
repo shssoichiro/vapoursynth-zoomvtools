@@ -1,13 +1,13 @@
 #[cfg(feature = "bench")]
 pub mod merge;
-#[cfg(not(feature = "bench"))]
+#[cfg(all(not(feature = "bench"), test))]
 mod merge;
 #[cfg(test)]
 mod tests;
 
-use std::num::{NonZeroU8, NonZeroUsize};
+use std::{mem::size_of, num::NonZeroU8};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, bail};
 use vapoursynth::{
     core::CoreRef,
     format::{ColorFamily, SampleType},
@@ -17,93 +17,39 @@ use vapoursynth::{
     prelude::Property,
     video_info::{Resolution, VideoInfo},
 };
+use zoomvtools::{
+    filters::{analyse::SuperClipInfo, finest::Finest as CoreFinest},
+    video::{
+        ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
+    },
+};
 
 use crate::{
     filters::validation_common::read_super_clip_props,
-    mv_gof::MVGroupOfFrames,
-    params::{MVPlaneSet, Subpel},
-    util::{Pixel, plane_with_padding, plane_with_padding_mut, vs_bitblt},
+    util::{Pixel, frame_planes_mut, frame_view_from_vs},
 };
-use semisafe::slice::get as semisafe_get;
 
 pub struct Finest<'core> {
-    /// Input clip
     super_clip: Node<'core>,
     info: VideoInfo<'core>,
-    width: NonZeroUsize,
-    height: NonZeroUsize,
-    super_hpad: usize,
-    super_vpad: usize,
-    super_pel: Subpel,
-    super_mode_yuv: MVPlaneSet,
-    super_levels: usize,
-    x_ratio_uv: NonZeroU8,
-    y_ratio_uv: NonZeroU8,
+    core: CoreFinest,
 }
 
 impl<'core> Finest<'core> {
     pub fn new(super_clip: Node<'core>) -> Result<Self> {
         let mut info = super_clip.info();
-        let resolution = match info.resolution {
-            Property::Variable => {
-                bail!(
-                    "Finest: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
-                )
-            }
-            Property::Constant(resolution) => resolution,
-        };
-
-        let format = info.format;
-        if format.bits_per_sample() > 16
-            || format.sample_type() != SampleType::Integer
-            || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
-            || format.sub_sampling_w() > 1
-            || format.sub_sampling_h() > 1
-        {
-            bail!(
-                "Finest: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
-            );
-        }
-
-        let super_props = read_super_clip_props(&super_clip, "Finest")?;
-        let height = super_props.height;
-        let super_hpad = super_props.hpad;
-        let super_vpad = super_props.vpad;
-        let super_pel = super_props.pel;
-        let super_mode_yuv = super_props.mode_yuv;
-        let super_levels = super_props.levels;
-
-        let width = NonZeroUsize::new(
-            resolution
-                .width
-                .checked_sub(super_hpad * 2)
-                .ok_or_else(|| anyhow!("Finest: parameters from super clip appear to be wrong."))?,
-        )
-        .ok_or_else(|| anyhow!("Finest: parameters from super clip appear to be wrong."))?;
-
-        let x_ratio_uv = NonZeroU8::new(1 << format.sub_sampling_w())
-            .expect("subsampling ratio should never be zero");
-        let y_ratio_uv = NonZeroU8::new(1 << format.sub_sampling_h())
-            .expect("subsampling ratio should never be zero");
-        let pel = usize::from(u8::from(super_pel));
+        let core = CoreFinest::new(core_video_info(info)?, super_clip_info(&super_clip)?)?;
+        let output_resolution = core.output_resolution();
 
         info.resolution = Property::Constant(Resolution {
-            width: (width.get() + super_hpad * 2) * pel,
-            height: (height.get() + super_vpad * 2) * pel,
+            width: output_resolution.width,
+            height: output_resolution.height,
         });
 
         Ok(Self {
             super_clip,
             info,
-            width,
-            height,
-            super_hpad,
-            super_vpad,
-            super_pel,
-            super_mode_yuv,
-            super_levels,
-            x_ratio_uv,
-            y_ratio_uv,
+            core,
         })
     }
 
@@ -131,115 +77,74 @@ impl<'core> Finest<'core> {
         let mut dest = unsafe {
             FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
         };
-
-        let src_strides_pixels = (
-            NonZeroUsize::new(src.stride(0) / size_of::<T>())
-                .expect("Finest: Y source stride must be non-zero"),
-            (self.info.format.plane_count() > 1).then(|| {
-                NonZeroUsize::new(src.stride(1) / size_of::<T>())
-                    .expect("Finest: U source stride must be non-zero")
-            }),
-            (self.info.format.plane_count() > 2).then(|| {
-                NonZeroUsize::new(src.stride(2) / size_of::<T>())
-                    .expect("Finest: V source stride must be non-zero")
-            }),
-        );
-        let dest_strides_pixels = (
-            NonZeroUsize::new(dest.stride(0) / size_of::<T>())
+        let plane_count = self.info.format.plane_count();
+        let src_view = frame_view_from_vs::<T>(&src, plane_count)?;
+        let output_pitch = (
+            std::num::NonZeroUsize::new(dest.stride(0) / size_of::<T>())
                 .expect("Finest: Y destination stride must be non-zero"),
-            (self.info.format.plane_count() > 1).then(|| {
-                NonZeroUsize::new(dest.stride(1) / size_of::<T>())
+            (plane_count > 1).then(|| {
+                std::num::NonZeroUsize::new(dest.stride(1) / size_of::<T>())
                     .expect("Finest: U destination stride must be non-zero")
             }),
-            (self.info.format.plane_count() > 2).then(|| {
-                NonZeroUsize::new(dest.stride(2) / size_of::<T>())
+            (plane_count > 2).then(|| {
+                std::num::NonZeroUsize::new(dest.stride(2) / size_of::<T>())
                     .expect("Finest: V destination stride must be non-zero")
             }),
         );
-
-        if self.super_pel == Subpel::Full {
-            for plane in 0..self.info.format.plane_count() {
-                let src_plane = plane_with_padding::<T>(&src, plane)?;
-                let width = NonZeroUsize::new(dest.width(plane))
-                    .expect("Finest: destination width is zero");
-                let height = NonZeroUsize::new(dest.height(plane))
-                    .expect("Finest: destination height is zero");
-                let dst_plane = plane_with_padding_mut::<T>(&mut dest, plane)?;
-                let src_pitch = match plane {
-                    0 => src_strides_pixels.0,
-                    1 => src_strides_pixels
-                        .1
-                        .expect("Finest: U source stride should exist"),
-                    2 => src_strides_pixels
-                        .2
-                        .expect("Finest: V source stride should exist"),
-                    _ => unreachable!(),
-                };
-                let dst_pitch = match plane {
-                    0 => dest_strides_pixels.0,
-                    1 => dest_strides_pixels
-                        .1
-                        .expect("Finest: U destination stride should exist"),
-                    2 => dest_strides_pixels
-                        .2
-                        .expect("Finest: V destination stride should exist"),
-                    _ => unreachable!(),
-                };
-                vs_bitblt(dst_plane, dst_pitch, src_plane, src_pitch, width, height);
-            }
-
-            return Ok(dest.into());
-        }
-
-        let gof = MVGroupOfFrames::new(
-            self.super_levels,
-            self.width,
-            self.height,
-            self.super_pel,
-            self.super_hpad,
-            self.super_vpad,
-            self.super_mode_yuv,
-            self.x_ratio_uv,
-            self.y_ratio_uv,
-            NonZeroU8::new(self.info.format.bits_per_sample())
-                .expect("Finest: bits per sample should be non-zero"),
-            src_strides_pixels,
-            self.info.format.plane_count(),
-        )?;
-        let finest_planes = &semisafe_get(&gof.frames, 0).planes;
-
-        for plane in 0..self.info.format.plane_count() {
-            if (self.super_mode_yuv.bits() & (1 << plane)) == 0 {
-                continue;
-            }
-
-            let mv_plane = semisafe_get(finest_planes, plane);
-            let src_plane = plane_with_padding::<T>(&src, plane)?;
-            let dst_plane = plane_with_padding_mut::<T>(&mut dest, plane)?;
-            let dst_pitch = match plane {
-                0 => dest_strides_pixels.0,
-                1 => dest_strides_pixels
-                    .1
-                    .expect("Finest: U destination stride should exist"),
-                2 => dest_strides_pixels
-                    .2
-                    .expect("Finest: V destination stride should exist"),
-                _ => unreachable!(),
-            };
-
-            match self.super_pel {
-                Subpel::Half => {
-                    merge::merge_4_planes_to_big(dst_plane, dst_pitch, src_plane, mv_plane);
-                }
-                Subpel::Quarter => {
-                    merge::merge_16_planes_to_big(dst_plane, dst_pitch, src_plane, mv_plane);
-                }
-                Subpel::Full => unreachable!(),
-            }
-        }
+        let mut output_planes = frame_planes_mut::<T>(&mut dest, plane_count)?;
+        self.core
+            .render_frame(&src_view, &mut output_planes, output_pitch)?;
 
         Ok(dest.into())
     }
+}
+
+fn super_clip_info<'core>(super_clip: &Node<'core>) -> Result<SuperClipInfo> {
+    Ok(read_super_clip_props(super_clip, "Finest")?.into())
+}
+
+fn core_video_info<'core>(info: VideoInfo<'core>) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        Property::Constant(resolution) => resolution,
+        Property::Variable => {
+            bail!(
+                "Finest: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
+            )
+        }
+    };
+    let format = info.format;
+    if format.bits_per_sample() > 16
+        || format.sample_type() != SampleType::Integer
+        || ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
+        || format.sub_sampling_w() > 1
+        || format.sub_sampling_h() > 1
+    {
+        bail!(
+            "Finest: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
+        );
+    }
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family: match format.color_family() {
+                ColorFamily::Gray => CoreColorFamily::Gray,
+                ColorFamily::YUV => CoreColorFamily::Yuv,
+                _ => unreachable!("validated above"),
+            },
+            sample_type: CoreSampleType::Integer,
+            bits_per_sample: NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: CoreResolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
 }
 
 impl<'core> Filter<'core> for Finest<'core> {

@@ -1,6 +1,9 @@
 pub mod analyse;
+pub mod finest;
 pub mod flow;
 pub mod flow_blur;
 pub mod flow_fps;
 pub mod flow_inter;
+pub mod mask;
 pub mod recalculate;
+pub mod sc_detection;

@@ -40,6 +40,8 @@ pub struct SimpleResize {
     #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
     horizontal_offsets_avx2: Box<[i32]>,
     horizontal_weights: Box<[i32]>,
+    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+    horizontal_weights_avx2: Box<[i32]>,
 
     resize_u8_fn: SimpleResizeFn,
     resize_i16_fn: SimpleResizeFn,
@@ -67,6 +69,13 @@ impl SimpleResize {
             .map(|&offset| i32::try_from(offset).expect("resize offset fits in i32"))
             .collect();
 
+        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+        let horizontal_weights_avx2 = horizontal_weights
+            .iter()
+            .copied()
+            .map(|weight| (weight << 16) | (SIMPLE_RESIZE_WEIGHT_MAX - weight))
+            .collect();
+
         #[allow(unused_mut, reason = "not mutated without avx2")]
         let mut resize_fn = rust::simple_resize::<u8> as SimpleResizeFn;
         #[allow(unused_mut, reason = "not mutated without avx2")]
@@ -83,16 +92,6 @@ impl SimpleResize {
             resize_i16_fn = avx2::simple_resize_i16;
         }
 
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-        if crate::util::has_avx2() {
-            // scale weights for avx2 implementations
-            for i in 0..dest_width.get() {
-                let i = semisafe_get_mut(&mut horizontal_weights, i);
-                let w = *i;
-                *i = (w << 16) | (SIMPLE_RESIZE_WEIGHT_MAX - w);
-            }
-        }
-
         Self {
             dest_width,
             dest_height,
@@ -107,6 +106,8 @@ impl SimpleResize {
             #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
             horizontal_offsets_avx2,
             horizontal_weights,
+            #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+            horizontal_weights_avx2,
             resize_u8_fn: resize_fn,
             resize_i16_fn,
         }

@@ -1,3 +1,8 @@
+#![allow(
+    dead_code,
+    reason = "merge helpers are bench/test-only after core migration"
+)]
+
 use std::num::NonZeroUsize;
 
 use crate::{mv_plane::MVPlane, util::Pixel};
