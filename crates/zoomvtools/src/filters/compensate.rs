@@ -102,11 +102,15 @@ impl Compensate {
         )
         .expect("cannot be zero");
 
+        // SAFETY: validated vector metadata guarantees chroma block widths stay non-zero after
+        // dividing by the chroma subsampling ratio.
         let blk_size_uv_x = unsafe {
             NonZeroUsize::new_unchecked(
                 vectors_data.blk_size_x.get() / vectors_data.x_ratio_uv.get() as usize,
             )
         };
+        // SAFETY: validated vector metadata guarantees chroma block heights stay non-zero after
+        // dividing by the chroma subsampling ratio.
         let blk_size_uv_y = unsafe {
             NonZeroUsize::new_unchecked(
                 vectors_data.blk_size_y.get() / vectors_data.y_ratio_uv.get() as usize,
@@ -160,6 +164,7 @@ impl Compensate {
     }
 
     #[inline]
+    #[must_use]
     pub fn field_shift(
         &self,
         frame_offset: isize,
@@ -242,16 +247,20 @@ impl Compensate {
         let x_ratio_uv = self.vectors_data.x_ratio_uv.get() as usize;
         let y_ratio_uv = self.vectors_data.y_ratio_uv.get() as usize;
         let width = self.vectors_data.width;
+        // SAFETY: validated clip geometry guarantees the chroma width is non-zero.
         let width_uv = unsafe { NonZeroUsize::new_unchecked(width.get() / x_ratio_uv) };
         let height = self.vectors_data.height;
+        // SAFETY: validated clip geometry guarantees the chroma height is non-zero.
         let height_uv = unsafe { NonZeroUsize::new_unchecked(height.get() / y_ratio_uv) };
         let overlap_x = self.vectors_data.overlap_x;
         let overlap_x_uv = overlap_x / x_ratio_uv;
         let overlap_y = self.vectors_data.overlap_y;
         let overlap_y_uv = overlap_y / y_ratio_uv;
         let blk_size_x = self.vectors_data.blk_size_x;
+        // SAFETY: validated vector metadata guarantees chroma block widths stay non-zero.
         let blk_size_x_uv = unsafe { NonZeroUsize::new_unchecked(blk_size_x.get() / x_ratio_uv) };
         let blk_size_y = self.vectors_data.blk_size_y;
+        // SAFETY: validated vector metadata guarantees chroma block heights stay non-zero.
         let blk_size_y_uv = unsafe { NonZeroUsize::new_unchecked(blk_size_y.get() / y_ratio_uv) };
         let blk_x = self.vectors_data.blk_x;
         let blk_y = self.vectors_data.blk_y;
@@ -260,13 +269,21 @@ impl Compensate {
         let x_ratio_uv_i32 = x_ratio_uv as i32;
         let y_ratio_uv_i32 = y_ratio_uv as i32;
         let bits_per_sample = self.vectors_data.bits_per_sample;
+        // SAFETY: block geometry uses non-zero block counts and sizes, so the covered width is
+        // also non-zero.
         let width_b = unsafe {
             NonZeroUsize::new_unchecked(blk_x.get() * (blk_size_x.get() - overlap_x) + overlap_x)
         };
+        // SAFETY: the covered luma width is non-zero and validated subsampling keeps chroma width
+        // non-zero.
         let width_b_uv = unsafe { NonZeroUsize::new_unchecked(width_b.get() / x_ratio_uv) };
+        // SAFETY: block geometry uses non-zero block counts and sizes, so the covered height is
+        // also non-zero.
         let height_b = unsafe {
             NonZeroUsize::new_unchecked(blk_y.get() * (blk_size_y.get() - overlap_y) + overlap_y)
         };
+        // SAFETY: the covered luma height is non-zero and validated subsampling keeps chroma
+        // height non-zero.
         let height_b_uv = unsafe { NonZeroUsize::new_unchecked(height_b.get() / y_ratio_uv) };
 
         if overlap_x == 0 && overlap_y == 0 {
@@ -533,17 +550,24 @@ impl Compensate {
             let src_plane = super_frame.plane(plane)?;
 
             if cur_width_b < cur_width {
+                // SAFETY: guarded by `cur_width_b < cur_width`, so the uncovered width is non-zero.
+                let uncovered_width =
+                    unsafe { NonZeroUsize::new_unchecked(cur_width.get() - cur_width_b.get()) };
                 vs_bitblt(
                     semisafe_get_mut(output.plane_mut(plane)?, cur_width_b.get()..),
                     dest_stride,
                     semisafe_get(src_plane, (src_offset + cur_width_b.get())..),
                     src_stride,
-                    unsafe { NonZeroUsize::new_unchecked(cur_width.get() - cur_width_b.get()) },
+                    uncovered_width,
                     cur_height_b,
                 );
             }
 
             if cur_height_b < cur_height {
+                // SAFETY: guarded by `cur_height_b < cur_height`, so the uncovered height is
+                // non-zero.
+                let uncovered_height =
+                    unsafe { NonZeroUsize::new_unchecked(cur_height.get() - cur_height_b.get()) };
                 vs_bitblt(
                     semisafe_get_mut(
                         output.plane_mut(plane)?,
@@ -556,7 +580,7 @@ impl Compensate {
                     ),
                     src_stride,
                     cur_width,
-                    unsafe { NonZeroUsize::new_unchecked(cur_height.get() - cur_height_b.get()) },
+                    uncovered_height,
                 );
             }
         }
@@ -585,6 +609,7 @@ impl Compensate {
         field_shift: i32,
         th_sad: i64,
     ) {
+        // SAFETY: `dest_stride_bytes` was derived from a non-zero pixel stride for the same `T`.
         let dest_stride_pixels =
             unsafe { NonZeroUsize::new_unchecked(dest_stride_bytes.get() / size_of::<T>()) };
         let field_shift_uv = field_shift / y_ratio_uv;
@@ -618,6 +643,8 @@ impl Compensate {
                     )
                 };
 
+                // SAFETY: the computed source and destination slices point at one full block, and
+                // the blit function was selected for this plane's geometry and bit depth.
                 unsafe {
                     if PLANE == 0 {
                         (self.functions.blit)(
@@ -721,6 +748,8 @@ impl Compensate {
                     )
                 };
 
+                // SAFETY: `dest_temp` has room for one overlapped block at the computed offset,
+                // and the source plane slice starts at a valid motion-compensated block origin.
                 unsafe {
                     let temp_x_offset_bytes = xx * size_of::<T>() * 2;
                     if PLANE == 0 {
@@ -763,6 +792,8 @@ impl Compensate {
             dest_temp_offset_bytes += dest_temp_stride_bytes.get() * (blk_size_y.get() - overlap_y);
         }
 
+        // SAFETY: `dest_temp` contains the accumulated padded block region and `dest_plane_data`
+        // is the visible destination plane; `to_pixels` matches the active bit depth.
         unsafe {
             (self.functions.to_pixels)(
                 dest_plane_data.as_mut_ptr().cast(),
@@ -855,13 +886,15 @@ fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> 
     }
 }
 
-fn pitch_to_bytes<T>(pitch_pixels: NonZeroUsize) -> NonZeroUsize {
+const fn pitch_to_bytes<T: Pixel>(pitch_pixels: NonZeroUsize) -> NonZeroUsize {
+    // SAFETY: `pitch_pixels` is non-zero and `Pixel` implementations are non-zero-sized.
     unsafe { NonZeroUsize::new_unchecked(pitch_pixels.get() * size_of::<T>()) }
 }
 
 fn plane_width(vectors_data: &MVAnalysisData, plane: usize) -> Result<NonZeroUsize> {
     match plane {
         0 => Ok(vectors_data.width),
+        // SAFETY: validated clip geometry guarantees the chroma width is non-zero.
         1 | 2 => Ok(unsafe {
             NonZeroUsize::new_unchecked(
                 vectors_data.width.get() / vectors_data.x_ratio_uv.get() as usize,
@@ -874,6 +907,7 @@ fn plane_width(vectors_data: &MVAnalysisData, plane: usize) -> Result<NonZeroUsi
 fn plane_height(vectors_data: &MVAnalysisData, plane: usize) -> Result<NonZeroUsize> {
     match plane {
         0 => Ok(vectors_data.height),
+        // SAFETY: validated clip geometry guarantees the chroma height is non-zero.
         1 | 2 => Ok(unsafe {
             NonZeroUsize::new_unchecked(
                 vectors_data.height.get() / vectors_data.y_ratio_uv.get() as usize,
@@ -883,7 +917,11 @@ fn plane_height(vectors_data: &MVAnalysisData, plane: usize) -> Result<NonZeroUs
     }
 }
 
-fn visible_offset(vectors_data: &MVAnalysisData, plane: usize, stride: NonZeroUsize) -> usize {
+const fn visible_offset(
+    vectors_data: &MVAnalysisData,
+    plane: usize,
+    stride: NonZeroUsize,
+) -> usize {
     let h_padding = if plane == 0 {
         vectors_data.h_padding
     } else {
@@ -1070,14 +1108,17 @@ mod tests {
     fn fake_vectors(validity: bool, sad: i64) -> FakeGroupOfPlanes {
         let mut fake_gop = FakeGroupOfPlanes::new(&analysis_data());
         fake_gop.validity = validity;
-        fake_gop.planes[0].blocks[0].vector = MotionVector { x: 0, y: 0, sad };
+        let plane = fake_gop.planes.first_mut().expect("expected luma plane");
+        let block = plane.blocks.first_mut().expect("expected first block");
+        block.vector = MotionVector { x: 0, y: 0, sad };
         fake_gop
     }
 
     fn fake_vectors_for(data: &MVAnalysisData, validity: bool, sad: i64) -> FakeGroupOfPlanes {
         let mut fake_gop = FakeGroupOfPlanes::new(data);
         fake_gop.validity = validity;
-        for block in &mut fake_gop.planes[0].blocks {
+        let plane = fake_gop.planes.first_mut().expect("expected luma plane");
+        for block in &mut plane.blocks {
             block.vector = MotionVector { x: 0, y: 0, sad };
         }
         fake_gop
@@ -1238,15 +1279,14 @@ mod tests {
 
     #[test]
     fn compensate_new_rejects_wrong_actual_super_width() {
-        let err = match Compensate::new(
+        let Err(err) = Compensate::new(
             gray8_info(2, 2),
             3,
             super_info(),
             analysis_data(),
             compensate_options(SceneChangeBehavior::ReferenceFrame),
-        ) {
-            Ok(_) => panic!("expected malformed super width to be rejected"),
-            Err(err) => err,
+        ) else {
+            panic!("expected malformed super width to be rejected");
         };
 
         assert_eq!(

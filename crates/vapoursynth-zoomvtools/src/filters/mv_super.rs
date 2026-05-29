@@ -28,6 +28,13 @@ use crate::{
 /// Get source clip and prepare special "super" clip with multilevel
 /// (hierarchical scaled) frames data. The super clip is used by both `MAnalyse`
 /// and motion compensation (client) functions.
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "cached constructor metadata remains available for wrapper-local tests"
+    )
+)]
 pub struct Super<'core> {
     /// Input clip
     clip: Node<'core>,

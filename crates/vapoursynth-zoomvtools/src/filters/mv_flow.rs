@@ -19,8 +19,8 @@ use crate::{
         MVAnalysisData,
         mv_analyse::PROP_VECTORS,
         validation_common::{
-            SuperClipProps, constant_super_resolution, validate_standard_input,
-            validate_vector_super_geometry,
+            SuperClipProps, constant_super_resolution, validate_non_negative_scene_thresholds,
+            validate_standard_input, validate_vector_super_geometry,
         },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
@@ -60,6 +60,7 @@ impl<'core> Flow<'core> {
         let time = time.unwrap_or(100.0);
         let mode = mode.map_or(Ok(CoreFlowMode::Fetch), parse_mode)?;
         let fields = fields.is_some_and(|value| value > 0);
+        validate_non_negative_scene_thresholds(thscd1, thscd2, "Flow")?;
         let mut thscd1 = thscd1.map_or(MV_DEFAULT_SCD1, |value| value as u64);
         let mut thscd2 = thscd2.map_or(MV_DEFAULT_SCD2, |value| value as u64);
         let tff = tff.map(|value| value > 0);

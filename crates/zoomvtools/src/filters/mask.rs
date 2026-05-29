@@ -71,6 +71,7 @@ impl Mask {
         thscd1: Option<u64>,
         thscd2: Option<u64>,
     ) -> Result<Self> {
+        ensure!(options.ml > 0.0, "Mask: ml must be greater than 0.");
         ensure!(options.gamma >= 0.0, "Mask: gamma must not be negative.");
         ensure!(
             (0.0..=100.0).contains(&options.time),
@@ -655,18 +656,22 @@ mod tests {
 
     fn fake_vectors(validity: bool) -> FakeGroupOfPlanes {
         let mut fake_gop = FakeGroupOfPlanes::new(&analysis_data());
-        fake_gop.planes[0].blocks[0].vector = MotionVector {
+        let plane = fake_gop.planes.first_mut().expect("expected luma plane");
+        let [block0, block1, block2, block3] = plane.blocks.as_mut_slice() else {
+            panic!("expected 4 luma blocks");
+        };
+        block0.vector = MotionVector {
             x: 10,
             y: -20,
             sad: 0,
         };
-        fake_gop.planes[0].blocks[1].vector = MotionVector {
+        block1.vector = MotionVector {
             x: -10,
             y: 20,
             sad: 0,
         };
-        fake_gop.planes[0].blocks[2].vector = MotionVector { x: 5, y: 0, sad: 0 };
-        fake_gop.planes[0].blocks[3].vector = MotionVector {
+        block2.vector = MotionVector { x: 5, y: 0, sad: 0 };
+        block3.vector = MotionVector {
             x: 0,
             y: -5,
             sad: 0,
@@ -712,6 +717,26 @@ mod tests {
                 Some(NonZeroUsize::new(2).unwrap()),
             ),
         )
+    }
+
+    #[test]
+    fn mask_new_rejects_non_positive_ml() {
+        for ml in [0.0, -1.0] {
+            let Err(err) = Mask::new(
+                yuv444_info(),
+                analysis_data(),
+                MaskOptions {
+                    ml,
+                    ..MaskOptions::default()
+                },
+                None,
+                None,
+            ) else {
+                panic!("Mask::new should reject non-positive ml");
+            };
+
+            assert_eq!(err.to_string(), "Mask: ml must be greater than 0.");
+        }
     }
 
     #[test]

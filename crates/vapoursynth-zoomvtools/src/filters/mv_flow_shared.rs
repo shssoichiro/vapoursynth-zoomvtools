@@ -1,3 +1,11 @@
+#![cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "retained for wrapper-local flow helper tests during the core Flow* migration"
+    )
+)]
+
 #[cfg(test)]
 mod tests;
 
@@ -19,11 +27,19 @@ use crate::{
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
+#[allow(
+    dead_code,
+    reason = "kept for wrapper-local flow interpolation tests during the core Flow* migration"
+)]
 pub(crate) struct ResizedVectorPair {
     pub(crate) vx_full: Vec<i16>,
     pub(crate) vy_full: Vec<i16>,
 }
 
+#[allow(
+    dead_code,
+    reason = "kept for wrapper-local flow interpolation tests during the core Flow* migration"
+)]
 pub(crate) struct FlowVectorGeometry {
     pub(crate) blk_x_padded: NonZeroUsize,
     pub(crate) blk_y_padded: NonZeroUsize,
@@ -238,6 +254,10 @@ pub(crate) fn vector_small_mask_y_to_uv(v_small_y: &[i16], ratio_uv: usize) -> V
         .collect()
 }
 
+#[allow(
+    dead_code,
+    reason = "kept for wrapper-local flow interpolation tests during the core Flow* migration"
+)]
 pub(crate) fn resize_vector_pair(
     upsizer: &SimpleResize,
     blk_stride: NonZeroUsize,

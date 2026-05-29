@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
     format::{ColorFamily, FormatID, PresetFormat, SampleType},
@@ -21,7 +21,10 @@ use zoomvtools::{
 };
 
 use crate::{
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData, mv_analyse::PROP_VECTORS,
+        validation_common::validate_non_negative_scene_thresholds,
+    },
     util::{frame_planes_mut, frame_view_from_vs},
 };
 
@@ -47,6 +50,9 @@ impl<'core> Mask<'core> {
         thscd1: Option<i64>,
         thscd2: Option<i64>,
     ) -> Result<Self> {
+        let ml = ml.unwrap_or(100.0);
+        ensure!(ml > 0.0, "Mask: ml must be greater than 0.");
+        validate_non_negative_scene_thresholds(thscd1, thscd2, "Mask")?;
         let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
             &vectors, "Mask", "vectors",
         )?;
@@ -59,7 +65,7 @@ impl<'core> Mask<'core> {
             info_for_core,
             vectors_data,
             MaskOptions {
-                ml: ml.unwrap_or(100.0) as f32,
+                ml: ml as f32,
                 gamma: gamma.unwrap_or(1.0) as f32,
                 kind: kind
                     .map(MaskKind::try_from)

@@ -59,6 +59,32 @@ fn block_fps_new_rejects_mode_out_of_range() {
 }
 
 #[test]
+fn block_fps_new_rejects_non_positive_ml() {
+    let env = blank_env().unwrap();
+    let (node, _) = env.get_output(0).unwrap();
+
+    let result = BlockFPS::new(
+        node.clone(),
+        node.clone(),
+        node.clone(),
+        node,
+        None,
+        None,
+        None,
+        Some(0.0),
+        None,
+        None,
+        None,
+    );
+    let err = match result {
+        Ok(_) => panic!("expected constructor to fail for non-positive ml"),
+        Err(err) => err.to_string(),
+    };
+
+    assert_eq!(err, "BlockFPS: ml must be greater than 0.");
+}
+
+#[test]
 fn block_fps_new_requires_super_props() {
     let env = blank_env().unwrap();
     let (node, _) = env.get_output(0).unwrap();

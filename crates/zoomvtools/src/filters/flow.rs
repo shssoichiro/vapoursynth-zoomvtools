@@ -522,7 +522,7 @@ fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> 
 }
 
 #[inline]
-fn reference_origin_offset(
+const fn reference_origin_offset(
     stride: NonZeroUsize,
     h_padding: usize,
     v_padding: usize,

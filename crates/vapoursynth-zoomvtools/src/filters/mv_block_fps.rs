@@ -29,7 +29,8 @@ use crate::{
         },
         mv_analyse::PROP_VECTORS,
         validation_common::{
-            constant_super_resolution, read_super_clip_props, validate_standard_input,
+            constant_super_resolution, read_super_clip_props,
+            validate_non_negative_scene_thresholds, validate_standard_input,
         },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
@@ -93,7 +94,7 @@ pub(crate) fn select_render_path(
     }
 }
 
-pub(crate) fn requires_vector_lookup(
+pub(crate) const fn requires_vector_lookup(
     window: FrameWindow,
     source_num_frames: usize,
     _blend: bool,
@@ -138,6 +139,7 @@ impl<'core> BlockFPS<'core> {
         let mode = mode.unwrap_or(3);
         let ml = ml.unwrap_or(100.0);
         let blend = blend.is_none_or(|value| value > 0);
+        validate_non_negative_scene_thresholds(thscd1, thscd2, "BlockFPS")?;
         let mut thscd1 = thscd1.map_or(MV_DEFAULT_SCD1, |value| value as u64);
         let mut thscd2 = thscd2.map_or(MV_DEFAULT_SCD2, |value| value as u64);
 
@@ -145,6 +147,7 @@ impl<'core> BlockFPS<'core> {
             (0..=8).contains(&mode),
             "BlockFPS: mode must be between 0 and 8 (inclusive)."
         );
+        ensure!(ml > 0.0, "BlockFPS: ml must be greater than 0.");
 
         let super_props = read_super_clip_props(&super_clip, "BlockFPS")?;
         let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
@@ -326,6 +329,8 @@ impl<'core> BlockFPS<'core> {
                     Property::Constant(resolution) => resolution,
                     Property::Variable => bail!("BlockFPS: variable resolution not supported"),
                 };
+                // SAFETY: the destination frame inherits format and resolution from validated
+                // source frames, so allocating an uninitialized output frame is sound here.
                 let mut dst = unsafe {
                     FrameRefMut::new_uninitialized(
                         core,
@@ -370,7 +375,7 @@ impl<'core> BlockFPS<'core> {
     }
 }
 
-fn core_resolution(
+const fn core_resolution(
     resolution: vapoursynth::video_info::Resolution,
 ) -> zoomvtools::video::Resolution {
     zoomvtools::video::Resolution {

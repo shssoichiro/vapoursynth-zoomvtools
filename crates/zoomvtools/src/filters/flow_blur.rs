@@ -424,7 +424,7 @@ fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> 
 }
 
 #[inline]
-fn reference_origin_offset(
+const fn reference_origin_offset(
     stride: NonZeroUsize,
     h_padding: usize,
     v_padding: usize,
@@ -622,7 +622,7 @@ mod tests {
 
     #[test]
     fn flow_blur_new_rejects_resolution_mismatch() {
-        let err = match FlowBlur::new(
+        let Err(err) = FlowBlur::new(
             resolution_mismatch_info(),
             analysis_data(),
             analysis_data(),
@@ -630,9 +630,8 @@ mod tests {
                 blur: 200.0,
                 prec: 1,
             },
-        ) {
-            Ok(_) => panic!("expected constructor to reject resolution mismatch"),
-            Err(err) => err,
+        ) else {
+            panic!("expected constructor to reject resolution mismatch");
         };
 
         assert_eq!(
@@ -643,7 +642,7 @@ mod tests {
 
     #[test]
     fn flow_blur_new_rejects_subsampling_mismatch() {
-        let err = match FlowBlur::new(
+        let Err(err) = FlowBlur::new(
             yuv420_info(),
             subsampling_mismatch_analysis_data(),
             subsampling_mismatch_analysis_data(),
@@ -651,9 +650,8 @@ mod tests {
                 blur: 200.0,
                 prec: 1,
             },
-        ) {
-            Ok(_) => panic!("expected constructor to reject subsampling mismatch"),
-            Err(err) => err,
+        ) else {
+            panic!("expected constructor to reject subsampling mismatch");
         };
 
         assert_eq!(

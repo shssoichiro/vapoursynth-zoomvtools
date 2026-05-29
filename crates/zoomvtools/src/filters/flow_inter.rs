@@ -666,7 +666,7 @@ fn plane_width(data: &MVAnalysisData, plane: usize) -> usize {
     if plane == 0 {
         data.width.get()
     } else {
-        data.width.get() / usize::from(data.x_ratio_uv.get())
+        data.width.get() / NonZeroUsize::from(data.x_ratio_uv)
     }
 }
 
@@ -674,7 +674,7 @@ fn plane_height(data: &MVAnalysisData, plane: usize) -> usize {
     if plane == 0 {
         data.height.get()
     } else {
-        data.height.get() / usize::from(data.y_ratio_uv.get())
+        data.height.get() / NonZeroUsize::from(data.y_ratio_uv)
     }
 }
 
@@ -909,6 +909,7 @@ fn sample_plane<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
+#[inline]
 pub fn flow_inter_simple<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
@@ -1001,6 +1002,7 @@ pub fn flow_inter_simple<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
+#[inline]
 pub fn flow_inter<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
@@ -1093,6 +1095,7 @@ pub fn flow_inter<T: Pixel>(
     clippy::too_many_arguments,
     reason = "kernel signature follows C implementation"
 )]
+#[inline]
 pub fn flow_inter_extra<T: Pixel>(
     dst: &mut [T],
     dst_stride: usize,
@@ -1193,7 +1196,7 @@ fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> 
 }
 
 #[inline]
-fn reference_origin_offset(
+const fn reference_origin_offset(
     stride: NonZeroUsize,
     h_padding: usize,
     v_padding: usize,

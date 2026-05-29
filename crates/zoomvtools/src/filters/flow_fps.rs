@@ -180,7 +180,8 @@ mod tests {
 
     fn fake_vectors(vectors: [MotionVector; 2]) -> FakeGroupOfPlanes {
         let mut fake_gop = FakeGroupOfPlanes::new(&analysis_data());
-        for (block, vector) in fake_gop.planes[0].blocks.iter_mut().zip(vectors) {
+        let plane = fake_gop.planes.first_mut().expect("expected luma plane");
+        for (block, vector) in plane.blocks.iter_mut().zip(vectors) {
             block.vector = vector;
         }
         fake_gop.validity = true;

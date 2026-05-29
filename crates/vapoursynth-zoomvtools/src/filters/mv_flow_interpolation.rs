@@ -1,3 +1,11 @@
+#![cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "retained for wrapper-local flow helper tests during the core Flow* migration"
+    )
+)]
+
 #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
 mod avx2;
 #[cfg(test)]
@@ -17,6 +25,10 @@ use crate::{
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
+#[allow(
+    dead_code,
+    reason = "kept for wrapper-local flow interpolation tests during the core Flow* migration"
+)]
 pub(crate) struct InterpolationField {
     pub(crate) vectors: ResizedVectorPair,
     pub(crate) mask_full: Vec<u8>,
@@ -42,6 +54,10 @@ fn sample_plane<T: Pixel>(
     <T as num_traits::AsPrimitive<i32>>::as_(*semisafe_get(plane, index))
 }
 
+#[allow(
+    dead_code,
+    reason = "kept for wrapper-local flow interpolation tests during the core Flow* migration"
+)]
 pub(crate) fn resize_interpolation_field(
     upsizer: &SimpleResize,
     blk_stride: NonZeroUsize,

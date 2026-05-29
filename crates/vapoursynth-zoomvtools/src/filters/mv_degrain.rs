@@ -3,7 +3,7 @@ mod tests;
 
 use std::{mem::size_of, num::NonZeroUsize};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use itertools::Itertools;
 use smallvec::SmallVec;
 use vapoursynth::{
@@ -22,7 +22,10 @@ use crate::{
     filters::{
         MVAnalysisData,
         mv_analyse::PROP_VECTORS,
-        validation_common::{constant_super_resolution, read_super_clip_props},
+        validation_common::{
+            constant_super_resolution, read_super_clip_props,
+            validate_non_negative_scene_thresholds,
+        },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, PlaneSelection},
     util::{Pixel, frame_planes_mut, frame_view_from_vs},
@@ -54,10 +57,36 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
         thscd2: Option<i64>,
     ) -> Result<Self> {
         let info = clip.info();
+        ensure!(
+            thsad.is_none_or(|value| value >= 0),
+            "Degrain: thsad must be non-negative."
+        );
+        ensure!(
+            thsadc.is_none_or(|value| value >= 0),
+            "Degrain: thsadc must be non-negative."
+        );
+        ensure!(
+            limit.is_none_or(|value| value >= 0),
+            "Degrain: limit must be non-negative."
+        );
+        ensure!(
+            limit.is_none_or(|value| value <= i64::from(u16::MAX)),
+            "Degrain: limit must be at most 65535."
+        );
+        ensure!(
+            limitc.is_none_or(|value| value >= 0),
+            "Degrain: limitc must be non-negative."
+        );
+        ensure!(
+            limitc.is_none_or(|value| value <= i64::from(u16::MAX)),
+            "Degrain: limitc must be at most 65535."
+        );
+        validate_non_negative_scene_thresholds(thscd1, thscd2, "Degrain")?;
         let plane = match plane {
             Some(value) => PlaneSelection::try_from(value)?,
             None => PlaneSelection::default(),
         };
+        let core_info = core_video_info(info, "Degrain")?;
         let vectors: SmallVec<[Node<'_>; MAX_REFS_SIZE]> =
             mvbw.into_iter().interleave(mvfw).collect();
         let mut vectors_data: SmallVec<[MVAnalysisData; MAX_REFS_SIZE]> =
@@ -76,25 +105,24 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             &mut scaled_thscd2,
             "Degrain",
         )?;
+        let default_thsad = thsad.unwrap_or(400);
+        let default_limit = ((1u32 << core_info.format.bits_per_sample.get()) - 1) as i64;
+        let base_limit = limit.unwrap_or(default_limit);
 
         let super_info: zoomvtools::filters::analyse::SuperClipInfo =
             read_super_clip_props(&super_clip, "Degrain")?.into();
         let actual_super_width = constant_super_resolution(&super_clip, "Degrain")?.width;
         let core = CoreDegrain::<RADIUS>::new(
-            core_video_info(info, "Degrain")?,
+            core_info,
             actual_super_width,
             super_info,
             vectors_data.clone(),
             DegrainOptions {
-                thsad: thsad.unwrap_or(400) as u64,
-                thsad_chroma: thsadc.map_or(thsad.unwrap_or(400), |value| value) as u64,
+                thsad: default_thsad as u64,
+                thsad_chroma: thsadc.unwrap_or(default_thsad) as u64,
                 plane,
-                limit: limit.map_or(((1u32 << info.format.bits_per_sample()) - 1) as i64, |v| v)
-                    as u16,
-                limit_chroma: limitc.map_or(
-                    limit.map_or(((1u32 << info.format.bits_per_sample()) - 1) as i64, |v| v),
-                    |value| value,
-                ) as u16,
+                limit: base_limit as u16,
+                limit_chroma: limitc.unwrap_or(base_limit) as u16,
                 thscd1: thscd1.map_or(MV_DEFAULT_SCD1, |value| value as u64),
                 thscd2: thscd2.map_or(MV_DEFAULT_SCD2, |value| value as u64),
             },
@@ -130,6 +158,8 @@ impl<'core, const RADIUS: usize> Degrain<'core, RADIUS> {
             Property::Constant(resolution) => resolution,
             Property::Variable => bail!("Degrain: variable resolution not supported"),
         };
+        // SAFETY: the destination frame inherits format and resolution from the validated source
+        // frame, so allocating an uninitialized output frame is sound here.
         let mut dest = unsafe {
             FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
         };

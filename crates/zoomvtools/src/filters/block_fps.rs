@@ -87,6 +87,7 @@ impl BlockFPS {
             (0..=8).contains(&options.mode),
             "BlockFPS: mode must be between 0 and 8 (inclusive)."
         );
+        ensure!(options.ml > 0.0, "BlockFPS: ml must be greater than 0.");
         validate_standard_input(info, "BlockFPS")?;
         validate_vector_pair(&backward_data, &forward_data, "BlockFPS")?;
         validate_geometry(
@@ -875,8 +876,10 @@ impl BlockFPS {
                     self.backward_data.bits_per_sample.get(),
                 );
 
+                // SAFETY: `dst_temp` and `tmp_block` both have space for one full block at the
+                // computed offsets, and the selected overlap kernel matches this plane's block size.
                 unsafe {
-                    (self.functions.overlaps[PLANE])(
+                    (*semisafe_get(&self.functions.overlaps, PLANE))(
                         semisafe_get_mut(
                             &mut dst_temp,
                             (dst_temp_offset_bytes + xx * size_of::<T>() * 2)..,
@@ -900,6 +903,8 @@ impl BlockFPS {
             mask_offset += mask_pitch * (blk_size_y - overlap_y);
         }
 
+        // SAFETY: `dst_temp` covers the padded block region and `dst_plane` covers the visible
+        // destination plane; `to_pixels` was selected for the current bit depth.
         unsafe {
             (self.functions.to_pixels)(
                 dst_plane.as_mut_ptr().cast(),
@@ -974,10 +979,11 @@ fn validate_geometry(
                 <= actual_super_resolution.height,
         "{filter_name}: wrong source or super clip frame size."
     );
+    let super_padding_matches =
+        (super_info.hpad, super_info.vpad) == (vectors_data.h_padding, vectors_data.v_padding);
     ensure!(
         super_info.height == vectors_data.height
-            && super_info.hpad == vectors_data.h_padding
-            && super_info.vpad == vectors_data.v_padding
+            && super_padding_matches
             && super_info.pel == vectors_data.pel,
         "{filter_name}: wrong source or super clip frame size."
     );
@@ -1215,7 +1221,8 @@ fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> 
     }
 }
 
-fn pitch_to_bytes<T>(pitch_pixels: NonZeroUsize) -> NonZeroUsize {
+const fn pitch_to_bytes<T: Pixel>(pitch_pixels: NonZeroUsize) -> NonZeroUsize {
+    // SAFETY: `pitch_pixels` is non-zero and `Pixel` implementations are non-zero-sized.
     unsafe { NonZeroUsize::new_unchecked(pitch_pixels.get() * size_of::<T>()) }
 }
 
@@ -1297,11 +1304,36 @@ mod tests {
         let mut data = analysis_data();
         data.is_backward = is_backward;
         let mut fake = FakeGroupOfPlanes::new(&data);
-        for (block, vector) in fake.planes[0].blocks.iter_mut().zip(vectors) {
+        let plane = fake.planes.first_mut().expect("expected luma plane");
+        for (block, vector) in plane.blocks.iter_mut().zip(vectors) {
             block.vector = vector;
         }
         fake.validity = true;
         fake
+    }
+
+    #[test]
+    fn block_fps_new_rejects_non_positive_ml() {
+        for ml in [0.0, -1.0] {
+            let mut forward_data = analysis_data();
+            forward_data.is_backward = false;
+
+            let Err(err) = BlockFPS::new(
+                gray8_info(8, 8),
+                Resolution {
+                    width: 8,
+                    height: 8,
+                },
+                super_info(8),
+                analysis_data(),
+                forward_data,
+                BlockFPSOptions { mode: 0, ml },
+            ) else {
+                panic!("BlockFPS::new should reject non-positive ml");
+            };
+
+            assert_eq!(err.to_string(), "BlockFPS: ml must be greater than 0.");
+        }
     }
 
     #[test]

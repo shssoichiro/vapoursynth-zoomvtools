@@ -27,7 +27,7 @@ fn compensate_new_requires_super_props() {
     let env = blank_env().unwrap();
     let (node, _) = env.get_output(0).unwrap();
 
-    let err = match Compensate::new(
+    let Err(err) = Compensate::new(
         node.clone(),
         node.clone(),
         node,
@@ -38,13 +38,37 @@ fn compensate_new_requires_super_props() {
         None,
         None,
         None,
-    ) {
-        Ok(_) => panic!("expected constructor to fail without super props"),
-        Err(err) => err,
+    ) else {
+        panic!("expected constructor to fail without super props");
     };
 
     assert_eq!(
         err.to_string(),
         "Compensate: required properties not found in first frame of super clip. Maybe clip didn't come from mv.Super? Was the first frame trimmed away?"
     );
+}
+
+#[test]
+fn compensate_new_rejects_negative_thsad() {
+    let env = blank_env().unwrap();
+    let (node, _) = env.get_output(0).unwrap();
+
+    let result = Compensate::new(
+        node.clone(),
+        node.clone(),
+        node,
+        None,
+        Some(-1),
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+    let err = match result {
+        Ok(_) => panic!("expected constructor to fail for negative thsad"),
+        Err(err) => err.to_string(),
+    };
+
+    assert_eq!(err, "Compensate: thsad must be non-negative.");
 }

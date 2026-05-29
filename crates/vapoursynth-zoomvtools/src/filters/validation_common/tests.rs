@@ -5,7 +5,10 @@ use std::num::{NonZeroU8, NonZeroUsize};
 use crate::{
     filters::{
         MVAnalysisData,
-        validation_common::{SuperClipProps, validate_vector_pair, validate_vector_super_geometry},
+        validation_common::{
+            SuperClipProps, validate_non_negative_scene_thresholds, validate_vector_pair,
+            validate_vector_super_geometry,
+        },
     },
     params::{MVPlaneSet, MotionFlags, Subpel},
 };
@@ -62,6 +65,23 @@ fn validate_vector_pair_requires_backward_forward_order() {
         .to_string();
 
     assert_eq!(err, "BlockFPS: mvbw must be generated with isb=True.");
+}
+
+#[test]
+fn validate_non_negative_scene_thresholds_rejects_negative_values() {
+    let thscd1_err =
+        validate_non_negative_scene_thresholds(Some(-1), None, "FlowBlur").unwrap_err();
+    let thscd2_err =
+        validate_non_negative_scene_thresholds(None, Some(-1), "FlowBlur").unwrap_err();
+
+    assert_eq!(
+        thscd1_err.to_string(),
+        "FlowBlur: thscd1 must be non-negative."
+    );
+    assert_eq!(
+        thscd2_err.to_string(),
+        "FlowBlur: thscd2 must be non-negative."
+    );
 }
 
 #[test]

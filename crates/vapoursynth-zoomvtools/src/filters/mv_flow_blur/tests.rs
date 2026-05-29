@@ -83,6 +83,60 @@ fn flow_blur_new_rejects_prec_below_one() {
 }
 
 #[test]
+fn flow_blur_new_rejects_negative_thscd1() {
+    let env = blank_env().unwrap();
+    let (node, _) = env.get_output(0).unwrap();
+    let core = env.get_core().unwrap();
+    let api = API::get().unwrap();
+
+    let result = FlowBlur::new(
+        api,
+        core,
+        node.clone(),
+        &node,
+        node.clone(),
+        node.clone(),
+        None,
+        None,
+        Some(-1),
+        None,
+    );
+    let err = match result {
+        Ok(_) => panic!("expected constructor to fail for negative thscd1"),
+        Err(err) => err.to_string(),
+    };
+
+    assert_eq!(err, "FlowBlur: thscd1 must be non-negative.");
+}
+
+#[test]
+fn flow_blur_new_rejects_negative_thscd2() {
+    let env = blank_env().unwrap();
+    let (node, _) = env.get_output(0).unwrap();
+    let core = env.get_core().unwrap();
+    let api = API::get().unwrap();
+
+    let result = FlowBlur::new(
+        api,
+        core,
+        node.clone(),
+        &node,
+        node.clone(),
+        node.clone(),
+        None,
+        None,
+        None,
+        Some(-1),
+    );
+    let err = match result {
+        Ok(_) => panic!("expected constructor to fail for negative thscd2"),
+        Err(err) => err.to_string(),
+    };
+
+    assert_eq!(err, "FlowBlur: thscd2 must be non-negative.");
+}
+
+#[test]
 fn flow_blur_new_requires_super_props() {
     let env = blank_env().unwrap();
     let (node, _) = env.get_output(0).unwrap();

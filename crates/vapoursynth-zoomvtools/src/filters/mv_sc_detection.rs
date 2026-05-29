@@ -13,7 +13,10 @@ use vapoursynth::{
 
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
-    filters::{MVAnalysisData, mv_analyse::PROP_VECTORS},
+    filters::{
+        MVAnalysisData, mv_analyse::PROP_VECTORS,
+        validation_common::validate_non_negative_scene_thresholds,
+    },
 };
 use zoomvtools::filters::sc_detection::SCDetection as CoreSCDetection;
 
@@ -34,6 +37,7 @@ impl<'core> SCDetection<'core> {
         thscd2: Option<i64>,
     ) -> Result<Self> {
         let info = clip.info();
+        validate_non_negative_scene_thresholds(thscd1, thscd2, "SCDetection")?;
         let vectors_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
             &vectors,
             "SCDetection",
@@ -90,7 +94,7 @@ impl<'core> SCDetection<'core> {
 }
 
 #[inline]
-fn scene_change_prop_name(is_backward: bool) -> &'static str {
+const fn scene_change_prop_name(is_backward: bool) -> &'static str {
     if is_backward {
         "_SceneChangeNext"
     } else {

@@ -197,6 +197,23 @@ pub(crate) fn constant_super_resolution<'core>(
     }
 }
 
+pub(crate) fn validate_non_negative_scene_thresholds(
+    thscd1: Option<i64>,
+    thscd2: Option<i64>,
+    filter_name: &str,
+) -> Result<()> {
+    ensure!(
+        thscd1.is_none_or(|value| value >= 0),
+        "{filter_name}: thscd1 must be non-negative."
+    );
+    ensure!(
+        thscd2.is_none_or(|value| value >= 0),
+        "{filter_name}: thscd2 must be non-negative."
+    );
+
+    Ok(())
+}
+
 pub(crate) fn validate_vector_pair(
     mvbw_data: &MVAnalysisData,
     mvfw_data: &MVAnalysisData,
@@ -235,6 +252,10 @@ pub(crate) fn validate_vector_pair_direction_and_delta(
     Ok(())
 }
 
+#[allow(
+    dead_code,
+    reason = "kept for wrapper validation paths that are still migrating to shared helpers"
+)]
 pub(crate) fn validate_vector_pair_direction_and_ref_type(
     mvbw_data: &MVAnalysisData,
     mvfw_data: &MVAnalysisData,

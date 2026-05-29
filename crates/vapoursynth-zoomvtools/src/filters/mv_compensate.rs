@@ -3,7 +3,7 @@ mod tests;
 
 use std::{mem::size_of, num::NonZeroUsize};
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use vapoursynth::{
     api::API,
     core::CoreRef,
@@ -20,7 +20,10 @@ use crate::{
     filters::{
         MVAnalysisData,
         mv_analyse::PROP_VECTORS,
-        validation_common::{constant_super_resolution, read_super_clip_props},
+        validation_common::{
+            constant_super_resolution, read_super_clip_props,
+            validate_non_negative_scene_thresholds,
+        },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, SceneChangeBehavior},
     util::{Pixel, frame_planes_mut, frame_view_from_vs},
@@ -37,6 +40,10 @@ pub struct Compensate<'core> {
 }
 
 impl<'core> Compensate<'core> {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "constructor signature matches the VapourSynth registration boundary"
+    )]
     pub fn new(
         clip: Node<'core>,
         super_clip: Node<'core>,
@@ -50,6 +57,11 @@ impl<'core> Compensate<'core> {
         tff: Option<i64>,
     ) -> Result<Self> {
         let info = clip.info();
+        ensure!(
+            thsad.is_none_or(|value| value >= 0),
+            "Compensate: thsad must be non-negative."
+        );
+        validate_non_negative_scene_thresholds(thscd1, thscd2, "Compensate")?;
         let fields = fields.is_some_and(|value| value > 0);
         let tff = tff.map(|value| value > 0);
         let scene_change_behavior = match scbehavior {
@@ -152,6 +164,8 @@ impl<'core> Compensate<'core> {
             Property::Constant(resolution) => resolution,
             Property::Variable => bail!("Compensate: variable resolution not supported"),
         };
+        // SAFETY: the destination frame inherits format and resolution from validated input
+        // frames, so allocating an uninitialized output frame is sound here.
         let mut dest = unsafe {
             FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
         };
@@ -230,7 +244,7 @@ fn core_video_info<'core>(
     })
 }
 
-fn reference_frame_index(vectors_data: MVAnalysisData, n: usize) -> isize {
+const fn reference_frame_index(vectors_data: MVAnalysisData, n: usize) -> isize {
     if vectors_data.delta_frame > 0 {
         let offset = if vectors_data.is_backward { 1 } else { -1 } * vectors_data.delta_frame;
         n as isize + offset

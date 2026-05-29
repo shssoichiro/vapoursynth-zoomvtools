@@ -137,9 +137,13 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             NonZeroUsize::new(((first.width.get() + 15) / 16) * 16 * bytes_per_sample * 2)
                 .expect("cannot be zero");
 
+        // SAFETY: validated vector metadata guarantees chroma block widths stay non-zero after
+        // dividing by the chroma subsampling ratio.
         let blk_size_uv_x = unsafe {
             NonZeroUsize::new_unchecked(first.blk_size_x.get() / first.x_ratio_uv.get() as usize)
         };
+        // SAFETY: validated vector metadata guarantees chroma block heights stay non-zero after
+        // dividing by the chroma subsampling ratio.
         let blk_size_uv_y = unsafe {
             NonZeroUsize::new_unchecked(first.blk_size_y.get() / first.y_ratio_uv.get() as usize)
         };
@@ -214,26 +218,38 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         let blk_x = first.blk_x;
         let blk_y = first.blk_y;
         let width = first.width;
+        // SAFETY: validated clip geometry guarantees the chroma width is non-zero.
         let width_uv = unsafe { NonZeroUsize::new_unchecked(width.get() / x_ratio_uv_usize) };
         let height = first.height;
+        // SAFETY: validated clip geometry guarantees the chroma height is non-zero.
         let height_uv = unsafe { NonZeroUsize::new_unchecked(height.get() / y_ratio_uv_usize) };
         let overlap_x = first.overlap_x;
         let overlap_x_uv = overlap_x / x_ratio_uv_usize;
         let overlap_y = first.overlap_y;
         let overlap_y_uv = overlap_y / y_ratio_uv_usize;
         let blk_size_x = first.blk_size_x;
+        // SAFETY: validated vector metadata guarantees chroma block widths stay non-zero.
         let blk_size_x_uv =
             unsafe { NonZeroUsize::new_unchecked(blk_size_x.get() / x_ratio_uv_usize) };
         let blk_size_y = first.blk_size_y;
+        // SAFETY: validated vector metadata guarantees chroma block heights stay non-zero.
         let blk_size_y_uv =
             unsafe { NonZeroUsize::new_unchecked(blk_size_y.get() / y_ratio_uv_usize) };
+        // SAFETY: block geometry uses non-zero block counts and sizes, so the covered width is
+        // also non-zero.
         let width_b = unsafe {
             NonZeroUsize::new_unchecked(blk_x.get() * (blk_size_x.get() - overlap_x) + overlap_x)
         };
+        // SAFETY: the covered luma width is non-zero and validated subsampling keeps chroma width
+        // non-zero.
         let width_b_uv = unsafe { NonZeroUsize::new_unchecked(width_b.get() / x_ratio_uv_usize) };
+        // SAFETY: block geometry uses non-zero block counts and sizes, so the covered height is
+        // also non-zero.
         let height_b = unsafe {
             NonZeroUsize::new_unchecked(blk_y.get() * (blk_size_y.get() - overlap_y) + overlap_y)
         };
+        // SAFETY: the covered luma height is non-zero and validated subsampling keeps chroma
+        // height non-zero.
         let height_b_uv = unsafe { NonZeroUsize::new_unchecked(height_b.get() / y_ratio_uv_usize) };
         let log_pel = first.pel.log();
         let bits_per_sample = first.bits_per_sample;
@@ -443,39 +459,51 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             }
 
             match plane {
-                0 if self.limit < pixel_max => unsafe {
-                    (self.functions.limit_changes)(
-                        dest_plane.as_mut_ptr().cast(),
-                        output_strides_bytes.0,
-                        src_plane.as_ptr().cast(),
-                        source_strides_bytes.0,
-                        width,
-                        height,
-                        self.limit,
-                    );
-                },
-                1 if self.limit_chroma < pixel_max => unsafe {
-                    (self.functions.limit_changes)(
-                        dest_plane.as_mut_ptr().cast(),
-                        output_strides_bytes.1.expect("has chroma"),
-                        src_plane.as_ptr().cast(),
-                        source_strides_bytes.1.expect("has chroma"),
-                        width_uv,
-                        height_uv,
-                        self.limit_chroma,
-                    );
-                },
-                2 if self.limit_chroma < pixel_max => unsafe {
-                    (self.functions.limit_changes)(
-                        dest_plane.as_mut_ptr().cast(),
-                        output_strides_bytes.2.expect("has chroma"),
-                        src_plane.as_ptr().cast(),
-                        source_strides_bytes.2.expect("has chroma"),
-                        width_uv,
-                        height_uv,
-                        self.limit_chroma,
-                    );
-                },
+                0 if self.limit < pixel_max => {
+                    // SAFETY: source and destination cover the full luma plane, and the kernel was
+                    // selected for the current bit depth.
+                    unsafe {
+                        (self.functions.limit_changes)(
+                            dest_plane.as_mut_ptr().cast(),
+                            output_strides_bytes.0,
+                            src_plane.as_ptr().cast(),
+                            source_strides_bytes.0,
+                            width,
+                            height,
+                            self.limit,
+                        );
+                    }
+                }
+                1 if self.limit_chroma < pixel_max => {
+                    // SAFETY: source and destination cover the full U plane, and the kernel was
+                    // selected for the current bit depth.
+                    unsafe {
+                        (self.functions.limit_changes)(
+                            dest_plane.as_mut_ptr().cast(),
+                            output_strides_bytes.1.expect("has chroma"),
+                            src_plane.as_ptr().cast(),
+                            source_strides_bytes.1.expect("has chroma"),
+                            width_uv,
+                            height_uv,
+                            self.limit_chroma,
+                        );
+                    }
+                }
+                2 if self.limit_chroma < pixel_max => {
+                    // SAFETY: source and destination cover the full V plane, and the kernel was
+                    // selected for the current bit depth.
+                    unsafe {
+                        (self.functions.limit_changes)(
+                            dest_plane.as_mut_ptr().cast(),
+                            output_strides_bytes.2.expect("has chroma"),
+                            src_plane.as_ptr().cast(),
+                            source_strides_bytes.2.expect("has chroma"),
+                            width_uv,
+                            height_uv,
+                            self.limit_chroma,
+                        );
+                    }
+                }
                 _ => {}
             }
         }
@@ -603,6 +631,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                     .into_iter()
                     .map(|r| r.as_ptr().cast())
                     .collect::<Box<[_]>>();
+                // SAFETY: the destination block and all source/reference slices point to one full
+                // block, and the selected degrain kernel matches this plane's geometry.
                 unsafe {
                     if PLANE == 0 {
                         (self.functions.degrain)(
@@ -631,12 +661,15 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                 xx += blk_size_x.get();
 
                 if bx == blk_x - 1 && width > width_b {
+                    // SAFETY: guarded by `width > width_b`, so the uncovered width is non-zero.
+                    let uncovered_width =
+                        unsafe { NonZeroUsize::new_unchecked(width.get() - width_b.get()) };
                     vs_bitblt(
                         semisafe_get_mut(dest_plane, (dest_current_offset + width_b.get())..),
                         dest_stride_pixels,
                         semisafe_get(src_plane, (src_current_offset + width_b.get())..),
                         src_stride_pixels,
-                        unsafe { NonZeroUsize::new_unchecked(width.get() - width_b.get()) },
+                        uncovered_width,
                         blk_size_y,
                     );
                 }
@@ -646,13 +679,16 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             src_current_offset += blk_size_y.get() * src_stride_pixels.get();
 
             if by == blk_y - 1 && height > height_b {
+                // SAFETY: guarded by `height > height_b`, so the uncovered height is non-zero.
+                let uncovered_height =
+                    unsafe { NonZeroUsize::new_unchecked(height.get() - height_b.get()) };
                 vs_bitblt(
                     semisafe_get_mut(dest_plane, dest_current_offset..),
                     dest_stride_pixels,
                     semisafe_get(src_plane, src_current_offset..),
                     src_stride_pixels,
                     width,
-                    unsafe { NonZeroUsize::new_unchecked(height.get() - height_b.get()) },
+                    uncovered_height,
                 );
             }
         }
@@ -737,6 +773,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                     .map(|r| r.as_ptr().cast())
                     .collect::<Box<[_]>>();
 
+                // SAFETY: `temp_block` stores one filtered block, `dest_temp` has room at the
+                // computed overlap offset, and the selected kernels match this plane's geometry.
                 unsafe {
                     if PLANE == 0 {
                         (self.functions.degrain)(
@@ -796,6 +834,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                 (blk_size_y.get() - overlap_y) * self.dest_temp_stride_bytes.get();
         }
 
+        // SAFETY: `dest_temp` contains the accumulated padded block region and `dest_plane`
+        // covers the visible output plane; `to_pixels` matches the active bit depth.
         unsafe {
             (self.functions.to_pixels)(
                 dest_plane.as_mut_ptr().cast(),
@@ -809,23 +849,29 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         }
 
         if width > width_b {
+            // SAFETY: guarded by `width > width_b`, so the uncovered width is non-zero.
+            let uncovered_width =
+                unsafe { NonZeroUsize::new_unchecked(width.get() - width_b.get()) };
             vs_bitblt(
                 semisafe_get_mut(dest_plane, width_b.get()..),
                 dest_stride_pixels,
                 semisafe_get(src_plane, width_b.get()..),
                 src_stride_pixels,
-                unsafe { NonZeroUsize::new_unchecked(width.get() - width_b.get()) },
+                uncovered_width,
                 height_b,
             );
         }
         if height > height_b {
+            // SAFETY: guarded by `height > height_b`, so the uncovered height is non-zero.
+            let uncovered_height =
+                unsafe { NonZeroUsize::new_unchecked(height.get() - height_b.get()) };
             vs_bitblt(
                 semisafe_get_mut(dest_plane, (dest_stride_pixels.get() * height_b.get())..),
                 dest_stride_pixels,
                 semisafe_get(src_plane, (src_stride_pixels.get() * height_b.get())..),
                 src_stride_pixels,
                 width,
-                unsafe { NonZeroUsize::new_unchecked(height.get() - height_b.get()) },
+                uncovered_height,
             );
         }
     }
@@ -944,7 +990,8 @@ fn validate_super_geometry(
     Ok(())
 }
 
-fn pitch_to_bytes<T>(pitch_pixels: NonZeroUsize) -> NonZeroUsize {
+const fn pitch_to_bytes<T: Pixel>(pitch_pixels: NonZeroUsize) -> NonZeroUsize {
+    // SAFETY: `pitch_pixels` is non-zero and `Pixel` implementations are non-zero-sized.
     unsafe { NonZeroUsize::new_unchecked(pitch_pixels.get() * size_of::<T>()) }
 }
 
@@ -1053,7 +1100,8 @@ mod tests {
     fn fake_vectors(data: &MVAnalysisData, sad: i64) -> FakeGroupOfPlanes {
         let mut fake_gop = FakeGroupOfPlanes::new(data);
         fake_gop.validity = true;
-        for block in &mut fake_gop.planes[0].blocks {
+        let plane = fake_gop.planes.first_mut().expect("expected luma plane");
+        for block in &mut plane.blocks {
             block.vector = MotionVector { x: 0, y: 0, sad };
         }
         fake_gop
@@ -1136,15 +1184,14 @@ mod tests {
         let backward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, true);
         let forward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, false);
 
-        let err = match Degrain::<1>::new(
+        let Err(err) = Degrain::<1>::new(
             gray8_info(2, 2),
             3,
             super_info(2, 1, 1),
             SmallVec::from_vec(vec![backward, forward]),
             degrain_options(5),
-        ) {
-            Ok(_) => panic!("expected malformed super width to be rejected"),
-            Err(err) => err,
+        ) else {
+            panic!("expected malformed super width to be rejected");
         };
 
         assert_eq!(

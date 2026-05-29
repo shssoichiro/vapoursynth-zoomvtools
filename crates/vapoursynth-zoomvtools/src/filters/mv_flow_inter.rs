@@ -23,8 +23,8 @@ use crate::{
         MVAnalysisData,
         mv_analyse::PROP_VECTORS,
         validation_common::{
-            SuperClipProps, constant_super_resolution, validate_standard_input,
-            validate_vector_pair, validate_vector_super_geometry,
+            SuperClipProps, constant_super_resolution, validate_non_negative_scene_thresholds,
+            validate_standard_input, validate_vector_pair, validate_vector_super_geometry,
         },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
@@ -64,6 +64,7 @@ impl<'core> FlowInter<'core> {
         let time = time.unwrap_or(50.0);
         let ml = ml.unwrap_or(100.0);
         let blend = blend.is_none_or(|value| value > 0);
+        validate_non_negative_scene_thresholds(thscd1, thscd2, "FlowInter")?;
         let mut thscd1 = thscd1.map_or(MV_DEFAULT_SCD1, |value| value as u64);
         let mut thscd2 = thscd2.map_or(MV_DEFAULT_SCD2, |value| value as u64);
 
