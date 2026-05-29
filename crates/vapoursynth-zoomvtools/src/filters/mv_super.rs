@@ -12,15 +12,18 @@ use vapoursynth::{
     prelude::Property,
     video_info::Resolution,
 };
+use zoomvtools::{
+    filters::super_filter::{Super as CoreSuper, SuperOptions as CoreSuperOptions, SuperPelClip},
+    video::{
+        ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
+    },
+};
 
 use crate::{
-    mv_gof::MVGroupOfFrames,
-    mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
-    params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
-    util::{Pixel, plane_with_padding, plane_with_padding_mut},
+    mv_plane::{plane_height_luma, plane_width_luma},
+    params::{ReduceFilter, Subpel, SubpelMethod},
+    util::{Pixel, frame_planes_mut, frame_view_from_vs},
 };
-use semisafe::slice::get as semisafe_get;
-use semisafe::slice::get_mut as semisafe_get_mut;
 
 /// Get source clip and prepare special "super" clip with multilevel
 /// (hierarchical scaled) frames data. The super clip is used by both `MAnalyse`
@@ -86,6 +89,7 @@ pub struct Super<'core> {
     x_ratio_uv: NonZeroU8,
     y_ratio_uv: NonZeroU8,
     is_pelclip_padded: bool,
+    core: CoreSuper,
 }
 
 impl<'core> Super<'core> {
@@ -204,14 +208,24 @@ impl<'core> Super<'core> {
             (false, false)
         };
 
-        let mut super_width = width.saturating_add(2 * hpad);
-        // SAFETY: cannot return zero as long as `levels` is positive
-        let mut super_height = unsafe {
-            NonZeroUsize::new_unchecked(
-                plane_super_offset(false, height, levels, pel, vpad, super_width, y_ratio_uv)
-                    / super_width,
-            )
-        };
+        let core = CoreSuper::new(
+            core_video_info(video_info)?,
+            CoreSuperOptions {
+                hpad,
+                vpad,
+                pel,
+                levels,
+                chroma,
+                sharp,
+                rfilter,
+            },
+        )?;
+        let super_info = core.super_info();
+        levels = super_info.levels;
+        let mut super_width = NonZeroUsize::new(core.output_resolution().width)
+            .expect("core super width should be non-zero");
+        let mut super_height = NonZeroUsize::new(core.output_resolution().height)
+            .expect("core super height should be non-zero");
         if y_ratio_uv.get() == 2 && super_height.get() & 1 > 0 {
             super_height = super_height.saturating_add(1);
         }
@@ -237,6 +251,7 @@ impl<'core> Super<'core> {
             x_ratio_uv,
             y_ratio_uv,
             is_pelclip_padded,
+            core,
         })
     }
 
@@ -264,7 +279,7 @@ impl<'core> Super<'core> {
 
         // SAFETY: We write to the planes before returning
         let mut dest = unsafe {
-            let mut dest = FrameRefMut::new_uninitialized(
+            FrameRefMut::new_uninitialized(
                 core,
                 Some(&src),
                 self.format,
@@ -272,120 +287,80 @@ impl<'core> Super<'core> {
                     width: self.super_width.get(),
                     height: self.super_height.get(),
                 },
-            );
-            for plane in 0..self.format.plane_count() {
-                match self.format.bytes_per_sample() {
-                    1 => {
-                        plane_with_padding_mut(&mut dest, plane)
-                            .expect("Super: plane should exist but does not")
-                            .fill(0u8);
-                    }
-                    2 => {
-                        plane_with_padding_mut(&mut dest, plane)
-                            .expect("Super: plane should exist but does not")
-                            .fill(0u16);
-                    }
-                    _ => unreachable!(),
-                }
-            }
-            dest
+            )
         };
-
-        let bytes_per_sample = size_of::<T>();
-        let mode_yuv = if self.chroma {
-            MVPlaneSet::YUVPLANES
-        } else {
-            MVPlaneSet::YPLANE
-        };
-        // SAFETY: strides must be at least width and non-zero
-        let dest_pitch = (
-            // SAFETY: stride cannot be 0
-            unsafe { NonZeroUsize::new_unchecked(dest.stride(0) / size_of::<T>()) },
-            // SAFETY: stride cannot be 0
-            self.chroma
-                .then(|| unsafe { NonZeroUsize::new_unchecked(dest.stride(1) / size_of::<T>()) }),
-            // SAFETY: stride cannot be 0
-            self.chroma
-                .then(|| unsafe { NonZeroUsize::new_unchecked(dest.stride(2) / size_of::<T>()) }),
+        let plane_count = self.format.plane_count();
+        let src_view = frame_view_from_vs::<T>(&src, plane_count)?;
+        let output_pitch = (
+            NonZeroUsize::new(dest.stride(0) / size_of::<T>())
+                .expect("Super: Y destination stride must be non-zero"),
+            (plane_count > 1).then(|| {
+                NonZeroUsize::new(dest.stride(1) / size_of::<T>())
+                    .expect("Super: U destination stride must be non-zero")
+            }),
+            (plane_count > 2).then(|| {
+                NonZeroUsize::new(dest.stride(2) / size_of::<T>())
+                    .expect("Super: V destination stride must be non-zero")
+            }),
         );
-        let mut src_gof = MVGroupOfFrames::new(
-            self.levels,
-            self.width,
-            self.height,
-            self.pel,
-            self.hpad,
-            self.vpad,
-            mode_yuv,
-            self.x_ratio_uv,
-            self.y_ratio_uv,
-            // SAFETY: BPP can never be zero
-            unsafe { NonZeroU8::new_unchecked(self.format.bits_per_sample()) },
-            dest_pitch,
-            self.format.plane_count(),
-        )?;
-
-        for plane in 0..self.format.plane_count() {
-            if let Some(plane_ref) = semisafe_get_mut(&mut src_gof.frames, 0)
-                .planes
-                .get_mut(plane)
-            {
-                plane_ref.fill_plane(
-                    plane_with_padding::<T>(&src, plane)
-                        .expect("Super: source plane should exist but does not"),
-                    // SAFETY: stride must be at least width and non-zero
-                    unsafe { NonZeroUsize::new_unchecked(src.stride(plane) / bytes_per_sample) },
-                    plane_with_padding_mut(&mut dest, plane)
-                        .expect("Super: destination plane should exist but does not"),
-                );
-            }
-        }
-
-        let planes = [MVPlaneSet::YPLANE, MVPlaneSet::UPLANE, MVPlaneSet::VPLANE];
-        let mut dest_frame =
-            crate::util::frame_planes_mut::<T>(&mut dest, self.format.plane_count())?;
-        src_gof.reduce::<T>(mode_yuv, self.rfilter, &mut dest_frame);
-        src_gof.pad::<T>(mode_yuv, &mut dest_frame);
-
-        if let Some(pel_clip) = src_pel.as_ref() {
-            let src_frames = semisafe_get_mut(&mut src_gof.frames, 0);
-
-            for plane in 0..self.format.plane_count() {
-                let src_pel = plane_with_padding::<T>(pel_clip, plane)
-                    .expect("Super: pelclip plane should exist but does not");
-                // SAFETY: stride must be at least width and non-zero
-                let src_pel_pitch = unsafe {
-                    NonZeroUsize::new_unchecked(pel_clip.stride(plane) / bytes_per_sample)
-                };
-                let src_plane = semisafe_get_mut(&mut src_frames.planes, plane);
-                if !(mode_yuv & *semisafe_get(&planes, plane)).is_empty() {
-                    src_plane.refine_ext(
-                        src_pel,
-                        src_pel_pitch,
-                        self.is_pelclip_padded,
-                        plane_with_padding_mut(&mut dest, plane)
-                            .expect("Super: destination plane should exist but does not"),
-                    );
-                }
-            }
-        } else {
-            let mut dest_frame =
-                crate::util::frame_planes_mut::<T>(&mut dest, self.format.plane_count())?;
-            src_gof.refine::<T>(mode_yuv, self.sharp, &mut dest_frame);
-        }
+        let pel_view = src_pel
+            .as_ref()
+            .map(|pel_clip| frame_view_from_vs::<T>(pel_clip, plane_count))
+            .transpose()?;
+        let pel_clip = pel_view.as_ref().map(|frame| SuperPelClip {
+            frame,
+            is_padded: self.is_pelclip_padded,
+        });
+        let mut output_planes = frame_planes_mut::<T>(&mut dest, plane_count)?;
+        self.core
+            .render_frame(&src_view, pel_clip, &mut output_planes, output_pitch)?;
 
         if n == 0 {
             // Set properties for the first frame
             let mut props = dest.props_mut();
-            props.set_int("Super_height", self.height.get() as i64)?;
-            props.set_int("Super_hpad", self.hpad as i64)?;
-            props.set_int("Super_vpad", self.vpad as i64)?;
-            props.set_int("Super_pel", u8::from(self.pel) as i64)?;
-            props.set_int("Super_modeyuv", mode_yuv.bits() as i64)?;
-            props.set_int("Super_levels", self.levels as i64)?;
+            let super_info = self.core.super_info();
+            props.set_int("Super_height", super_info.height.get() as i64)?;
+            props.set_int("Super_hpad", super_info.hpad as i64)?;
+            props.set_int("Super_vpad", super_info.vpad as i64)?;
+            props.set_int("Super_pel", u8::from(super_info.pel) as i64)?;
+            props.set_int("Super_modeyuv", super_info.mode_yuv.bits() as i64)?;
+            props.set_int("Super_levels", super_info.levels as i64)?;
         }
 
         Ok(dest.into())
     }
+}
+
+fn core_video_info<'core>(
+    info: vapoursynth::video_info::VideoInfo<'core>,
+) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        Property::Variable => bail!("Super: variable resolution input clips are not supported"),
+        Property::Constant(resolution) => resolution,
+    };
+    let format = info.format;
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family: match format.color_family() {
+                ColorFamily::Gray => CoreColorFamily::Gray,
+                ColorFamily::YUV => CoreColorFamily::Yuv,
+                _ => bail!("Super: input clip must be GRAY, 420, 422, 440, or 444"),
+            },
+            sample_type: CoreSampleType::Integer,
+            bits_per_sample: NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: CoreResolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
 }
 
 impl<'core> Filter<'core> for Super<'core> {

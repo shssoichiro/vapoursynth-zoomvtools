@@ -1,22 +1,22 @@
-#![allow(warnings, reason = "not yet implemented")]
-
 #[cfg(test)]
 mod tests;
 
-use std::{
-    mem::size_of,
-    num::{NonZeroU8, NonZeroUsize},
-};
+use std::num::NonZeroU8;
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
     frame::{FrameRef, FrameRefMut},
-    map::OwnedMap,
     node::Node,
     plugins::{Filter, FrameContext},
     prelude::{API, Property},
-    video_info::{Framerate, VideoInfo},
+    video_info::VideoInfo,
+};
+use zoomvtools::{
+    filters::block_fps::{BlockFPS as CoreBlockFPS, BlockFPSOptions},
+    video::{
+        ColorFamily as CoreColorFamily, Resolution as CoreResolution, SampleType as CoreSampleType,
+    },
 };
 
 use crate::{
@@ -29,29 +29,79 @@ use crate::{
         },
         mv_analyse::PROP_VECTORS,
         validation_common::{
-            SuperClipProps, constant_super_resolution, read_super_clip_props,
-            validate_standard_input, validate_vector_super_geometry,
+            constant_super_resolution, read_super_clip_props, validate_standard_input,
         },
     },
-    mv_gof::MVGroupOfFrames,
-    mv_plane::MVPlane,
-    overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
-    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, MVPlaneSet, Subpel},
-    resize::SimpleResize,
-    util::{
-        FrameWindow, Pixel, blend_plane, check_and_pad_mask_small, frame_window,
-        make_sad_mask_time, make_vector_occlusion_mask_time, median, plane_with_padding,
-        plane_with_padding_mut,
-    },
+    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
+    util::{FrameWindow, Pixel, frame_planes_mut, frame_view_from_vs, frame_window},
 };
-use semisafe::slice::get as semisafe_get;
-use semisafe::slice::get_mut as semisafe_get_mut;
 
-use super::mv_flow_shared::build_flow_vector_geometry;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RenderPath {
+    Copy {
+        frame: usize,
+    },
+    Interpolate {
+        current: usize,
+        reference: usize,
+        time256: i32,
+    },
+    FallbackCopy {
+        frame: usize,
+    },
+    FallbackBlend {
+        current: usize,
+        reference: usize,
+        time256: i32,
+    },
+}
 
-struct BlockFPSFunctions {
-    overlaps: [OverlapsFn; 3],
-    to_pixels: ToPixelsFn,
+pub(crate) fn select_render_path(
+    window: FrameWindow,
+    source_num_frames: usize,
+    blend: bool,
+    vectors_usable: bool,
+) -> RenderPath {
+    let last_source = source_num_frames.saturating_sub(1);
+    let current = window.nleft.min(last_source);
+    let reference = window.nright.min(last_source);
+
+    if window.time256 == 0 {
+        return RenderPath::Copy { frame: current };
+    }
+    if window.time256 == 256 {
+        return RenderPath::Copy { frame: reference };
+    }
+
+    let in_range = window.nleft < source_num_frames && window.nright < source_num_frames;
+    if in_range && vectors_usable {
+        return RenderPath::Interpolate {
+            current: window.nleft,
+            reference: window.nright,
+            time256: window.time256,
+        };
+    }
+
+    if blend {
+        RenderPath::FallbackBlend {
+            current,
+            reference,
+            time256: window.time256,
+        }
+    } else {
+        RenderPath::FallbackCopy { frame: current }
+    }
+}
+
+pub(crate) fn requires_vector_lookup(
+    window: FrameWindow,
+    source_num_frames: usize,
+    _blend: bool,
+) -> bool {
+    window.time256 != 0
+        && window.time256 != 256
+        && window.nleft < source_num_frames
+        && window.nright < source_num_frames
 }
 
 pub struct BlockFPS<'core> {
@@ -63,169 +113,12 @@ pub struct BlockFPS<'core> {
     mvfw: Node<'core>,
     mvbw_data: MVAnalysisData,
     mvfw_data: MVAnalysisData,
-    mode: u8,
-    ml: f64,
     blend: bool,
     thscd1: u64,
     thscd2: u64,
-    super_hpad: usize,
-    super_vpad: usize,
-    super_pel: Subpel,
-    super_mode_yuv: MVPlaneSet,
-    super_levels: usize,
-    blk_x_padded: NonZeroUsize,
-    blk_y_padded: NonZeroUsize,
-    width_padded: NonZeroUsize,
-    height_padded: NonZeroUsize,
-    width_padded_uv: NonZeroUsize,
-    height_padded_uv: NonZeroUsize,
-    width_uv: NonZeroUsize,
-    height_uv: NonZeroUsize,
-    v_pitch_y: NonZeroUsize,
-    v_pitch_uv: NonZeroUsize,
-    upsizer: SimpleResize,
-    upsizer_uv: Option<SimpleResize>,
-    over_wins: Option<OverlapWindows>,
-    over_wins_uv: Option<OverlapWindows>,
-    dst_temp_pitch_bytes: NonZeroUsize,
-    dst_temp_pitch_bytes_uv: NonZeroUsize,
-    blk_pitch_bytes: NonZeroUsize,
     fa: u64,
     fb: u64,
-    functions: BlockFPSFunctions,
-}
-
-fn select_functions(
-    blk_size_x: NonZeroUsize,
-    blk_size_y: NonZeroUsize,
-    blk_size_uv_x: NonZeroUsize,
-    blk_size_uv_y: NonZeroUsize,
-    bits_per_sample: NonZeroU8,
-) -> BlockFPSFunctions {
-    if bits_per_sample.get() == 8 {
-        BlockFPSFunctions {
-            overlaps: [
-                select_overlaps::<u8>(blk_size_x, blk_size_y),
-                select_overlaps::<u8>(blk_size_uv_x, blk_size_uv_y),
-                select_overlaps::<u8>(blk_size_uv_x, blk_size_uv_y),
-            ],
-            to_pixels: select_to_pixels::<u8>(),
-        }
-    } else {
-        BlockFPSFunctions {
-            overlaps: [
-                select_overlaps::<u16>(blk_size_x, blk_size_y),
-                select_overlaps::<u16>(blk_size_uv_x, blk_size_uv_y),
-                select_overlaps::<u16>(blk_size_uv_x, blk_size_uv_y),
-            ],
-            to_pixels: select_to_pixels::<u16>(),
-        }
-    }
-}
-
-fn mult_masks(
-    small_mask_f: &[u8],
-    small_mask_b: &[u8],
-    small_mask_o: &mut [u8],
-    blk_x: usize,
-    blk_y: usize,
-) {
-    for y in 0..blk_y {
-        for x in 0..blk_x {
-            let idx = y * blk_x + x;
-            *semisafe_get_mut(small_mask_o, idx) = ((*semisafe_get(small_mask_f, idx) as u16
-                * *semisafe_get(small_mask_b, idx) as u16)
-                / 255) as u8;
-        }
-    }
-}
-
-#[expect(clippy::too_many_arguments, reason = "port C ResultBlock signature")]
-fn result_block<T: Pixel>(
-    dst: &mut [T],
-    dst_stride: usize,
-    mcb: &[T],
-    mcb_stride: usize,
-    mcf: &[T],
-    mcf_stride: usize,
-    ref_plane: &[T],
-    ref_stride: usize,
-    src_plane: &[T],
-    src_stride: usize,
-    mask_b: &[u8],
-    mask_stride: usize,
-    mask_f: &[u8],
-    mask_occ: &[u8],
-    blk_size_x: usize,
-    blk_size_y: usize,
-    time256: i32,
-    mode: u8,
-    bits_per_sample: u8,
-) {
-    for y in 0..blk_size_y {
-        for x in 0..blk_size_x {
-            let dst_idx = y * dst_stride + x;
-            let mcb_idx = y * mcb_stride + x;
-            let mcf_idx = y * mcf_stride + x;
-            let ref_idx = y * ref_stride + x;
-            let src_idx = y * src_stride + x;
-            let mask_idx = y * mask_stride + x;
-
-            let mcb_val = <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(mcb, mcb_idx));
-            let mcf_val = <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(mcf, mcf_idx));
-
-            let value = match mode {
-                0 => (mcb_val * time256 as u32 + mcf_val * (256 - time256) as u32) >> 8,
-                1 => {
-                    let mca = (mcb_val * time256 as u32 + mcf_val * (256 - time256) as u32) >> 8;
-                    let ref_val =
-                        <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(ref_plane, ref_idx));
-                    let src_val =
-                        <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(src_plane, src_idx));
-                    median(ref_val, src_val, mca)
-                }
-                2 => {
-                    let avg = (<T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
-                        ref_plane, ref_idx,
-                    )) * time256 as u32
-                        + <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
-                            src_plane, src_idx,
-                        )) * (256 - time256) as u32)
-                        >> 8;
-                    median(avg, mcb_val, mcf_val)
-                }
-                3 | 6 => {
-                    let mb = *semisafe_get(mask_b, mask_idx) as u32;
-                    let mf = *semisafe_get(mask_f, mask_idx) as u32;
-                    ((((mb * mcf_val + (255 - mb) * mcb_val + 255) >> 8) * time256 as u32)
-                        + (((mf * mcb_val + (255 - mf) * mcf_val + 255) >> 8)
-                            * (256 - time256) as u32))
-                        >> 8
-                }
-                4 | 7 => {
-                    let mb = *semisafe_get(mask_b, mask_idx) as u32;
-                    let mf = *semisafe_get(mask_f, mask_idx) as u32;
-                    let occ = *semisafe_get(mask_occ, mask_idx) as u32;
-                    let f = (mf * mcb_val + (255 - mf) * mcf_val + 255) >> 8;
-                    let b = (mb * mcf_val + (255 - mb) * mcb_val + 255) >> 8;
-                    let avg = (<T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
-                        ref_plane, ref_idx,
-                    )) * time256 as u32
-                        + <T as num_traits::AsPrimitive<u32>>::as_(*semisafe_get(
-                            src_plane, src_idx,
-                        )) * (256 - time256) as u32
-                        + 255)
-                        >> 8;
-                    let m = (b * time256 as u32 + f * (256 - time256) as u32) >> 8;
-                    (avg * occ + m * (255 - occ) + 255) >> 8
-                }
-                5 | 8 => (*semisafe_get(mask_occ, mask_idx) as u32) << (bits_per_sample - 8),
-                _ => unreachable!("mode validated in constructor"),
-            };
-
-            *semisafe_get_mut(dst, dst_idx) = T::from_u32_or_max_value(value);
-        }
-    }
+    core: CoreBlockFPS,
 }
 
 impl<'core> BlockFPS<'core> {
@@ -254,25 +147,17 @@ impl<'core> BlockFPS<'core> {
         );
 
         let super_props = read_super_clip_props(&super_clip, "BlockFPS")?;
-        let super_height = super_props.height;
-        let super_hpad = super_props.hpad;
-        let super_vpad = super_props.vpad;
-        let super_pel = super_props.pel;
-        let super_mode_yuv = super_props.mode_yuv;
-        let super_levels = super_props.levels;
         let mvbw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
             &mvbw, "BlockFPS", "mvbw",
         )?;
         let mvfw_data = crate::filters::mv_analyse::read_mv_analysis_data_from_vector_clip(
             &mvfw, "BlockFPS", "mvfw",
         )?;
-
         validate_fps_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "BlockFPS")?;
 
         let mut info = clip.info();
         let source_num_frames = info.num_frames;
-        let format = info.format;
-        let resolution = validate_standard_input(info, "BlockFPS")?;
+        validate_standard_input(info, "BlockFPS")?;
 
         let source_fps = match info.framerate {
             Property::Constant(framerate)
@@ -294,79 +179,20 @@ impl<'core> BlockFPS<'core> {
             den.unwrap_or(1),
             "BlockFPS",
         )?;
-
         info.framerate = Property::Constant(timing.framerate);
         info.num_frames = timing.num_frames;
-        let fa = timing.fa;
-        let fb = timing.fb;
 
-        ensure!(
-            mvbw_data.width.get() == resolution.width
-                && mvbw_data.height.get() == resolution.height,
-            "BlockFPS: wrong source or super clip frame size."
-        );
-
-        let super_resolution = constant_super_resolution(&super_clip, "BlockFPS")?;
-        let super_geometry_props =
-            SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
-        validate_vector_super_geometry(
-            &mvbw_data,
-            &super_geometry_props,
-            super_resolution.width,
-            Some((resolution.width, resolution.height)),
-            "BlockFPS",
+        let core = CoreBlockFPS::new(
+            core_video_info(info, "BlockFPS")?,
+            core_resolution(constant_super_resolution(&super_clip, "BlockFPS")?),
+            super_props.into(),
+            mvbw_data,
+            mvfw_data,
+            BlockFPSOptions {
+                mode: u8::try_from(mode).expect("mode range already validated"),
+                ml,
+            },
         )?;
-
-        let x_ratio_uv = NonZeroUsize::from(mvbw_data.x_ratio_uv);
-        let y_ratio_uv = NonZeroUsize::from(mvbw_data.y_ratio_uv);
-        let geometry = build_flow_vector_geometry(
-            &mvbw_data,
-            super_mode_yuv.contains(MVPlaneSet::UVPLANES),
-            "BlockFPS",
-        )?;
-
-        let blk_size_uv_x = NonZeroUsize::new(mvbw_data.blk_size_x.get() / x_ratio_uv.get())
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let blk_size_uv_y = NonZeroUsize::new(mvbw_data.blk_size_y.get() / y_ratio_uv.get())
-            .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let (over_wins, over_wins_uv) = if mvbw_data.overlap_x > 0 || mvbw_data.overlap_y > 0 {
-            let over_wins = Some(OverlapWindows::new(
-                mvbw_data.blk_size_x,
-                mvbw_data.blk_size_y,
-                mvbw_data.overlap_x,
-                mvbw_data.overlap_y,
-            ));
-            let over_wins_uv = super_mode_yuv.contains(MVPlaneSet::UVPLANES).then(|| {
-                OverlapWindows::new(
-                    blk_size_uv_x,
-                    blk_size_uv_y,
-                    mvbw_data.overlap_x / x_ratio_uv.get(),
-                    mvbw_data.overlap_y / y_ratio_uv.get(),
-                )
-            });
-            (over_wins, over_wins_uv)
-        } else {
-            (None, None)
-        };
-
-        let bytes_per_sample = format.bytes_per_sample() as usize;
-        let dst_temp_pitch_bytes =
-            NonZeroUsize::new(((mvbw_data.width.get() + 15) / 16) * 16 * bytes_per_sample * 2)
-                .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let dst_temp_pitch_bytes_uv = NonZeroUsize::new(
-            (((mvbw_data.width.get() / x_ratio_uv.get()) + 15) / 16) * 16 * bytes_per_sample * 2,
-        )
-        .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let blk_pitch_bytes =
-            NonZeroUsize::new(((mvbw_data.blk_size_x.get() + 15) & !15) * bytes_per_sample)
-                .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let functions = select_functions(
-            mvbw_data.blk_size_x,
-            mvbw_data.blk_size_y,
-            blk_size_uv_x,
-            blk_size_uv_y,
-            mvbw_data.bits_per_sample,
-        );
 
         Ok(Self {
             node: clip,
@@ -377,350 +203,13 @@ impl<'core> BlockFPS<'core> {
             mvfw,
             mvbw_data,
             mvfw_data,
-            mode: u8::try_from(mode).expect("mode range already validated"),
-            ml,
             blend,
             thscd1,
             thscd2,
-            super_hpad,
-            super_vpad,
-            super_pel,
-            super_mode_yuv,
-            super_levels,
-            blk_x_padded: geometry.blk_x_padded,
-            blk_y_padded: geometry.blk_y_padded,
-            width_padded: geometry.width_padded,
-            height_padded: geometry.height_padded,
-            width_padded_uv: geometry.width_padded_uv,
-            height_padded_uv: geometry.height_padded_uv,
-            width_uv: geometry.width_uv,
-            height_uv: geometry.height_uv,
-            v_pitch_y: geometry.vector_pitch,
-            v_pitch_uv: geometry.vector_pitch_uv,
-            upsizer: geometry.upsizer,
-            upsizer_uv: geometry.upsizer_uv,
-            over_wins,
-            over_wins_uv,
-            dst_temp_pitch_bytes,
-            dst_temp_pitch_bytes_uv,
-            blk_pitch_bytes,
-            fa,
-            fb,
-            functions,
+            fa: timing.fa,
+            fb: timing.fb,
+            core,
         })
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "block loop needs all data slices"
-    )]
-    fn plane_loop_no_overlap<T: Pixel, const PLANE: usize>(
-        &self,
-        dst_plane: &mut [T],
-        dst_stride: usize,
-        src_plane_data: &[T],
-        src_origin: usize,
-        src_pitch: usize,
-        src_mv_plane: &MVPlane,
-        ref_plane_data: &[T],
-        ref_origin: usize,
-        ref_pitch: usize,
-        ref_mv_plane: &MVPlane,
-        mask_b: &[u8],
-        mask_f: &[u8],
-        mask_occ: &[u8],
-        time256: i32,
-        fgop_b: &FakeGroupOfPlanes,
-        fgop_f: &FakeGroupOfPlanes,
-    ) {
-        let x_ratio = if PLANE == 0 {
-            1
-        } else {
-            self.mvbw_data.x_ratio_uv.get() as i32
-        };
-        let y_ratio = if PLANE == 0 {
-            1
-        } else {
-            self.mvbw_data.y_ratio_uv.get() as i32
-        };
-        let width = if PLANE == 0 {
-            self.mvbw_data.width.get()
-        } else {
-            self.width_uv.get()
-        };
-        let height = if PLANE == 0 {
-            self.mvbw_data.height.get()
-        } else {
-            self.height_uv.get()
-        };
-        let blk_size_x = if PLANE == 0 {
-            self.mvbw_data.blk_size_x.get()
-        } else {
-            self.mvbw_data.blk_size_x.get() / self.mvbw_data.x_ratio_uv.get() as usize
-        };
-        let blk_size_y = if PLANE == 0 {
-            self.mvbw_data.blk_size_y.get()
-        } else {
-            self.mvbw_data.blk_size_y.get() / self.mvbw_data.y_ratio_uv.get() as usize
-        };
-        let mask_pitch = if PLANE == 0 {
-            self.v_pitch_y.get()
-        } else {
-            self.v_pitch_uv.get()
-        };
-
-        let blocks = self.mvbw_data.blk_x.get() * self.mvbw_data.blk_y.get();
-        let mut dst_offset = 0;
-        let mut src_offset = src_origin;
-        let mut ref_offset = ref_origin;
-        let mut mask_offset = 0;
-
-        for i in 0..blocks {
-            let block_b = fgop_b.get_block(0, i);
-            let block_f = fgop_f.get_block(0, i);
-
-            let mcb_offset = ref_mv_plane.get_pix_offset(
-                (block_b.x * self.super_pel as i32 + ((block_b.vector.x * (256 - time256)) >> 8))
-                    / x_ratio,
-                (block_b.y * self.super_pel as i32 + ((block_b.vector.y * (256 - time256)) >> 8))
-                    / y_ratio,
-            );
-            let mcf_offset = src_mv_plane.get_pix_offset(
-                (block_f.x * self.super_pel as i32 + ((block_f.vector.x * time256) >> 8)) / x_ratio,
-                (block_f.y * self.super_pel as i32 + ((block_f.vector.y * time256) >> 8)) / y_ratio,
-            );
-
-            result_block(
-                semisafe_get_mut(dst_plane, dst_offset..),
-                dst_stride,
-                semisafe_get(ref_plane_data, mcb_offset..),
-                ref_pitch,
-                semisafe_get(src_plane_data, mcf_offset..),
-                src_pitch,
-                semisafe_get(ref_plane_data, ref_offset..),
-                ref_pitch,
-                semisafe_get(src_plane_data, src_offset..),
-                src_pitch,
-                semisafe_get(mask_b, mask_offset..),
-                mask_pitch,
-                semisafe_get(mask_f, mask_offset..),
-                semisafe_get(mask_occ, mask_offset..),
-                blk_size_x,
-                blk_size_y,
-                time256,
-                self.mode,
-                self.mvbw_data.bits_per_sample.get(),
-            );
-
-            dst_offset += blk_size_x;
-            ref_offset += blk_size_x;
-            src_offset += blk_size_x;
-            mask_offset += blk_size_x;
-
-            if (i + 1) % self.mvbw_data.blk_x.get() == 0 {
-                blend_plane(
-                    semisafe_get_mut(dst_plane, dst_offset..),
-                    semisafe_get(src_plane_data, src_offset..),
-                    semisafe_get(ref_plane_data, ref_offset..),
-                    dst_stride,
-                    src_pitch,
-                    ref_pitch,
-                    width - blk_size_x * self.mvbw_data.blk_x.get(),
-                    blk_size_y,
-                    time256,
-                );
-
-                dst_offset += blk_size_y * dst_stride - blk_size_x * self.mvbw_data.blk_x.get();
-                ref_offset += blk_size_y * ref_pitch - blk_size_x * self.mvbw_data.blk_x.get();
-                src_offset += blk_size_y * src_pitch - blk_size_x * self.mvbw_data.blk_x.get();
-                mask_offset += blk_size_y * mask_pitch - blk_size_x * self.mvbw_data.blk_x.get();
-            }
-        }
-
-        blend_plane(
-            semisafe_get_mut(dst_plane, dst_offset..),
-            semisafe_get(src_plane_data, src_offset..),
-            semisafe_get(ref_plane_data, ref_offset..),
-            dst_stride,
-            src_pitch,
-            ref_pitch,
-            width,
-            height - blk_size_y * self.mvbw_data.blk_y.get(),
-            time256,
-        );
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "overlap path needs full C parity state"
-    )]
-    fn plane_loop_overlap<T: Pixel, const PLANE: usize>(
-        &self,
-        dst_plane: &mut [T],
-        dst_stride_bytes: NonZeroUsize,
-        src_plane_data: &[T],
-        src_origin: usize,
-        src_mv_plane: &MVPlane,
-        ref_plane_data: &[T],
-        ref_origin: usize,
-        ref_mv_plane: &MVPlane,
-        mask_b: &[u8],
-        mask_f: &[u8],
-        mask_occ: &[u8],
-        time256: i32,
-        fgop_b: &FakeGroupOfPlanes,
-        fgop_f: &FakeGroupOfPlanes,
-        width_b: NonZeroUsize,
-        height_b: NonZeroUsize,
-    ) {
-        let x_ratio = if PLANE == 0 {
-            1
-        } else {
-            self.mvbw_data.x_ratio_uv.get() as i32
-        };
-        let y_ratio = if PLANE == 0 {
-            1
-        } else {
-            self.mvbw_data.y_ratio_uv.get() as i32
-        };
-        let overlap_x = if PLANE == 0 {
-            self.mvbw_data.overlap_x
-        } else {
-            self.mvbw_data.overlap_x / self.mvbw_data.x_ratio_uv.get() as usize
-        };
-        let overlap_y = if PLANE == 0 {
-            self.mvbw_data.overlap_y
-        } else {
-            self.mvbw_data.overlap_y / self.mvbw_data.y_ratio_uv.get() as usize
-        };
-        let blk_size_x = if PLANE == 0 {
-            self.mvbw_data.blk_size_x.get()
-        } else {
-            self.mvbw_data.blk_size_x.get() / self.mvbw_data.x_ratio_uv.get() as usize
-        };
-        let blk_size_y = if PLANE == 0 {
-            self.mvbw_data.blk_size_y.get()
-        } else {
-            self.mvbw_data.blk_size_y.get() / self.mvbw_data.y_ratio_uv.get() as usize
-        };
-        let src_pitch = src_mv_plane.stride.get();
-        let ref_pitch = ref_mv_plane.stride.get();
-        let mask_pitch = if PLANE == 0 {
-            self.v_pitch_y.get()
-        } else {
-            self.v_pitch_uv.get()
-        };
-        let dst_temp_stride_bytes = if PLANE == 0 {
-            self.dst_temp_pitch_bytes
-        } else {
-            self.dst_temp_pitch_bytes_uv
-        };
-
-        let mut dst_temp = vec![0u8; height_b.get() * dst_temp_stride_bytes.get()];
-        let mut tmp_block =
-            vec![T::default(); self.blk_pitch_bytes.get() / size_of::<T>() * blk_size_y];
-
-        let over_wins = if PLANE == 0 {
-            self.over_wins.as_ref()
-        } else {
-            self.over_wins_uv.as_ref()
-        }
-        .expect("overlap windows available when overlap path active");
-
-        let mut dst_temp_offset_bytes = 0;
-        let mut src_offset = src_origin;
-        let mut ref_offset = ref_origin;
-        let mut mask_offset = 0;
-        for by in 0..self.mvbw_data.blk_y.get() {
-            let wby =
-                ((by + self.mvbw_data.blk_y.get() - 3) / (self.mvbw_data.blk_y.get() - 2)) * 3;
-            let mut wbx = 0;
-            let mut xx = 0;
-
-            for bx in 0..self.mvbw_data.blk_x.get() {
-                wbx = if bx == self.mvbw_data.blk_x.get() - 1 {
-                    2
-                } else {
-                    wbx
-                };
-                let win_over = over_wins.get_window(wby + wbx);
-                let i = by * self.mvbw_data.blk_x.get() + bx;
-                let block_b = fgop_b.get_block(0, i);
-                let block_f = fgop_f.get_block(0, i);
-
-                let mcb_offset = ref_mv_plane.get_pix_offset(
-                    (block_b.x * self.super_pel as i32
-                        + ((block_b.vector.x * (256 - time256)) >> 8))
-                        / x_ratio,
-                    (block_b.y * self.super_pel as i32
-                        + ((block_b.vector.y * (256 - time256)) >> 8))
-                        / y_ratio,
-                );
-                let mcf_offset = src_mv_plane.get_pix_offset(
-                    (block_f.x * self.super_pel as i32 + ((block_f.vector.x * time256) >> 8))
-                        / x_ratio,
-                    (block_f.y * self.super_pel as i32 + ((block_f.vector.y * time256) >> 8))
-                        / y_ratio,
-                );
-
-                result_block(
-                    &mut tmp_block,
-                    self.blk_pitch_bytes.get() / size_of::<T>(),
-                    semisafe_get(ref_plane_data, mcb_offset..),
-                    ref_pitch,
-                    semisafe_get(src_plane_data, mcf_offset..),
-                    src_pitch,
-                    semisafe_get(ref_plane_data, ref_offset + xx..),
-                    ref_pitch,
-                    semisafe_get(src_plane_data, src_offset + xx..),
-                    src_pitch,
-                    semisafe_get(mask_b, mask_offset + xx..),
-                    mask_pitch,
-                    semisafe_get(mask_f, mask_offset + xx..),
-                    semisafe_get(mask_occ, mask_offset + xx..),
-                    blk_size_x,
-                    blk_size_y,
-                    time256,
-                    self.mode,
-                    self.mvbw_data.bits_per_sample.get(),
-                );
-
-                unsafe {
-                    (self.functions.overlaps[PLANE])(
-                        semisafe_get_mut(
-                            &mut dst_temp,
-                            (dst_temp_offset_bytes + xx * size_of::<T>() * 2)..,
-                        )
-                        .as_mut_ptr(),
-                        dst_temp_stride_bytes,
-                        tmp_block.as_ptr().cast(),
-                        self.blk_pitch_bytes,
-                        win_over.as_ptr(),
-                        NonZeroUsize::new(blk_size_x).expect("non-zero block width"),
-                    );
-                }
-
-                xx += blk_size_x - overlap_x;
-                wbx = 1;
-            }
-
-            dst_temp_offset_bytes += dst_temp_stride_bytes.get() * (blk_size_y - overlap_y);
-            src_offset += src_pitch * (blk_size_y - overlap_y);
-            ref_offset += ref_pitch * (blk_size_y - overlap_y);
-            mask_offset += mask_pitch * (blk_size_y - overlap_y);
-        }
-
-        unsafe {
-            (self.functions.to_pixels)(
-                dst_plane.as_mut_ptr().cast(),
-                dst_stride_bytes,
-                dst_temp.as_ptr(),
-                dst_temp_stride_bytes,
-                width_b,
-                height_b,
-                self.mvbw_data.bits_per_sample,
-            );
-        }
     }
 
     #[cfg_attr(
@@ -736,38 +225,47 @@ impl<'core> BlockFPS<'core> {
         let off = usize::try_from(self.mvbw_data.delta_frame)
             .expect("delta_frame validated to be positive in constructor");
         let window = frame_window(n, self.fa, self.fb, off);
-        let last_source = self.source_num_frames.saturating_sub(1);
-        let left_clamped = window.nleft.min(last_source);
-        let right_clamped = window.nright.min(last_source);
 
-        if window.time256 == 0 {
-            let src = self
-                .node
-                .get_frame_filter(context, left_clamped)
-                .expect("frame is present");
-            return copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS");
+        if !requires_vector_lookup(window, self.source_num_frames, self.blend) {
+            return match select_render_path(window, self.source_num_frames, self.blend, false) {
+                RenderPath::Copy { frame } | RenderPath::FallbackCopy { frame } => {
+                    let src = self
+                        .node
+                        .get_frame_filter(context, frame)
+                        .expect("frame is present");
+                    copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS")
+                }
+                RenderPath::FallbackBlend {
+                    current,
+                    reference,
+                    time256,
+                } => {
+                    let src = self
+                        .node
+                        .get_frame_filter(context, current)
+                        .expect("frame is present");
+                    let reference = self
+                        .node
+                        .get_frame_filter(context, reference)
+                        .expect("frame is present");
+                    blended_fallback::<T>(core, &src, &reference, self.info, "BlockFPS", time256)
+                }
+                RenderPath::Interpolate { .. } => {
+                    unreachable!("vector lookup required for interpolate path")
+                }
+            };
         }
 
-        if window.time256 == 256 {
-            let src = self
-                .node
-                .get_frame_filter(context, right_clamped)
-                .expect("frame is present");
-            return copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS");
-        }
+        let (usable_backward, usable_forward, fgop_b, fgop_f) = {
+            let mut fgop_f = FakeGroupOfPlanes::new(&self.mvfw_data);
+            let mut fgop_b = FakeGroupOfPlanes::new(&self.mvbw_data);
 
-        let mut fgop_f = FakeGroupOfPlanes::new(&self.mvfw_data);
-        let mut fgop_b = FakeGroupOfPlanes::new(&self.mvbw_data);
-        let in_range =
-            window.nleft < self.source_num_frames && window.nright < self.source_num_frames;
-
-        let (is_usable_f, is_usable_b) = if in_range {
             let mvf = self
                 .mvfw
                 .get_frame_filter(context, window.nright)
                 .expect("frame is present");
             fgop_f.update(mvf.props().get_data(PROP_VECTORS)?)?;
-            let usable_f = fgop_f.is_usable(self.thscd1, self.thscd2);
+            let usable_forward = fgop_f.is_usable(self.thscd1, self.thscd2);
             drop(mvf);
 
             let mvb = self
@@ -775,461 +273,156 @@ impl<'core> BlockFPS<'core> {
                 .get_frame_filter(context, window.nleft)
                 .expect("frame is present");
             fgop_b.update(mvb.props().get_data(PROP_VECTORS)?)?;
-            let usable_b = fgop_b.is_usable(self.thscd1, self.thscd2);
+            let usable_backward = fgop_b.is_usable(self.thscd1, self.thscd2);
             drop(mvb);
 
-            (usable_f, usable_b)
-        } else {
-            (false, false)
+            (usable_backward, usable_forward, Some(fgop_b), Some(fgop_f))
         };
 
-        if !(is_usable_f && is_usable_b) {
-            let src = self
-                .node
-                .get_frame_filter(context, left_clamped)
-                .expect("frame is present");
-            if !self.blend {
-                return copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS");
+        let path = select_render_path(
+            window,
+            self.source_num_frames,
+            self.blend,
+            usable_backward && usable_forward,
+        );
+
+        match path {
+            RenderPath::Copy { frame } | RenderPath::FallbackCopy { frame } => {
+                let src = self
+                    .node
+                    .get_frame_filter(context, frame)
+                    .expect("frame is present");
+                copy_with_duration_props(core, &src, self.info.framerate, "BlockFPS")
             }
-            let reference = self
-                .node
-                .get_frame_filter(context, right_clamped)
-                .expect("frame is present");
-            return blended_fallback::<T>(
-                core,
-                &src,
-                &reference,
-                self.info,
-                "BlockFPS",
-                window.time256,
-            );
-        }
-
-        let src = self
-            .super_clip
-            .get_frame_filter(context, window.nleft)
-            .expect("frame is present");
-        let reference = self
-            .super_clip
-            .get_frame_filter(context, window.nright)
-            .expect("frame is present");
-        let resolution = match self.info.resolution {
-            Property::Constant(resolution) => resolution,
-            Property::Variable => bail!("BlockFPS: variable resolution not supported"),
-        };
-
-        // SAFETY: all written planes are fully initialized before returning `dst`.
-        let mut dst = unsafe {
-            FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
-        };
-
-        // SAFETY: byte strides are non-zero and divisible by pixel size.
-        let src_strides_pixels = unsafe {
-            (
-                NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()),
-                (self.info.format.plane_count() > 1)
-                    .then(|| NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())),
-                (self.info.format.plane_count() > 2)
-                    .then(|| NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())),
-            )
-        };
-        // SAFETY: byte strides are non-zero and divisible by pixel size.
-        let ref_strides_pixels = unsafe {
-            (
-                NonZeroUsize::new_unchecked(reference.stride(0) / size_of::<T>()),
-                (self.info.format.plane_count() > 1)
-                    .then(|| NonZeroUsize::new_unchecked(reference.stride(1) / size_of::<T>())),
-                (self.info.format.plane_count() > 2)
-                    .then(|| NonZeroUsize::new_unchecked(reference.stride(2) / size_of::<T>())),
-            )
-        };
-
-        let mut src_gof = MVGroupOfFrames::new(
-            self.super_levels,
-            self.mvbw_data.width,
-            self.mvbw_data.height,
-            self.super_pel,
-            self.super_hpad,
-            self.super_vpad,
-            self.super_mode_yuv,
-            self.mvbw_data.x_ratio_uv,
-            self.mvbw_data.y_ratio_uv,
-            self.mvbw_data.bits_per_sample,
-            src_strides_pixels,
-            self.super_clip.info().format.plane_count(),
-        )?;
-        let mut ref_gof = MVGroupOfFrames::new(
-            self.super_levels,
-            self.mvbw_data.width,
-            self.mvbw_data.height,
-            self.super_pel,
-            self.super_hpad,
-            self.super_vpad,
-            self.super_mode_yuv,
-            self.mvbw_data.x_ratio_uv,
-            self.mvbw_data.y_ratio_uv,
-            self.mvbw_data.bits_per_sample,
-            ref_strides_pixels,
-            self.super_clip.info().format.plane_count(),
-        )?;
-        src_gof.update(src_strides_pixels);
-        ref_gof.update(ref_strides_pixels);
-
-        let src_planes = &semisafe_get(&src_gof.frames, 0).planes;
-        let ref_planes = &semisafe_get(&ref_gof.frames, 0).planes;
-
-        let mut mask_full_y_b = vec![0u8; self.height_padded.get() * self.v_pitch_y.get()];
-        let mut mask_full_y_f = vec![0u8; self.height_padded.get() * self.v_pitch_y.get()];
-        let mut mask_occ_y = vec![0u8; self.height_padded.get() * self.v_pitch_y.get()];
-        let mut mask_full_uv_b = self
-            .super_mode_yuv
-            .contains(MVPlaneSet::UVPLANES)
-            .then(|| vec![0u8; self.height_padded_uv.get() * self.v_pitch_uv.get()]);
-        let mut mask_full_uv_f = self
-            .super_mode_yuv
-            .contains(MVPlaneSet::UVPLANES)
-            .then(|| vec![0u8; self.height_padded_uv.get() * self.v_pitch_uv.get()]);
-        let mut mask_occ_uv = self
-            .super_mode_yuv
-            .contains(MVPlaneSet::UVPLANES)
-            .then(|| vec![0u8; self.height_padded_uv.get() * self.v_pitch_uv.get()]);
-
-        if (3..=8).contains(&self.mode) {
-            let sad_norm = 4.0
-                / (self.ml
-                    * self.mvbw_data.blk_size_x.get() as f64
-                    * self.mvbw_data.blk_size_y.get() as f64);
-
-            let mut back = if self.mode <= 5 {
-                make_vector_occlusion_mask_time(
-                    &fgop_b,
-                    true,
-                    self.mvbw_data.blk_x.get(),
-                    self.mvbw_data.blk_y.get(),
-                    self.ml,
-                    1.0,
-                    self.mvbw_data.pel,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    256 - window.time256,
-                    self.mvbw_data.blk_size_x.get() - self.mvbw_data.overlap_x,
-                    self.mvbw_data.blk_size_y.get() - self.mvbw_data.overlap_y,
-                )
-            } else {
-                make_sad_mask_time(
-                    &fgop_b,
-                    self.mvbw_data.blk_x.get(),
-                    self.mvbw_data.blk_y.get(),
-                    sad_norm,
-                    1.0,
-                    self.mvbw_data.pel,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    256 - window.time256,
-                    self.mvbw_data.blk_size_x.get() - self.mvbw_data.overlap_x,
-                    self.mvbw_data.blk_size_y.get() - self.mvbw_data.overlap_y,
-                    self.mvbw_data.bits_per_sample.get(),
-                )
-            };
-
-            let mut forward = if self.mode <= 5 {
-                make_vector_occlusion_mask_time(
-                    &fgop_f,
-                    false,
-                    self.mvfw_data.blk_x.get(),
-                    self.mvfw_data.blk_y.get(),
-                    self.ml,
-                    1.0,
-                    self.mvfw_data.pel,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    window.time256,
-                    self.mvfw_data.blk_size_x.get() - self.mvfw_data.overlap_x,
-                    self.mvfw_data.blk_size_y.get() - self.mvfw_data.overlap_y,
-                )
-            } else {
-                make_sad_mask_time(
-                    &fgop_f,
-                    self.mvfw_data.blk_x.get(),
-                    self.mvfw_data.blk_y.get(),
-                    sad_norm,
-                    1.0,
-                    self.mvfw_data.pel,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    window.time256,
-                    self.mvfw_data.blk_size_x.get() - self.mvfw_data.overlap_x,
-                    self.mvfw_data.blk_size_y.get() - self.mvfw_data.overlap_y,
-                    self.mvfw_data.bits_per_sample.get(),
-                )
-            };
-
-            check_and_pad_mask_small(
-                &mut back,
-                self.blk_x_padded.get(),
-                self.blk_y_padded.get(),
-                self.mvbw_data.blk_x.get(),
-                self.mvbw_data.blk_y.get(),
-            );
-            check_and_pad_mask_small(
-                &mut forward,
-                self.blk_x_padded.get(),
-                self.blk_y_padded.get(),
-                self.mvfw_data.blk_x.get(),
-                self.mvfw_data.blk_y.get(),
-            );
-
-            self.upsizer.resize_u8(
-                &mut mask_full_y_b,
-                self.v_pitch_y,
-                &back,
-                self.blk_x_padded,
-                false,
-            );
-            self.upsizer.resize_u8(
-                &mut mask_full_y_f,
-                self.v_pitch_y,
-                &forward,
-                self.blk_x_padded,
-                false,
-            );
-
-            if let (Some(mask_uv_b), Some(mask_uv_f), Some(upsizer_uv)) = (
-                mask_full_uv_b.as_mut(),
-                mask_full_uv_f.as_mut(),
-                self.upsizer_uv.as_ref(),
-            ) {
-                upsizer_uv.resize_u8(mask_uv_b, self.v_pitch_uv, &back, self.blk_x_padded, false);
-                upsizer_uv.resize_u8(
-                    mask_uv_f,
-                    self.v_pitch_uv,
-                    &forward,
-                    self.blk_x_padded,
-                    false,
+            RenderPath::FallbackBlend {
+                current,
+                reference,
+                time256,
+            } => {
+                let src = self
+                    .node
+                    .get_frame_filter(context, current)
+                    .expect("frame is present");
+                let reference = self
+                    .node
+                    .get_frame_filter(context, reference)
+                    .expect("frame is present");
+                blended_fallback::<T>(core, &src, &reference, self.info, "BlockFPS", time256)
+            }
+            RenderPath::Interpolate {
+                current,
+                reference,
+                time256,
+            } => {
+                let current_super = self
+                    .super_clip
+                    .get_frame_filter(context, current)
+                    .expect("frame is present");
+                let reference_super = self
+                    .super_clip
+                    .get_frame_filter(context, reference)
+                    .expect("frame is present");
+                let resolution = match self.info.resolution {
+                    Property::Constant(resolution) => resolution,
+                    Property::Variable => bail!("BlockFPS: variable resolution not supported"),
+                };
+                let mut dst = unsafe {
+                    FrameRefMut::new_uninitialized(
+                        core,
+                        Some(&current_super),
+                        self.info.format,
+                        resolution,
+                    )
+                };
+                let plane_count = self.info.format.plane_count();
+                let current_view = frame_view_from_vs::<T>(&current_super, plane_count)?;
+                let reference_view = frame_view_from_vs::<T>(&reference_super, plane_count)?;
+                let output_pitch = (
+                    std::num::NonZeroUsize::new(dst.stride(0) / size_of::<T>())
+                        .expect("BlockFPS: Y destination stride must be non-zero"),
+                    (plane_count > 1).then(|| {
+                        std::num::NonZeroUsize::new(dst.stride(1) / size_of::<T>())
+                            .expect("BlockFPS: U destination stride must be non-zero")
+                    }),
+                    (plane_count > 2).then(|| {
+                        std::num::NonZeroUsize::new(dst.stride(2) / size_of::<T>())
+                            .expect("BlockFPS: V destination stride must be non-zero")
+                    }),
                 );
-            }
-
-            if matches!(self.mode, 4 | 5 | 7 | 8) {
-                let mut occ = vec![0u8; self.blk_x_padded.get() * self.blk_y_padded.get()];
-                mult_masks(
-                    &forward,
-                    &back,
-                    &mut occ,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                );
-                self.upsizer.resize_u8(
-                    &mut mask_occ_y,
-                    self.v_pitch_y,
-                    &occ,
-                    self.blk_x_padded,
-                    false,
-                );
-                if let (Some(mask_uv), Some(upsizer_uv)) =
-                    (mask_occ_uv.as_mut(), self.upsizer_uv.as_ref())
-                {
-                    upsizer_uv.resize_u8(mask_uv, self.v_pitch_uv, &occ, self.blk_x_padded, false);
-                }
+                let mut output_planes = frame_planes_mut::<T>(&mut dst, plane_count)?;
+                self.core.render_frame(
+                    &current_view,
+                    &reference_view,
+                    &mut output_planes,
+                    output_pitch,
+                    fgop_b
+                        .as_ref()
+                        .expect("interpolate path requires backward vectors"),
+                    fgop_f
+                        .as_ref()
+                        .expect("interpolate path requires forward vectors"),
+                    time256,
+                )?;
+                set_duration_props(&mut dst, self.info.framerate, "BlockFPS")?;
+                Ok(dst.into())
             }
         }
-
-        let src_plane_y = plane_with_padding::<T>(&src, 0)?;
-        let ref_plane_y = plane_with_padding::<T>(&reference, 0)?;
-        let dst_stride_y_bytes = dst.stride(0);
-        let dst_plane_y = plane_with_padding_mut::<T>(&mut dst, 0)?;
-        let src_pitch_y = src.stride(0) / size_of::<T>();
-        let ref_pitch_y = reference.stride(0) / size_of::<T>();
-        let dst_pitch_y = dst_stride_y_bytes / size_of::<T>();
-        let src_origin_y = self.super_hpad + self.super_vpad * src_pitch_y;
-        let ref_origin_y = self.super_hpad + self.super_vpad * ref_pitch_y;
-
-        let width_b = NonZeroUsize::new(
-            self.mvbw_data.blk_x.get()
-                * (self.mvbw_data.blk_size_x.get() - self.mvbw_data.overlap_x)
-                + self.mvbw_data.overlap_x,
-        )
-        .expect("non-zero width_b");
-        let height_b = NonZeroUsize::new(
-            self.mvbw_data.blk_y.get()
-                * (self.mvbw_data.blk_size_y.get() - self.mvbw_data.overlap_y)
-                + self.mvbw_data.overlap_y,
-        )
-        .expect("non-zero height_b");
-
-        if self.mvbw_data.overlap_x == 0 && self.mvbw_data.overlap_y == 0 {
-            self.plane_loop_no_overlap::<T, 0>(
-                dst_plane_y,
-                dst_pitch_y,
-                src_plane_y,
-                src_origin_y,
-                src_pitch_y,
-                semisafe_get(src_planes, 0),
-                ref_plane_y,
-                ref_origin_y,
-                ref_pitch_y,
-                semisafe_get(ref_planes, 0),
-                &mask_full_y_b,
-                &mask_full_y_f,
-                &mask_occ_y,
-                window.time256,
-                &fgop_b,
-                &fgop_f,
-            );
-        } else {
-            blend_plane(
-                semisafe_get_mut(dst_plane_y, width_b.get()..),
-                semisafe_get(src_plane_y, src_origin_y + width_b.get()..),
-                semisafe_get(ref_plane_y, ref_origin_y + width_b.get()..),
-                dst_pitch_y,
-                src_pitch_y,
-                ref_pitch_y,
-                self.mvbw_data.width.get() - width_b.get(),
-                height_b.get(),
-                window.time256,
-            );
-            blend_plane(
-                semisafe_get_mut(dst_plane_y, height_b.get() * dst_pitch_y..),
-                semisafe_get(src_plane_y, src_origin_y + height_b.get() * src_pitch_y..),
-                semisafe_get(ref_plane_y, ref_origin_y + height_b.get() * ref_pitch_y..),
-                dst_pitch_y,
-                src_pitch_y,
-                ref_pitch_y,
-                self.mvbw_data.width.get(),
-                self.mvbw_data.height.get() - height_b.get(),
-                window.time256,
-            );
-
-            self.plane_loop_overlap::<T, 0>(
-                dst_plane_y,
-                NonZeroUsize::new(dst_stride_y_bytes).expect("non-zero stride"),
-                src_plane_y,
-                src_origin_y,
-                semisafe_get(src_planes, 0),
-                ref_plane_y,
-                ref_origin_y,
-                semisafe_get(ref_planes, 0),
-                &mask_full_y_b,
-                &mask_full_y_f,
-                &mask_occ_y,
-                window.time256,
-                &fgop_b,
-                &fgop_f,
-                width_b,
-                height_b,
-            );
-        }
-
-        if self.info.format.plane_count() > 1 {
-            let width_b_uv =
-                NonZeroUsize::new(width_b.get() / self.mvbw_data.x_ratio_uv.get() as usize)
-                    .expect("non-zero uv width_b");
-            let height_b_uv =
-                NonZeroUsize::new(height_b.get() / self.mvbw_data.y_ratio_uv.get() as usize)
-                    .expect("non-zero uv height_b");
-
-            for plane in [1_usize, 2] {
-                let src_plane_uv = plane_with_padding::<T>(&src, plane)?;
-                let ref_plane_uv = plane_with_padding::<T>(&reference, plane)?;
-                let dst_stride_uv_bytes = dst.stride(plane);
-                let dst_plane_uv = plane_with_padding_mut::<T>(&mut dst, plane)?;
-                let src_pitch_uv = src.stride(plane) / size_of::<T>();
-                let ref_pitch_uv = reference.stride(plane) / size_of::<T>();
-                let dst_pitch_uv = dst_stride_uv_bytes / size_of::<T>();
-                let src_origin_uv = self.super_hpad / self.mvbw_data.x_ratio_uv.get() as usize
-                    + (self.super_vpad / self.mvbw_data.y_ratio_uv.get() as usize) * src_pitch_uv;
-                let ref_origin_uv = self.super_hpad / self.mvbw_data.x_ratio_uv.get() as usize
-                    + (self.super_vpad / self.mvbw_data.y_ratio_uv.get() as usize) * ref_pitch_uv;
-
-                let mask_b_uv = mask_full_uv_b
-                    .as_deref()
-                    .expect("uv mask exists when uv planes are present");
-                let mask_f_uv = mask_full_uv_f
-                    .as_deref()
-                    .expect("uv mask exists when uv planes are present");
-                let mask_o_uv = mask_occ_uv
-                    .as_deref()
-                    .expect("uv mask exists when uv planes are present");
-
-                if self.mvbw_data.overlap_x == 0 && self.mvbw_data.overlap_y == 0 {
-                    self.plane_loop_no_overlap::<T, 1>(
-                        dst_plane_uv,
-                        dst_pitch_uv,
-                        src_plane_uv,
-                        src_origin_uv,
-                        src_pitch_uv,
-                        semisafe_get(src_planes, plane),
-                        ref_plane_uv,
-                        ref_origin_uv,
-                        ref_pitch_uv,
-                        semisafe_get(ref_planes, plane),
-                        mask_b_uv,
-                        mask_f_uv,
-                        mask_o_uv,
-                        window.time256,
-                        &fgop_b,
-                        &fgop_f,
-                    );
-                } else {
-                    blend_plane(
-                        semisafe_get_mut(dst_plane_uv, width_b_uv.get()..),
-                        semisafe_get(src_plane_uv, src_origin_uv + width_b_uv.get()..),
-                        semisafe_get(ref_plane_uv, ref_origin_uv + width_b_uv.get()..),
-                        dst_pitch_uv,
-                        src_pitch_uv,
-                        ref_pitch_uv,
-                        self.width_uv.get() - width_b_uv.get(),
-                        height_b_uv.get(),
-                        window.time256,
-                    );
-                    blend_plane(
-                        semisafe_get_mut(dst_plane_uv, height_b_uv.get() * dst_pitch_uv..),
-                        semisafe_get(
-                            src_plane_uv,
-                            src_origin_uv + height_b_uv.get() * src_pitch_uv..,
-                        ),
-                        semisafe_get(
-                            ref_plane_uv,
-                            ref_origin_uv + height_b_uv.get() * ref_pitch_uv..,
-                        ),
-                        dst_pitch_uv,
-                        src_pitch_uv,
-                        ref_pitch_uv,
-                        self.width_uv.get(),
-                        self.height_uv.get() - height_b_uv.get(),
-                        window.time256,
-                    );
-
-                    self.plane_loop_overlap::<T, 1>(
-                        dst_plane_uv,
-                        NonZeroUsize::new(dst_stride_uv_bytes).expect("non-zero stride"),
-                        src_plane_uv,
-                        src_origin_uv,
-                        semisafe_get(src_planes, plane),
-                        ref_plane_uv,
-                        ref_origin_uv,
-                        semisafe_get(ref_planes, plane),
-                        mask_b_uv,
-                        mask_f_uv,
-                        mask_o_uv,
-                        window.time256,
-                        &fgop_b,
-                        &fgop_f,
-                        width_b_uv,
-                        height_b_uv,
-                    );
-                }
-            }
-        }
-
-        set_duration_props(&mut dst, self.info.framerate, "BlockFPS")?;
-        Ok(dst.into())
     }
+}
+
+fn core_resolution(
+    resolution: vapoursynth::video_info::Resolution,
+) -> zoomvtools::video::Resolution {
+    zoomvtools::video::Resolution {
+        width: resolution.width,
+        height: resolution.height,
+    }
+}
+
+fn core_video_info<'core>(
+    info: vapoursynth::video_info::VideoInfo<'core>,
+    filter_name: &str,
+) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        Property::Variable => {
+            bail!("{filter_name}: variable resolution input clips are not supported")
+        }
+        Property::Constant(resolution) => resolution,
+    };
+    let format = info.format;
+    if format.bits_per_sample() > 16 {
+        bail!("{filter_name}: input clip must be 8-16 bits");
+    }
+    if format.sample_type() != vapoursynth::format::SampleType::Integer {
+        bail!("{filter_name}: input clip must be integer format");
+    }
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family: match format.color_family() {
+                vapoursynth::format::ColorFamily::Gray => CoreColorFamily::Gray,
+                vapoursynth::format::ColorFamily::YUV => CoreColorFamily::Yuv,
+                _ => bail!("{filter_name}: input clip must be GRAY, 420, 422, 440, or 444"),
+            },
+            sample_type: CoreSampleType::Integer,
+            bits_per_sample: NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: CoreResolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
 }
 
 impl<'core> Filter<'core> for BlockFPS<'core> {
     fn video_info(&self, _api: API, _core: CoreRef<'core>) -> Vec<VideoInfo<'core>> {
-        let info = self.info;
-        vec![info]
+        vec![self.info]
     }
 
     fn get_frame_initial(
@@ -1242,32 +435,37 @@ impl<'core> Filter<'core> for BlockFPS<'core> {
         let off = usize::try_from(self.mvbw_data.delta_frame)
             .expect("delta_frame validated to be positive in constructor");
         let window = frame_window(n, self.fa, self.fb, off);
-        let last_source = self.source_num_frames.saturating_sub(1);
 
-        if window.time256 == 0 {
-            self.node
-                .request_frame_filter(context, window.nleft.min(last_source));
+        if !requires_vector_lookup(window, self.source_num_frames, self.blend) {
+            match select_render_path(window, self.source_num_frames, self.blend, false) {
+                RenderPath::Copy { frame } | RenderPath::FallbackCopy { frame } => {
+                    self.node.request_frame_filter(context, frame);
+                }
+                RenderPath::FallbackBlend {
+                    current, reference, ..
+                } => {
+                    self.node.request_frame_filter(context, current);
+                    self.node.request_frame_filter(context, reference);
+                }
+                RenderPath::Interpolate { .. } => {
+                    unreachable!("vector lookup required for interpolate path")
+                }
+            }
             return Ok(None);
         }
 
-        if window.time256 == 256 {
-            self.node
-                .request_frame_filter(context, window.nright.min(last_source));
-            return Ok(None);
-        }
-
-        if window.nleft < self.source_num_frames && window.nright < self.source_num_frames {
-            self.mvfw.request_frame_filter(context, window.nright);
-            self.mvbw.request_frame_filter(context, window.nleft);
-            self.super_clip.request_frame_filter(context, window.nleft);
-            self.super_clip.request_frame_filter(context, window.nright);
-        }
-
-        self.node
-            .request_frame_filter(context, window.nleft.min(last_source));
-        if self.blend {
-            self.node
-                .request_frame_filter(context, window.nright.min(last_source));
+        if let RenderPath::Interpolate {
+            current, reference, ..
+        } = select_render_path(window, self.source_num_frames, self.blend, true)
+        {
+            self.mvfw.request_frame_filter(context, reference);
+            self.mvbw.request_frame_filter(context, current);
+            self.super_clip.request_frame_filter(context, current);
+            self.super_clip.request_frame_filter(context, reference);
+            self.node.request_frame_filter(context, current);
+            if self.blend {
+                self.node.request_frame_filter(context, reference);
+            }
         }
 
         Ok(None)

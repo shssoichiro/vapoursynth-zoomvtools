@@ -3,11 +3,12 @@
 use anyhow::Result;
 use vapoursynth::{
     format::{FormatID, PresetFormat},
+    frame::FrameRef,
     prelude::Environment,
-    video_info::Framerate,
 };
 
 use super::BlockFPS;
+use crate::util::{FrameWindow, plane_with_padding};
 
 fn blank_env() -> Result<Environment> {
     let format = i32::from(FormatID::from(PresetFormat::YUV420P8));
@@ -21,6 +22,14 @@ clip.set_output()
     );
 
     Ok(Environment::from_script(&script)?)
+}
+
+fn assert_frames_equal(src: &FrameRef<'_>, other: &FrameRef<'_>) {
+    for plane in 0..3 {
+        let src_plane = plane_with_padding::<u8>(src, plane).unwrap();
+        let other_plane = plane_with_padding::<u8>(other, plane).unwrap();
+        assert_eq!(src_plane, other_plane, "plane {plane} differed");
+    }
 }
 
 #[test]
@@ -125,64 +134,101 @@ super_clip.set_output(1)
 }
 
 #[test]
-fn mult_masks_matches_c_product_div_255() {
-    let forward = vec![255u8, 128, 64, 0];
-    let backward = vec![255u8, 64, 255, 200];
-    let mut output = vec![0u8; 4];
+fn block_fps_render_path_copies_exact_left_frame() {
+    let path = super::select_render_path(
+        FrameWindow {
+            nleft: 3,
+            nright: 4,
+            time256: 0,
+        },
+        10,
+        true,
+        true,
+    );
 
-    super::mult_masks(&forward, &backward, &mut output, 2, 2);
-
-    assert_eq!(output, vec![255, 32, 64, 0]);
+    assert_eq!(path, super::RenderPath::Copy { frame: 3 });
 }
 
 #[test]
-fn result_block_mode_zero_averages_motion_compensated_inputs() {
-    let mut dst = vec![0u8; 4];
-    let mcb = vec![20u8; 4];
-    let mcf = vec![60u8; 4];
-    let ref_plane = vec![0u8; 4];
-    let src_plane = vec![0u8; 4];
-    let mask_b = vec![0u8; 4];
-    let mask_f = vec![0u8; 4];
-    let mask_occ = vec![0u8; 4];
-
-    super::result_block(
-        &mut dst, 2, &mcb, 2, &mcf, 2, &ref_plane, 2, &src_plane, 2, &mask_b, 2, &mask_f,
-        &mask_occ, 2, 2, 128, 0, 8,
+fn block_fps_render_path_blends_when_vectors_are_unusable() {
+    let path = super::select_render_path(
+        FrameWindow {
+            nleft: 8,
+            nright: 9,
+            time256: 128,
+        },
+        10,
+        true,
+        false,
     );
 
-    assert_eq!(dst, vec![40, 40, 40, 40]);
+    assert_eq!(
+        path,
+        super::RenderPath::FallbackBlend {
+            current: 8,
+            reference: 9,
+            time256: 128,
+        }
+    );
 }
 
 #[test]
-fn result_block_mode_four_prefers_temporal_average_when_occlusion_is_full() {
-    let mut dst = vec![0u8; 4];
-    let mcb = vec![10u8; 4];
-    let mcf = vec![90u8; 4];
-    let ref_plane = vec![20u8; 4];
-    let src_plane = vec![60u8; 4];
-    let mask_b = vec![0u8; 4];
-    let mask_f = vec![0u8; 4];
-    let occ = vec![255u8; 4];
-
-    super::result_block(
-        &mut dst, 2, &mcb, 2, &mcf, 2, &ref_plane, 2, &src_plane, 2, &mask_b, 2, &mask_f, &occ, 2,
-        2, 128, 4, 8,
-    );
-
-    assert_eq!(dst, vec![40, 40, 40, 40]);
+fn block_fps_exact_copy_paths_skip_vector_lookup() {
+    assert!(!super::requires_vector_lookup(
+        FrameWindow {
+            nleft: 3,
+            nright: 4,
+            time256: 0,
+        },
+        10,
+        true,
+    ));
+    assert!(!super::requires_vector_lookup(
+        FrameWindow {
+            nleft: 3,
+            nright: 4,
+            time256: 256,
+        },
+        10,
+        true,
+    ));
+    assert!(super::requires_vector_lookup(
+        FrameWindow {
+            nleft: 3,
+            nright: 4,
+            time256: 128,
+        },
+        10,
+        true,
+    ));
 }
 
 #[test]
-fn result_block_mode_five_outputs_occlusion_mask() {
-    let mut dst = vec![0u16; 4];
-    let mc = vec![0u16; 4];
-    let src = vec![0u16; 4];
-    let mask = vec![5u8, 20, 100, 255];
+fn block_fps_exact_copy_does_not_require_runtime_vector_props() {
+    let format = i32::from(FormatID::from(PresetFormat::YUV420P8));
+    let script = format!(
+        r#"
+import vapoursynth as vs
+core = vs.core
 
-    super::result_block(
-        &mut dst, 2, &mc, 2, &mc, 2, &src, 2, &src, 2, &mask, 2, &mask, &mask, 2, 2, 128, 5, 16,
+clip = core.std.BlankClip(width=64, height=64, format={format}, length=10, fpsnum=24, fpsden=1, color=[23, 120, 200])
+super_clip = core.zoomv.Super(clip)
+mvbw = core.zoomv.Analyse(super_clip, isb=True, delta=1)
+mvfw = core.zoomv.Analyse(super_clip, isb=False, delta=1)
+mvbw = core.std.Trim(mvbw, first=0, last=0)
+mvfw = core.std.Trim(mvfw, first=0, last=0)
+blockfps = core.zoomv.BlockFPS(clip, super_clip, mvbw, mvfw, num=48, den=1, blend=0)
+
+clip.set_output(0)
+blockfps.set_output(1)
+"#,
     );
+    let env = Environment::from_script(&script).unwrap();
+    let (src_node, _) = env.get_output(0).unwrap();
+    let (blockfps_node, _) = env.get_output(1).unwrap();
 
-    assert_eq!(dst, vec![1280, 5120, 25600, 65280]);
+    let src = src_node.get_frame(0).unwrap();
+    let exact_copy = blockfps_node.get_frame(0).unwrap();
+
+    assert_frames_equal(&src, &exact_copy);
 }

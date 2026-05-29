@@ -1,4 +1,5 @@
 pub mod analyse;
+pub mod block_fps;
 pub mod compensate;
 pub mod degrain;
 pub mod finest;
@@ -9,3 +10,5 @@ pub mod flow_inter;
 pub mod mask;
 pub mod recalculate;
 pub mod sc_detection;
+#[path = "filters/super.rs"]
+pub mod super_filter;
