@@ -104,6 +104,42 @@ impl<T> Frame<T> {
                 .map(|plane| plane.as_ref().map(|plane| PlaneRef::new(plane.data()))),
         )
     }
+
+    #[inline]
+    pub fn as_view(&self) -> Result<FrameView<'_, T>> {
+        Ok(FrameView::new(self.as_planes(), self.pitch()?))
+    }
+}
+
+#[derive(Debug)]
+pub struct FrameView<'a, T> {
+    planes: FramePlanes<'a, T>,
+    pitch: PlaneSizeTuple,
+}
+
+impl<'a, T> FrameView<'a, T> {
+    #[must_use]
+    #[inline]
+    pub const fn new(planes: FramePlanes<'a, T>, pitch: PlaneSizeTuple) -> Self {
+        Self { planes, pitch }
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn pitch(&self) -> PlaneSizeTuple {
+        self.pitch
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn planes(&self) -> &FramePlanes<'a, T> {
+        &self.planes
+    }
+
+    #[inline]
+    pub fn plane(&self, plane: usize) -> Result<&'a [T]> {
+        self.planes.plane(plane)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -219,7 +255,7 @@ mod tests {
 
     use std::num::NonZeroUsize;
 
-    use super::{FramePlanes, FramePlanesMut, PlaneRef};
+    use super::{Frame, FramePlanes, FramePlanesMut, PlaneRef};
 
     #[test]
     fn frame_planes_returns_requested_plane() {
@@ -293,5 +329,24 @@ mod tests {
             err.to_string()
                 .contains("plane data is shorter than stride * height")
         );
+    }
+
+    #[test]
+    fn owned_frame_can_build_borrowed_view_with_pitch() {
+        let y = super::FramePlane::new(
+            vec![1u8, 2, 3, 4].into_boxed_slice(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+        )
+        .unwrap();
+        let frame = Frame::new([Some(y), None, None]);
+
+        let view = frame.as_view().unwrap();
+
+        assert_eq!(view.plane(0).unwrap(), &[1, 2, 3, 4]);
+        assert_eq!(view.pitch().0.get(), 2);
+        assert!(view.pitch().1.is_none());
+        assert!(view.pitch().2.is_none());
     }
 }

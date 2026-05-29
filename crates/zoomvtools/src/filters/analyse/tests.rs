@@ -155,17 +155,37 @@ fn reference_frame_number_matches_forward_and_backward_modes() {
 }
 
 #[test]
-fn analyse_frame_without_reference_returns_default_vectors_and_frame_copy() {
+fn analyse_frame_without_reference_returns_default_vectors_and_analysis_data() {
     let (info, super_info) = yuv420p8_super_info();
     let analyse = Analyse::new(info, super_info, AnalyseOptions::default()).unwrap();
     let frame = tiny_super_frame();
+    let view = frame.as_view().unwrap();
 
-    let output = analyse.analyse_frame(0, &frame, None, None, None).unwrap();
+    let output = analyse.analyse_frame(0, &view, None, None, None).unwrap();
 
     assert_eq!(output.analysis_data, analyse.analysis_data());
     assert!(!output.vectors.validity);
-    assert_eq!(
-        output.frame.plane(0).unwrap().data(),
-        frame.plane(0).unwrap().data()
-    );
+}
+
+#[test]
+fn analyse_frame_with_reference_returns_valid_vectors() {
+    let (info, super_info) = yuv420p8_super_info();
+    let analyse = Analyse::new(info, super_info, AnalyseOptions::default()).unwrap();
+    let src = tiny_super_frame();
+    let reference = tiny_super_frame();
+    let src_view = src.as_view().unwrap();
+    let reference_view = reference.as_view().unwrap();
+
+    let output = analyse
+        .analyse_frame(
+            1,
+            &src_view,
+            Some(&reference_view),
+            Some(false),
+            Some(false),
+        )
+        .unwrap();
+
+    assert_eq!(output.analysis_data, analyse.analysis_data());
+    assert!(output.vectors.validity);
 }

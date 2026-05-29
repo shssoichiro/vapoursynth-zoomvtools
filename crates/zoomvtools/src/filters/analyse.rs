@@ -7,7 +7,7 @@ use anyhow::{Result, anyhow, bail};
 
 use crate::{
     analysis::MVAnalysisData,
-    frame::Frame,
+    frame::FrameView,
     group_of_planes::GroupOfPlanes,
     mv_gof::MVGroupOfFrames,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
@@ -126,8 +126,7 @@ pub struct Analyse {
 }
 
 #[derive(Debug, Clone)]
-pub struct AnalyseOutput<T> {
-    pub frame: Frame<T>,
+pub struct AnalyseResult {
     pub analysis_data: MVAnalysisData,
     pub vectors: MvsOutput,
 }
@@ -574,11 +573,11 @@ impl Analyse {
     pub fn analyse_frame<T: Pixel>(
         &self,
         n: usize,
-        src: &Frame<T>,
-        reference: Option<&Frame<T>>,
+        src: &FrameView<'_, T>,
+        reference: Option<&FrameView<'_, T>>,
         src_top_field: Option<bool>,
         ref_top_field: Option<bool>,
-    ) -> Result<AnalyseOutput<T>> {
+    ) -> Result<AnalyseResult> {
         let mut vector_fields = GroupOfPlanes::<T>::new(
             self.analysis_data.blk_size_x,
             self.analysis_data.blk_size_y,
@@ -611,7 +610,7 @@ impl Analyse {
                 self.analysis_data.x_ratio_uv,
                 self.analysis_data.y_ratio_uv,
                 self.analysis_data.bits_per_sample,
-                src.pitch()?,
+                src.pitch(),
                 self.plane_count,
             )?;
             let ref_gof = MVGroupOfFrames::new(
@@ -625,17 +624,15 @@ impl Analyse {
                 self.analysis_data.x_ratio_uv,
                 self.analysis_data.y_ratio_uv,
                 self.analysis_data.bits_per_sample,
-                reference.pitch()?,
+                reference.pitch(),
                 self.plane_count,
             )?;
-            let src_frame = src.as_planes();
-            let ref_frame = reference.as_planes();
 
             let mut vectors = vector_fields.search_mvs(
                 &src_gof,
-                &src_frame,
+                src.planes(),
                 &ref_gof,
-                &ref_frame,
+                reference.planes(),
                 self.search_type,
                 self.search_type_coarse,
                 self.search_param,
@@ -662,10 +659,7 @@ impl Analyse {
             vector_fields.write_default_to_array()
         };
 
-        let _ = n;
-
-        Ok(AnalyseOutput {
-            frame: src.clone(),
+        Ok(AnalyseResult {
             analysis_data: self.analysis_data_for_output(),
             vectors,
         })

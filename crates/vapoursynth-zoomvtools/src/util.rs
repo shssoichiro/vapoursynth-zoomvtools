@@ -3,7 +3,9 @@ mod plane;
 use anyhow::Result;
 use std::{mem::size_of, num::NonZeroUsize};
 use vapoursynth::{frame::Frame as VsFrame, prelude::Component};
-use zoomvtools::frame::{Frame as CoreFrame, FramePlane, FramePlanes, FramePlanesMut, PlaneRef};
+use zoomvtools::frame::{
+    Frame as CoreFrame, FramePlane, FramePlanes, FramePlanesMut, FrameView, PlaneRef,
+};
 
 pub use plane::*;
 pub use zoomvtools::frame::PlaneSizeTuple;
@@ -51,6 +53,26 @@ pub fn frame_planes_mut<'a, T: Component>(
         });
     }
     Ok(FramePlanesMut::new(planes))
+}
+
+pub fn frame_view_from_vs<'a, T: Component>(
+    frame: &'a VsFrame,
+    plane_count: usize,
+) -> Result<FrameView<'a, T>> {
+    let pitch = (
+        NonZeroUsize::new(frame.stride(0) / size_of::<T>())
+            .expect("VapourSynth luma stride cannot be zero"),
+        (plane_count > 1).then(|| {
+            NonZeroUsize::new(frame.stride(1) / size_of::<T>())
+                .expect("VapourSynth chroma U stride cannot be zero")
+        }),
+        (plane_count > 2).then(|| {
+            NonZeroUsize::new(frame.stride(2) / size_of::<T>())
+                .expect("VapourSynth chroma V stride cannot be zero")
+        }),
+    );
+
+    Ok(FrameView::new(frame_planes(frame, plane_count)?, pitch))
 }
 
 pub fn owned_frame_from_vs<T: Component + Clone>(

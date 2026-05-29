@@ -205,37 +205,28 @@ impl<'core> Analyse<'core> {
             .get_frame_filter(context, n)
             .ok_or_else(|| anyhow!("Analyse: get_frame_filter past end of video"))?;
         let src_top_field = read_top_field(&src, self.core.fields(), self.core.tff(), n)?;
-
-        let (reference_owned, ref_top_field) = if let Some(nref) =
-            self.core.reference_frame_number(n)
-        {
+        let src_view = crate::util::frame_view_from_vs::<T>(&src, self.format.plane_count())?;
+        let output = if let Some(nref) = self.core.reference_frame_number(n) {
             let reference = self
                 .node
                 .get_frame_filter(context, nref)
                 .ok_or_else(|| anyhow!("Analyse: get_frame_filter ref past end of video"))?;
             let ref_top_field = read_top_field(&reference, self.core.fields(), self.core.tff(), n)?;
-            (
-                Some(crate::util::owned_frame_from_vs::<T>(
-                    &reference,
-                    self.format.plane_count(),
-                )?),
+            let reference_view =
+                crate::util::frame_view_from_vs::<T>(&reference, self.format.plane_count())?;
+            self.core.analyse_frame(
+                n,
+                &src_view,
+                Some(&reference_view),
+                Some(src_top_field),
                 Some(ref_top_field),
-            )
+            )?
         } else {
-            (None, None)
+            self.core
+                .analyse_frame(n, &src_view, None, Some(src_top_field), None)?
         };
 
-        let src_owned = crate::util::owned_frame_from_vs::<T>(&src, self.format.plane_count())?;
-        let output = self.core.analyse_frame(
-            n,
-            &src_owned,
-            reference_owned.as_ref(),
-            Some(src_top_field),
-            ref_top_field,
-        )?;
-
         let mut dest = FrameRefMut::copy_of(core, &src);
-        crate::util::copy_owned_frame_to_vs(&output.frame, &mut dest, self.format.plane_count())?;
         let mut dest_props = dest.props_mut();
         dest_props.set_data(PROP_MVANALYSISDATA, &output.analysis_data.bytes())?;
         dest_props.set_data(PROP_VECTORS, &output.vectors.block_data)?;
