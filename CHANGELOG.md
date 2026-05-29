@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 1.1.1
+
+- feat: officially complete library interface and publish library c
+
 ## Version 1.1.0
 
 - feat: split into separate Rust library crate, which can be used independent of Vapoursynth
