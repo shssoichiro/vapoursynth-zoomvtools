@@ -6,12 +6,15 @@ use std::{mem::size_of, num::NonZeroUsize};
 use anyhow::{Result, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
-    format::ColorFamily,
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
     prelude::{API, Property},
     video_info::VideoInfo,
+};
+use zoomvtools::filters::flow_inter::{
+    FlowInter as CoreFlowInter, FlowInterExtraVectors as CoreFlowInterExtraVectors,
+    FlowInterOptions,
 };
 
 use crate::{
@@ -25,21 +28,10 @@ use crate::{
         },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
-    resize::SimpleResize,
-    util::{
-        Pixel, blend_plane, check_and_pad_mask_small, make_vector_occlusion_mask_time,
-        plane_with_padding, plane_with_padding_mut,
-    },
+    util::{Pixel, frame_planes_mut, frame_view_from_vs},
 };
 
-use super::{
-    mv_flow_interpolation::{flow_inter, flow_inter_extra, resize_interpolation_field},
-    mv_flow_shared::{
-        build_flow_vector_geometry, check_and_pad_small_vectors, finest_or_super,
-        make_vector_small_masks, read_flow_super_props, read_flow_vector_pair_data,
-        resize_vector_pair, vector_small_mask_y_to_uv,
-    },
-};
+use super::mv_flow_shared::{finest_or_super, read_flow_super_props, read_flow_vector_pair_data};
 
 pub struct FlowInter<'core> {
     node: Node<'core>,
@@ -49,23 +41,10 @@ pub struct FlowInter<'core> {
     mvfw: Node<'core>,
     mvbw_data: MVAnalysisData,
     mvfw_data: MVAnalysisData,
-    time256: i32,
-    ml: f64,
     blend: bool,
     thscd1: u64,
     thscd2: u64,
-    blk_x_padded: NonZeroUsize,
-    blk_y_padded: NonZeroUsize,
-    height_padded: NonZeroUsize,
-    height_padded_uv: NonZeroUsize,
-    width_uv: NonZeroUsize,
-    height_uv: NonZeroUsize,
-    h_padding_uv: usize,
-    v_padding_uv: usize,
-    v_pitch_y: NonZeroUsize,
-    v_pitch_uv: NonZeroUsize,
-    upsizer: SimpleResize,
-    upsizer_uv: Option<SimpleResize>,
+    core: CoreFlowInter,
 }
 
 impl<'core> FlowInter<'core> {
@@ -110,18 +89,17 @@ impl<'core> FlowInter<'core> {
         let finest = finest_or_super(api, core, super_clip, mvbw_data.pel)?;
 
         let info = clip.info();
-        let format = info.format;
         validate_standard_input(info, "FlowInter")?;
 
         let super_width = constant_super_resolution(super_clip, "FlowInter")?.width;
-
         let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
         validate_vector_super_geometry(&mvbw_data, &super_props, super_width, None, "FlowInter")?;
 
-        let geometry = build_flow_vector_geometry(
-            &mvbw_data,
-            format.color_family() != ColorFamily::Gray,
-            "FlowInter",
+        let core = CoreFlowInter::new(
+            core_video_info(info, "FlowInter")?,
+            mvbw_data,
+            mvfw_data,
+            FlowInterOptions { time, ml },
         )?;
 
         Ok(Self {
@@ -132,23 +110,10 @@ impl<'core> FlowInter<'core> {
             mvfw,
             mvbw_data,
             mvfw_data,
-            time256: (time * 256.0 / 100.0) as i32,
-            ml,
             blend,
             thscd1,
             thscd2,
-            blk_x_padded: geometry.blk_x_padded,
-            blk_y_padded: geometry.blk_y_padded,
-            height_padded: geometry.height_padded,
-            height_padded_uv: geometry.height_padded_uv,
-            width_uv: geometry.width_uv,
-            height_uv: geometry.height_uv,
-            h_padding_uv: mvbw_data.h_padding / geometry.x_ratio_uv.get(),
-            v_padding_uv: mvbw_data.v_padding / geometry.y_ratio_uv.get(),
-            v_pitch_y: geometry.vector_pitch,
-            v_pitch_uv: geometry.vector_pitch_uv,
-            upsizer: geometry.upsizer,
-            upsizer_uv: geometry.upsizer_uv,
+            core,
         })
     }
 
@@ -162,8 +127,7 @@ impl<'core> FlowInter<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        let off = self.mvbw_data.delta_frame;
-        let future = n + off as usize;
+        let future = n + self.mvbw_data.delta_frame as usize;
 
         if future >= self.info.num_frames {
             let src = self
@@ -229,380 +193,50 @@ impl<'core> FlowInter<'core> {
             Property::Variable => bail!("FlowInter: variable resolution not supported"),
         };
 
+        let mut extra_f = FakeGroupOfPlanes::new(&self.mvfw_data);
+        let mut extra_b = FakeGroupOfPlanes::new(&self.mvbw_data);
+        let extra_vectors = {
+            let mvff = self
+                .mvfw
+                .get_frame_filter(context, n)
+                .expect("frame is present");
+            extra_f.update(mvff.props().get_data(PROP_VECTORS)?)?;
+            let extra_usable_f = extra_f.is_usable(self.thscd1, self.thscd2);
+            drop(mvff);
+
+            let mvbb = self
+                .mvbw
+                .get_frame_filter(context, future)
+                .expect("frame is present");
+            extra_b.update(mvbb.props().get_data(PROP_VECTORS)?)?;
+            let extra_usable_b = extra_b.is_usable(self.thscd1, self.thscd2);
+            drop(mvbb);
+
+            (extra_usable_b && extra_usable_f).then_some(CoreFlowInterExtraVectors {
+                backward: &extra_b,
+                forward: &extra_f,
+            })
+        };
+
         // SAFETY: all written planes are fully initialized before returning `dst`.
         let mut dst = unsafe {
             FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
         };
 
-        let (mut vx_small_y_b, mut vy_small_y_b) = make_vector_small_masks(
+        let plane_count = self.info.format.plane_count();
+        let backward_view = frame_view_from_vs::<T>(&ref_, plane_count)?;
+        let forward_view = frame_view_from_vs::<T>(&src, plane_count)?;
+        let output_pitch = vs_output_pitch::<T>(&dst, plane_count);
+        let mut output_planes = frame_planes_mut::<T>(&mut dst, plane_count)?;
+        self.core.render_frame(
+            &backward_view,
+            &forward_view,
+            &mut output_planes,
+            output_pitch,
             &fgop_b,
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-        );
-        let (mut vx_small_y_f, mut vy_small_y_f) = make_vector_small_masks(
             &fgop_f,
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-        );
-
-        check_and_pad_small_vectors(
-            &mut vx_small_y_b,
-            &mut vy_small_y_b,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-        );
-        check_and_pad_small_vectors(
-            &mut vx_small_y_f,
-            &mut vy_small_y_f,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-        );
-
-        let mut mask_small_b = make_vector_occlusion_mask_time(
-            &fgop_b,
-            true,
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-            self.ml,
-            1.0,
-            self.mvbw_data.pel,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            256 - self.time256,
-            self.mvbw_data.blk_size_x.get() - self.mvbw_data.overlap_x,
-            self.mvbw_data.blk_size_y.get() - self.mvbw_data.overlap_y,
-        );
-        let mut mask_small_f = make_vector_occlusion_mask_time(
-            &fgop_f,
-            false,
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-            self.ml,
-            1.0,
-            self.mvfw_data.pel,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.time256,
-            self.mvfw_data.blk_size_x.get() - self.mvfw_data.overlap_x,
-            self.mvfw_data.blk_size_y.get() - self.mvfw_data.overlap_y,
-        );
-
-        check_and_pad_mask_small(
-            &mut mask_small_b,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-        );
-        check_and_pad_mask_small(
-            &mut mask_small_f,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-        );
-
-        let field_b = resize_interpolation_field(
-            &self.upsizer,
-            self.blk_x_padded,
-            self.v_pitch_y,
-            self.height_padded,
-            &vx_small_y_b,
-            &vy_small_y_b,
-            &mask_small_b,
-        );
-        let field_f = resize_interpolation_field(
-            &self.upsizer,
-            self.blk_x_padded,
-            self.v_pitch_y,
-            self.height_padded,
-            &vx_small_y_f,
-            &vy_small_y_f,
-            &mask_small_f,
-        );
-
-        let mvff = self
-            .mvfw
-            .get_frame_filter(context, n)
-            .expect("frame is present");
-        fgop_f.update(mvff.props().get_data(PROP_VECTORS)?)?;
-        let extra_usable_f = fgop_f.is_usable(self.thscd1, self.thscd2);
-        drop(mvff);
-
-        let mvbb = self
-            .mvbw
-            .get_frame_filter(context, future)
-            .expect("frame is present");
-        fgop_b.update(mvbb.props().get_data(PROP_VECTORS)?)?;
-        let extra_usable_b = fgop_b.is_usable(self.thscd1, self.thscd2);
-        drop(mvbb);
-
-        #[allow(clippy::type_complexity)]
-        let mut extra_small_y: Option<(Vec<i16>, Vec<i16>, Vec<i16>, Vec<i16>)> = None;
-
-        {
-            let ref_stride = ref_.stride(0) / size_of::<T>();
-            let src_stride = src.stride(0) / size_of::<T>();
-            let dst_stride = dst.stride(0) / size_of::<T>();
-            let backward_origin_offset =
-                (ref_stride * self.mvbw_data.v_padding * self.mvbw_data.pel as usize
-                    + self.mvbw_data.h_padding * self.mvbw_data.pel as usize)
-                    as isize;
-            let forward_origin_offset =
-                (src_stride * self.mvbw_data.v_padding * self.mvbw_data.pel as usize
-                    + self.mvbw_data.h_padding * self.mvbw_data.pel as usize)
-                    as isize;
-
-            let dst_plane = plane_with_padding_mut::<T>(&mut dst, 0)?;
-            let ref_plane = plane_with_padding::<T>(&ref_, 0)?;
-            let src_plane = plane_with_padding::<T>(&src, 0)?;
-
-            if extra_usable_f && extra_usable_b {
-                let (mut vx_small_y_bb, mut vy_small_y_bb) = make_vector_small_masks(
-                    &fgop_b,
-                    self.mvbw_data.blk_x.get(),
-                    self.mvbw_data.blk_y.get(),
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                );
-                let (mut vx_small_y_ff, mut vy_small_y_ff) = make_vector_small_masks(
-                    &fgop_f,
-                    self.mvfw_data.blk_x.get(),
-                    self.mvfw_data.blk_y.get(),
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                );
-
-                check_and_pad_small_vectors(
-                    &mut vx_small_y_bb,
-                    &mut vy_small_y_bb,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    self.mvbw_data.blk_x.get(),
-                    self.mvbw_data.blk_y.get(),
-                );
-                check_and_pad_small_vectors(
-                    &mut vx_small_y_ff,
-                    &mut vy_small_y_ff,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    self.mvfw_data.blk_x.get(),
-                    self.mvfw_data.blk_y.get(),
-                );
-
-                let vectors_bb = resize_vector_pair(
-                    &self.upsizer,
-                    self.blk_x_padded,
-                    self.v_pitch_y,
-                    self.height_padded,
-                    &vx_small_y_bb,
-                    &vy_small_y_bb,
-                );
-                let vectors_ff = resize_vector_pair(
-                    &self.upsizer,
-                    self.blk_x_padded,
-                    self.v_pitch_y,
-                    self.height_padded,
-                    &vx_small_y_ff,
-                    &vy_small_y_ff,
-                );
-
-                flow_inter_extra(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    backward_origin_offset,
-                    src_plane,
-                    src_stride,
-                    forward_origin_offset,
-                    &field_b.vectors.vx_full,
-                    &field_f.vectors.vx_full,
-                    &field_b.vectors.vy_full,
-                    &field_f.vectors.vy_full,
-                    &field_b.mask_full,
-                    &field_f.mask_full,
-                    self.v_pitch_y.get(),
-                    self.mvbw_data.width.get(),
-                    self.mvbw_data.height.get(),
-                    self.time256,
-                    self.mvbw_data.pel,
-                    &vectors_bb.vx_full,
-                    &vectors_ff.vx_full,
-                    &vectors_bb.vy_full,
-                    &vectors_ff.vy_full,
-                );
-
-                extra_small_y = Some((vx_small_y_bb, vy_small_y_bb, vx_small_y_ff, vy_small_y_ff));
-            } else {
-                flow_inter(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    backward_origin_offset,
-                    src_plane,
-                    src_stride,
-                    forward_origin_offset,
-                    &field_b.vectors.vx_full,
-                    &field_f.vectors.vx_full,
-                    &field_b.vectors.vy_full,
-                    &field_f.vectors.vy_full,
-                    &field_b.mask_full,
-                    &field_f.mask_full,
-                    self.v_pitch_y.get(),
-                    self.mvbw_data.width.get(),
-                    self.mvbw_data.height.get(),
-                    self.time256,
-                    self.mvbw_data.pel,
-                );
-            }
-        }
-
-        if let Some(upsizer_uv) = &self.upsizer_uv {
-            let vx_small_uv_b =
-                vector_small_mask_y_to_uv(&vx_small_y_b, self.mvbw_data.x_ratio_uv.get() as usize);
-            let vy_small_uv_b =
-                vector_small_mask_y_to_uv(&vy_small_y_b, self.mvbw_data.y_ratio_uv.get() as usize);
-            let vx_small_uv_f =
-                vector_small_mask_y_to_uv(&vx_small_y_f, self.mvfw_data.x_ratio_uv.get() as usize);
-            let vy_small_uv_f =
-                vector_small_mask_y_to_uv(&vy_small_y_f, self.mvfw_data.y_ratio_uv.get() as usize);
-
-            let field_uv_b = resize_interpolation_field(
-                upsizer_uv,
-                self.blk_x_padded,
-                self.v_pitch_uv,
-                self.height_padded_uv,
-                &vx_small_uv_b,
-                &vy_small_uv_b,
-                &mask_small_b,
-            );
-            let field_uv_f = resize_interpolation_field(
-                upsizer_uv,
-                self.blk_x_padded,
-                self.v_pitch_uv,
-                self.height_padded_uv,
-                &vx_small_uv_f,
-                &vy_small_uv_f,
-                &mask_small_f,
-            );
-
-            let extra_vectors_uv = (extra_usable_f && extra_usable_b).then(|| {
-                let (vx_small_y_bb, vy_small_y_bb, vx_small_y_ff, vy_small_y_ff) = extra_small_y
-                    .as_ref()
-                    .expect("extra vectors exist when both extra clips are usable");
-                let vx_small_uv_bb = vector_small_mask_y_to_uv(
-                    vx_small_y_bb,
-                    self.mvbw_data.x_ratio_uv.get() as usize,
-                );
-                let vy_small_uv_bb = vector_small_mask_y_to_uv(
-                    vy_small_y_bb,
-                    self.mvbw_data.y_ratio_uv.get() as usize,
-                );
-                let vx_small_uv_ff = vector_small_mask_y_to_uv(
-                    vx_small_y_ff,
-                    self.mvfw_data.x_ratio_uv.get() as usize,
-                );
-                let vy_small_uv_ff = vector_small_mask_y_to_uv(
-                    vy_small_y_ff,
-                    self.mvfw_data.y_ratio_uv.get() as usize,
-                );
-
-                let vectors_bb = resize_vector_pair(
-                    upsizer_uv,
-                    self.blk_x_padded,
-                    self.v_pitch_uv,
-                    self.height_padded_uv,
-                    &vx_small_uv_bb,
-                    &vy_small_uv_bb,
-                );
-                let vectors_ff = resize_vector_pair(
-                    upsizer_uv,
-                    self.blk_x_padded,
-                    self.v_pitch_uv,
-                    self.height_padded_uv,
-                    &vx_small_uv_ff,
-                    &vy_small_uv_ff,
-                );
-                (vectors_bb, vectors_ff)
-            });
-
-            for plane in [1_usize, 2] {
-                let ref_stride = ref_.stride(plane) / size_of::<T>();
-                let src_stride = src.stride(plane) / size_of::<T>();
-                let dst_stride = dst.stride(plane) / size_of::<T>();
-                let backward_origin_offset =
-                    (ref_stride * self.v_padding_uv * self.mvbw_data.pel as usize
-                        + self.h_padding_uv * self.mvbw_data.pel as usize)
-                        as isize;
-                let forward_origin_offset =
-                    (src_stride * self.v_padding_uv * self.mvbw_data.pel as usize
-                        + self.h_padding_uv * self.mvbw_data.pel as usize)
-                        as isize;
-                let dst_plane = plane_with_padding_mut::<T>(&mut dst, plane)?;
-                let ref_plane = plane_with_padding::<T>(&ref_, plane)?;
-                let src_plane = plane_with_padding::<T>(&src, plane)?;
-
-                if let Some((vectors_bb, vectors_ff)) = &extra_vectors_uv {
-                    flow_inter_extra(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        backward_origin_offset,
-                        src_plane,
-                        src_stride,
-                        forward_origin_offset,
-                        &field_uv_b.vectors.vx_full,
-                        &field_uv_f.vectors.vx_full,
-                        &field_uv_b.vectors.vy_full,
-                        &field_uv_f.vectors.vy_full,
-                        &field_uv_b.mask_full,
-                        &field_uv_f.mask_full,
-                        self.v_pitch_uv.get(),
-                        self.width_uv.get(),
-                        self.height_uv.get(),
-                        self.time256,
-                        self.mvbw_data.pel,
-                        &vectors_bb.vx_full,
-                        &vectors_ff.vx_full,
-                        &vectors_bb.vy_full,
-                        &vectors_ff.vy_full,
-                    );
-                } else {
-                    flow_inter(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        backward_origin_offset,
-                        src_plane,
-                        src_stride,
-                        forward_origin_offset,
-                        &field_uv_b.vectors.vx_full,
-                        &field_uv_f.vectors.vx_full,
-                        &field_uv_b.vectors.vy_full,
-                        &field_uv_f.vectors.vy_full,
-                        &field_uv_b.mask_full,
-                        &field_uv_f.mask_full,
-                        self.v_pitch_uv.get(),
-                        self.width_uv.get(),
-                        self.height_uv.get(),
-                        self.time256,
-                        self.mvbw_data.pel,
-                    );
-                }
-            }
-        }
+            extra_vectors,
+        )?;
 
         Ok(dst.into())
     }
@@ -623,31 +257,80 @@ impl<'core> FlowInter<'core> {
             FrameRefMut::new_uninitialized(core, Some(src), self.info.format, resolution)
         };
 
-        for plane in 0..self.info.format.plane_count() {
-            let width = dst.width(plane);
-            let height = dst.height(plane);
-            let dst_stride = dst.stride(plane) / size_of::<T>();
-            let src_stride = src.stride(plane) / size_of::<T>();
-            let ref_stride = reference.stride(plane) / size_of::<T>();
-            let dst_plane = plane_with_padding_mut::<T>(&mut dst, plane)?;
-            let src_plane = plane_with_padding::<T>(src, plane)?;
-            let ref_plane = plane_with_padding::<T>(reference, plane)?;
-
-            blend_plane(
-                dst_plane,
-                src_plane,
-                ref_plane,
-                dst_stride,
-                src_stride,
-                ref_stride,
-                width,
-                height,
-                self.time256,
-            );
-        }
+        let plane_count = self.info.format.plane_count();
+        let current_view = frame_view_from_vs::<T>(src, plane_count)?;
+        let future_view = frame_view_from_vs::<T>(reference, plane_count)?;
+        let output_pitch = vs_output_pitch::<T>(&dst, plane_count);
+        let mut output_planes = frame_planes_mut::<T>(&mut dst, plane_count)?;
+        self.core.blend_frame(
+            &current_view,
+            &future_view,
+            &mut output_planes,
+            output_pitch,
+        )?;
 
         Ok(dst.into())
     }
+}
+
+fn core_video_info<'core>(
+    info: vapoursynth::video_info::VideoInfo<'core>,
+    filter_name: &str,
+) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        Property::Variable => {
+            bail!("{filter_name}: variable resolution input clips are not supported")
+        }
+        Property::Constant(resolution) => resolution,
+    };
+    let format = info.format;
+    if format.bits_per_sample() > 16 {
+        bail!("{filter_name}: input clip must be 8-16 bits");
+    }
+    if format.sample_type() != vapoursynth::format::SampleType::Integer {
+        bail!("{filter_name}: input clip must be integer super_format");
+    }
+    let color_family = match format.color_family() {
+        vapoursynth::format::ColorFamily::Gray => zoomvtools::video::ColorFamily::Gray,
+        vapoursynth::format::ColorFamily::YUV => zoomvtools::video::ColorFamily::Yuv,
+        _ => bail!("{filter_name}: input clip must be GRAY, 420, 422, 440, or 444"),
+    };
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family,
+            sample_type: zoomvtools::video::SampleType::Integer,
+            bits_per_sample: std::num::NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: std::num::NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: zoomvtools::video::Resolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
+}
+
+fn vs_output_pitch<T: Pixel>(
+    frame: &FrameRefMut<'_>,
+    plane_count: usize,
+) -> crate::util::PlaneSizeTuple {
+    (
+        NonZeroUsize::new(frame.stride(0) / size_of::<T>())
+            .expect("VapourSynth luma stride cannot be zero"),
+        (plane_count > 1).then(|| {
+            NonZeroUsize::new(frame.stride(1) / size_of::<T>())
+                .expect("VapourSynth chroma U stride cannot be zero")
+        }),
+        (plane_count > 2).then(|| {
+            NonZeroUsize::new(frame.stride(2) / size_of::<T>())
+                .expect("VapourSynth chroma V stride cannot be zero")
+        }),
+    )
 }
 
 impl<'core> Filter<'core> for FlowInter<'core> {
@@ -663,8 +346,7 @@ impl<'core> Filter<'core> for FlowInter<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<Option<FrameRef<'core>>> {
-        let off = self.mvbw_data.delta_frame;
-        let future = n + off as usize;
+        let future = n + self.mvbw_data.delta_frame as usize;
 
         // COMPAT: Match C request pattern so first-pass usability and fallback
         // paths request exact same frames in same stage.

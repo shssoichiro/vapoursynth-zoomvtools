@@ -24,6 +24,15 @@ clip.set_output()
 }
 
 #[test]
+fn flow_fps_wrapper_frame_window_delta_two_scales_time_fraction() {
+    let window = super::flow_fps_frame_window(1, 2, 3, 2);
+
+    assert_eq!(window.nleft, 0);
+    assert_eq!(window.nright, 2);
+    assert_eq!(window.time256, 85);
+}
+
+#[test]
 fn flow_fps_new_rejects_mask_out_of_range() {
     let env = blank_env().unwrap();
     let (node, _) = env.get_output(0).unwrap();

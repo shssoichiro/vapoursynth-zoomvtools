@@ -13,6 +13,7 @@ use crate::{
     filters::MVAnalysisData,
     mv::MotionVector,
     params::{MotionFlags, Subpel},
+    util::{blend_plane, check_and_pad_mask_small, make_vector_occlusion_mask_time},
 };
 
 use super::FlowInter;
@@ -163,20 +164,9 @@ fn flow_inter_new_requires_super_props() {
 fn check_and_pad_mask_small_clones_right_and_bottom_edges() {
     let mut mask = vec![10u8, 20, 77, 0, 0, 0];
 
-    super::check_and_pad_mask_small(&mut mask, 3, 2, 2, 1);
+    check_and_pad_mask_small(&mut mask, 3, 2, 2, 1);
 
     assert_eq!(mask, vec![10, 20, 20, 10, 20, 20]);
-}
-
-#[test]
-fn check_and_pad_small_vectors_handles_single_block_grid() {
-    let mut vx = vec![3i16, 0, 0, 0, 0, 0];
-    let mut vy = vec![5i16, 0, 0, 0, 0, 0];
-
-    super::check_and_pad_small_vectors(&mut vx, &mut vy, 3, 2, 1, 1);
-
-    assert_eq!(vx, vec![3, 0, 0, 3, 0, 0]);
-    assert_eq!(vy, vec![5, 5, 5, 0, 0, 0]);
 }
 
 #[test]
@@ -185,7 +175,7 @@ fn blend_plane_matches_time_weighted_average() {
     let src = vec![10u8, 30];
     let reference = vec![50u8, 70];
 
-    super::blend_plane(&mut dst, &src, &reference, 2, 2, 2, 2, 1, 128);
+    blend_plane(&mut dst, &src, &reference, 2, 2, 2, 2, 1, 128);
 
     assert_eq!(dst, vec![30, 50]);
 }
@@ -194,7 +184,7 @@ fn blend_plane_matches_time_weighted_average() {
 fn make_vector_occlusion_mask_time_marks_backward_range() {
     let fake_gop = fake_group_of_planes(2, 1, &[(4, 0), (0, 0)]);
 
-    let mask = super::make_vector_occlusion_mask_time(
+    let mask = make_vector_occlusion_mask_time(
         &fake_gop,
         true,
         2,
@@ -216,7 +206,7 @@ fn make_vector_occlusion_mask_time_marks_backward_range() {
 fn make_vector_occlusion_mask_time_marks_forward_range() {
     let fake_gop = fake_group_of_planes(2, 1, &[(4, 0), (0, 0)]);
 
-    let mask = super::make_vector_occlusion_mask_time(
+    let mask = make_vector_occlusion_mask_time(
         &fake_gop,
         false,
         2,
@@ -238,7 +228,7 @@ fn make_vector_occlusion_mask_time_marks_forward_range() {
 fn make_vector_occlusion_mask_time_returns_zero_for_single_block() {
     let fake_gop = fake_group_of_planes(1, 1, &[(7, -3)]);
 
-    let mask = super::make_vector_occlusion_mask_time(
+    let mask = make_vector_occlusion_mask_time(
         &fake_gop,
         true,
         1,

@@ -4,15 +4,17 @@ mod tests;
 use std::{mem::size_of, num::NonZeroUsize};
 
 use anyhow::{Result, bail, ensure};
+use safefma::Fma;
 use vapoursynth::{
     core::CoreRef,
-    format::ColorFamily,
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
     prelude::{API, Property},
     video_info::VideoInfo,
 };
+use zoomvtools::filters::flow_fps::{FlowFPS as CoreFlowFPS, FlowFPSOptions};
+use zoomvtools::filters::flow_inter::FlowInterExtraVectors as CoreFlowInterExtraVectors;
 
 use crate::{
     fake::group_of_planes::FakeGroupOfPlanes,
@@ -29,23 +31,10 @@ use crate::{
         },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
-    resize::SimpleResize,
-    util::{
-        Pixel, check_and_pad_mask_small, frame_window, make_vector_occlusion_mask_time,
-        plane_with_padding, plane_with_padding_mut,
-    },
+    util::{FrameWindow, Pixel, frame_planes_mut, frame_view_from_vs},
 };
 
-use super::{
-    mv_flow_interpolation::{
-        flow_inter, flow_inter_extra, flow_inter_simple, resize_interpolation_field,
-    },
-    mv_flow_shared::{
-        build_flow_vector_geometry, check_and_pad_small_vectors, finest_or_super,
-        make_vector_small_masks, read_flow_super_props, read_flow_vector_pair_data,
-        resize_vector_pair, vector_small_mask_y_to_uv,
-    },
-};
+use super::mv_flow_shared::{finest_or_super, read_flow_super_props, read_flow_vector_pair_data};
 
 pub struct FlowFPS<'core> {
     node: Node<'core>,
@@ -57,24 +46,12 @@ pub struct FlowFPS<'core> {
     mvbw_data: MVAnalysisData,
     mvfw_data: MVAnalysisData,
     maskmode: u8,
-    ml: f64,
     blend: bool,
     thscd1: u64,
     thscd2: u64,
-    blk_x_padded: NonZeroUsize,
-    blk_y_padded: NonZeroUsize,
-    height_padded: NonZeroUsize,
-    height_padded_uv: NonZeroUsize,
-    width_uv: NonZeroUsize,
-    height_uv: NonZeroUsize,
-    h_padding_uv: usize,
-    v_padding_uv: usize,
-    v_pitch_y: NonZeroUsize,
-    v_pitch_uv: NonZeroUsize,
-    upsizer: SimpleResize,
-    upsizer_uv: Option<SimpleResize>,
     fa: u64,
     fb: u64,
+    core: CoreFlowFPS,
 }
 
 impl<'core> FlowFPS<'core> {
@@ -116,7 +93,6 @@ impl<'core> FlowFPS<'core> {
 
         let mut info = clip.info();
         let source_num_frames = info.num_frames;
-        let format = info.format;
         let resolution = validate_standard_input(info, "FlowFPS")?;
 
         let source_fps = match info.framerate {
@@ -142,8 +118,6 @@ impl<'core> FlowFPS<'core> {
 
         info.framerate = Property::Constant(timing.framerate);
         info.num_frames = timing.num_frames;
-        let fa = timing.fa;
-        let fb = timing.fb;
 
         ensure!(
             mvbw_data.width.get() == resolution.width
@@ -153,7 +127,6 @@ impl<'core> FlowFPS<'core> {
 
         let super_resolution = constant_super_resolution(super_clip, "FlowFPS")?;
         let super_width = super_resolution.width;
-
         let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
         validate_vector_super_geometry(
             &mvbw_data,
@@ -169,10 +142,14 @@ impl<'core> FlowFPS<'core> {
             "FlowFPS: inconsistent clips frame size! Incomprehensible error messages are the best, right?"
         );
 
-        let geometry = build_flow_vector_geometry(
-            &mvbw_data,
-            format.color_family() != ColorFamily::Gray,
-            "FlowFPS",
+        let core = CoreFlowFPS::new(
+            core_video_info(info, "FlowFPS")?,
+            mvbw_data,
+            mvfw_data,
+            FlowFPSOptions {
+                mask_mode: u8::try_from(maskmode).expect("mask range already validated"),
+                ml,
+            },
         )?;
 
         Ok(Self {
@@ -185,24 +162,12 @@ impl<'core> FlowFPS<'core> {
             mvbw_data,
             mvfw_data,
             maskmode: u8::try_from(maskmode).expect("mask range already validated"),
-            ml,
             blend,
             thscd1,
             thscd2,
-            blk_x_padded: geometry.blk_x_padded,
-            blk_y_padded: geometry.blk_y_padded,
-            height_padded: geometry.height_padded,
-            height_padded_uv: geometry.height_padded_uv,
-            width_uv: geometry.width_uv,
-            height_uv: geometry.height_uv,
-            h_padding_uv: mvbw_data.h_padding / geometry.x_ratio_uv.get(),
-            v_padding_uv: mvbw_data.v_padding / geometry.y_ratio_uv.get(),
-            v_pitch_y: geometry.vector_pitch,
-            v_pitch_uv: geometry.vector_pitch_uv,
-            upsizer: geometry.upsizer,
-            upsizer_uv: geometry.upsizer_uv,
-            fa,
-            fb,
+            fa: timing.fa,
+            fb: timing.fb,
+            core,
         })
     }
 
@@ -218,7 +183,7 @@ impl<'core> FlowFPS<'core> {
     ) -> Result<FrameRef<'core>> {
         let off = usize::try_from(self.mvbw_data.delta_frame)
             .expect("delta_frame validated to be positive in constructor");
-        let window = frame_window(n, self.fa, self.fb, off);
+        let window = flow_fps_frame_window(n, self.fa, self.fb, off);
         let last_source = self.source_num_frames.saturating_sub(1);
         let left_clamped = window.nleft.min(last_source);
         let right_clamped = window.nright.min(last_source);
@@ -321,485 +286,134 @@ impl<'core> FlowFPS<'core> {
             Property::Variable => bail!("FlowFPS: variable resolution not supported"),
         };
 
-        // SAFETY: all written planes are fully initialized before returning `dst`.
-        let mut dst = unsafe {
-            FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
-        };
-
-        let (mut vx_small_y_b, mut vy_small_y_b) = make_vector_small_masks(
-            &fgop_b,
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-        );
-        let (mut vx_small_y_f, mut vy_small_y_f) = make_vector_small_masks(
-            &fgop_f,
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-        );
-
-        check_and_pad_small_vectors(
-            &mut vx_small_y_b,
-            &mut vy_small_y_b,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-        );
-        check_and_pad_small_vectors(
-            &mut vx_small_y_f,
-            &mut vy_small_y_f,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-        );
-
-        let mut mask_small_b = make_vector_occlusion_mask_time(
-            &fgop_b,
-            true,
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-            self.ml,
-            1.0,
-            self.mvbw_data.pel,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            256 - window.time256,
-            self.mvbw_data.blk_size_x.get() - self.mvbw_data.overlap_x,
-            self.mvbw_data.blk_size_y.get() - self.mvbw_data.overlap_y,
-        );
-        let mut mask_small_f = make_vector_occlusion_mask_time(
-            &fgop_f,
-            false,
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-            self.ml,
-            1.0,
-            self.mvfw_data.pel,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            window.time256,
-            self.mvfw_data.blk_size_x.get() - self.mvfw_data.overlap_x,
-            self.mvfw_data.blk_size_y.get() - self.mvfw_data.overlap_y,
-        );
-
-        check_and_pad_mask_small(
-            &mut mask_small_b,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-        );
-        check_and_pad_mask_small(
-            &mut mask_small_f,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-        );
-
-        let field_y_b = resize_interpolation_field(
-            &self.upsizer,
-            self.blk_x_padded,
-            self.v_pitch_y,
-            self.height_padded,
-            &vx_small_y_b,
-            &vy_small_y_b,
-            &mask_small_b,
-        );
-        let field_y_f = resize_interpolation_field(
-            &self.upsizer,
-            self.blk_x_padded,
-            self.v_pitch_y,
-            self.height_padded,
-            &vx_small_y_f,
-            &vy_small_y_f,
-            &mask_small_f,
-        );
-
-        #[allow(clippy::type_complexity)]
-        let mut extra_small_y: Option<(Vec<i16>, Vec<i16>, Vec<i16>, Vec<i16>)> = None;
-        let mut use_extra = false;
-
-        if self.maskmode == 2 {
+        let mut extra_f = FakeGroupOfPlanes::new(&self.mvfw_data);
+        let mut extra_b = FakeGroupOfPlanes::new(&self.mvbw_data);
+        let extra_vectors = if self.maskmode == 2 {
             let mvff = self
                 .mvfw
                 .get_frame_filter(context, window.nleft)
                 .expect("frame is present");
-            fgop_f.update(mvff.props().get_data(PROP_VECTORS)?)?;
-            let extra_usable_f = fgop_f.is_usable(self.thscd1, self.thscd2);
+            extra_f.update(mvff.props().get_data(PROP_VECTORS)?)?;
+            let extra_usable_f = extra_f.is_usable(self.thscd1, self.thscd2);
             drop(mvff);
 
             let mvbb = self
                 .mvbw
                 .get_frame_filter(context, window.nright)
                 .expect("frame is present");
-            fgop_b.update(mvbb.props().get_data(PROP_VECTORS)?)?;
-            let extra_usable_b = fgop_b.is_usable(self.thscd1, self.thscd2);
+            extra_b.update(mvbb.props().get_data(PROP_VECTORS)?)?;
+            let extra_usable_b = extra_b.is_usable(self.thscd1, self.thscd2);
             drop(mvbb);
 
-            if extra_usable_b && extra_usable_f {
-                let (mut vx_small_y_bb, mut vy_small_y_bb) = make_vector_small_masks(
-                    &fgop_b,
-                    self.mvbw_data.blk_x.get(),
-                    self.mvbw_data.blk_y.get(),
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                );
-                let (mut vx_small_y_ff, mut vy_small_y_ff) = make_vector_small_masks(
-                    &fgop_f,
-                    self.mvfw_data.blk_x.get(),
-                    self.mvfw_data.blk_y.get(),
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                );
+            (extra_usable_b && extra_usable_f).then_some(CoreFlowInterExtraVectors {
+                backward: &extra_b,
+                forward: &extra_f,
+            })
+        } else {
+            None
+        };
 
-                check_and_pad_small_vectors(
-                    &mut vx_small_y_bb,
-                    &mut vy_small_y_bb,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    self.mvbw_data.blk_x.get(),
-                    self.mvbw_data.blk_y.get(),
-                );
-                check_and_pad_small_vectors(
-                    &mut vx_small_y_ff,
-                    &mut vy_small_y_ff,
-                    self.blk_x_padded.get(),
-                    self.blk_y_padded.get(),
-                    self.mvfw_data.blk_x.get(),
-                    self.mvfw_data.blk_y.get(),
-                );
+        // SAFETY: all written planes are fully initialized before returning `dst`.
+        let mut dst = unsafe {
+            FrameRefMut::new_uninitialized(core, Some(&src), self.info.format, resolution)
+        };
 
-                use_extra = true;
-                extra_small_y = Some((vx_small_y_bb, vy_small_y_bb, vx_small_y_ff, vy_small_y_ff));
-            }
-        }
-
-        {
-            let ref_stride = reference.stride(0) / size_of::<T>();
-            let src_stride = src.stride(0) / size_of::<T>();
-            let dst_stride = dst.stride(0) / size_of::<T>();
-            let backward_origin_offset =
-                (ref_stride * self.mvbw_data.v_padding * self.mvbw_data.pel as usize
-                    + self.mvbw_data.h_padding * self.mvbw_data.pel as usize)
-                    as isize;
-            let forward_origin_offset =
-                (src_stride * self.mvbw_data.v_padding * self.mvbw_data.pel as usize
-                    + self.mvbw_data.h_padding * self.mvbw_data.pel as usize)
-                    as isize;
-
-            let dst_plane = plane_with_padding_mut::<T>(&mut dst, 0)?;
-            let ref_plane = plane_with_padding::<T>(&reference, 0)?;
-            let src_plane = plane_with_padding::<T>(&src, 0)?;
-
-            match self.maskmode {
-                0 => flow_inter_simple(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    backward_origin_offset,
-                    src_plane,
-                    src_stride,
-                    forward_origin_offset,
-                    &field_y_b.vectors.vx_full,
-                    &field_y_f.vectors.vx_full,
-                    &field_y_b.vectors.vy_full,
-                    &field_y_f.vectors.vy_full,
-                    &field_y_b.mask_full,
-                    &field_y_f.mask_full,
-                    self.v_pitch_y.get(),
-                    self.mvbw_data.width.get(),
-                    self.mvbw_data.height.get(),
-                    window.time256,
-                    self.mvbw_data.pel,
-                ),
-                1 => flow_inter(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    backward_origin_offset,
-                    src_plane,
-                    src_stride,
-                    forward_origin_offset,
-                    &field_y_b.vectors.vx_full,
-                    &field_y_f.vectors.vx_full,
-                    &field_y_b.vectors.vy_full,
-                    &field_y_f.vectors.vy_full,
-                    &field_y_b.mask_full,
-                    &field_y_f.mask_full,
-                    self.v_pitch_y.get(),
-                    self.mvbw_data.width.get(),
-                    self.mvbw_data.height.get(),
-                    window.time256,
-                    self.mvbw_data.pel,
-                ),
-                2 if use_extra => {
-                    let (vx_small_y_bb, vy_small_y_bb, vx_small_y_ff, vy_small_y_ff) =
-                        extra_small_y
-                            .as_ref()
-                            .expect("extra vectors exist when mode 2 extra path is usable");
-                    let vectors_bb = resize_vector_pair(
-                        &self.upsizer,
-                        self.blk_x_padded,
-                        self.v_pitch_y,
-                        self.height_padded,
-                        vx_small_y_bb,
-                        vy_small_y_bb,
-                    );
-                    let vectors_ff = resize_vector_pair(
-                        &self.upsizer,
-                        self.blk_x_padded,
-                        self.v_pitch_y,
-                        self.height_padded,
-                        vx_small_y_ff,
-                        vy_small_y_ff,
-                    );
-
-                    flow_inter_extra(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        backward_origin_offset,
-                        src_plane,
-                        src_stride,
-                        forward_origin_offset,
-                        &field_y_b.vectors.vx_full,
-                        &field_y_f.vectors.vx_full,
-                        &field_y_b.vectors.vy_full,
-                        &field_y_f.vectors.vy_full,
-                        &field_y_b.mask_full,
-                        &field_y_f.mask_full,
-                        self.v_pitch_y.get(),
-                        self.mvbw_data.width.get(),
-                        self.mvbw_data.height.get(),
-                        window.time256,
-                        self.mvbw_data.pel,
-                        &vectors_bb.vx_full,
-                        &vectors_ff.vx_full,
-                        &vectors_bb.vy_full,
-                        &vectors_ff.vy_full,
-                    );
-                }
-                2 => flow_inter_simple(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    backward_origin_offset,
-                    src_plane,
-                    src_stride,
-                    forward_origin_offset,
-                    &field_y_b.vectors.vx_full,
-                    &field_y_f.vectors.vx_full,
-                    &field_y_b.vectors.vy_full,
-                    &field_y_f.vectors.vy_full,
-                    &field_y_b.mask_full,
-                    &field_y_f.mask_full,
-                    self.v_pitch_y.get(),
-                    self.mvbw_data.width.get(),
-                    self.mvbw_data.height.get(),
-                    window.time256,
-                    self.mvbw_data.pel,
-                ),
-                _ => unreachable!("maskmode validated in constructor"),
-            }
-        }
-
-        if let Some(upsizer_uv) = &self.upsizer_uv {
-            let vx_small_uv_b =
-                vector_small_mask_y_to_uv(&vx_small_y_b, self.mvbw_data.x_ratio_uv.get() as usize);
-            let vy_small_uv_b =
-                vector_small_mask_y_to_uv(&vy_small_y_b, self.mvbw_data.y_ratio_uv.get() as usize);
-            let vx_small_uv_f =
-                vector_small_mask_y_to_uv(&vx_small_y_f, self.mvfw_data.x_ratio_uv.get() as usize);
-            let vy_small_uv_f =
-                vector_small_mask_y_to_uv(&vy_small_y_f, self.mvfw_data.y_ratio_uv.get() as usize);
-
-            let field_uv_b = resize_interpolation_field(
-                upsizer_uv,
-                self.blk_x_padded,
-                self.v_pitch_uv,
-                self.height_padded_uv,
-                &vx_small_uv_b,
-                &vy_small_uv_b,
-                &mask_small_b,
-            );
-            let field_uv_f = resize_interpolation_field(
-                upsizer_uv,
-                self.blk_x_padded,
-                self.v_pitch_uv,
-                self.height_padded_uv,
-                &vx_small_uv_f,
-                &vy_small_uv_f,
-                &mask_small_f,
-            );
-
-            let extra_vectors_uv = use_extra.then(|| {
-                let (vx_small_y_bb, vy_small_y_bb, vx_small_y_ff, vy_small_y_ff) = extra_small_y
-                    .as_ref()
-                    .expect("extra vectors exist when mode 2 extra path is usable");
-                let vx_small_uv_bb = vector_small_mask_y_to_uv(
-                    vx_small_y_bb,
-                    self.mvbw_data.x_ratio_uv.get() as usize,
-                );
-                let vy_small_uv_bb = vector_small_mask_y_to_uv(
-                    vy_small_y_bb,
-                    self.mvbw_data.y_ratio_uv.get() as usize,
-                );
-                let vx_small_uv_ff = vector_small_mask_y_to_uv(
-                    vx_small_y_ff,
-                    self.mvfw_data.x_ratio_uv.get() as usize,
-                );
-                let vy_small_uv_ff = vector_small_mask_y_to_uv(
-                    vy_small_y_ff,
-                    self.mvfw_data.y_ratio_uv.get() as usize,
-                );
-
-                let vectors_bb = resize_vector_pair(
-                    upsizer_uv,
-                    self.blk_x_padded,
-                    self.v_pitch_uv,
-                    self.height_padded_uv,
-                    &vx_small_uv_bb,
-                    &vy_small_uv_bb,
-                );
-                let vectors_ff = resize_vector_pair(
-                    upsizer_uv,
-                    self.blk_x_padded,
-                    self.v_pitch_uv,
-                    self.height_padded_uv,
-                    &vx_small_uv_ff,
-                    &vy_small_uv_ff,
-                );
-                (vectors_bb, vectors_ff)
-            });
-
-            for plane in [1_usize, 2] {
-                let ref_stride = reference.stride(plane) / size_of::<T>();
-                let src_stride = src.stride(plane) / size_of::<T>();
-                let dst_stride = dst.stride(plane) / size_of::<T>();
-                let backward_origin_offset =
-                    (ref_stride * self.v_padding_uv * self.mvbw_data.pel as usize
-                        + self.h_padding_uv * self.mvbw_data.pel as usize)
-                        as isize;
-                let forward_origin_offset =
-                    (src_stride * self.v_padding_uv * self.mvbw_data.pel as usize
-                        + self.h_padding_uv * self.mvbw_data.pel as usize)
-                        as isize;
-                let dst_plane = plane_with_padding_mut::<T>(&mut dst, plane)?;
-                let ref_plane = plane_with_padding::<T>(&reference, plane)?;
-                let src_plane = plane_with_padding::<T>(&src, plane)?;
-
-                match self.maskmode {
-                    0 => flow_inter_simple(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        backward_origin_offset,
-                        src_plane,
-                        src_stride,
-                        forward_origin_offset,
-                        &field_uv_b.vectors.vx_full,
-                        &field_uv_f.vectors.vx_full,
-                        &field_uv_b.vectors.vy_full,
-                        &field_uv_f.vectors.vy_full,
-                        &field_uv_b.mask_full,
-                        &field_uv_f.mask_full,
-                        self.v_pitch_uv.get(),
-                        self.width_uv.get(),
-                        self.height_uv.get(),
-                        window.time256,
-                        self.mvbw_data.pel,
-                    ),
-                    1 => flow_inter(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        backward_origin_offset,
-                        src_plane,
-                        src_stride,
-                        forward_origin_offset,
-                        &field_uv_b.vectors.vx_full,
-                        &field_uv_f.vectors.vx_full,
-                        &field_uv_b.vectors.vy_full,
-                        &field_uv_f.vectors.vy_full,
-                        &field_uv_b.mask_full,
-                        &field_uv_f.mask_full,
-                        self.v_pitch_uv.get(),
-                        self.width_uv.get(),
-                        self.height_uv.get(),
-                        window.time256,
-                        self.mvbw_data.pel,
-                    ),
-                    2 if use_extra => {
-                        let (vectors_bb, vectors_ff) = extra_vectors_uv
-                            .as_ref()
-                            .expect("extra uv vectors exist when mode 2 extra path is usable");
-                        flow_inter_extra(
-                            dst_plane,
-                            dst_stride,
-                            ref_plane,
-                            ref_stride,
-                            backward_origin_offset,
-                            src_plane,
-                            src_stride,
-                            forward_origin_offset,
-                            &field_uv_b.vectors.vx_full,
-                            &field_uv_f.vectors.vx_full,
-                            &field_uv_b.vectors.vy_full,
-                            &field_uv_f.vectors.vy_full,
-                            &field_uv_b.mask_full,
-                            &field_uv_f.mask_full,
-                            self.v_pitch_uv.get(),
-                            self.width_uv.get(),
-                            self.height_uv.get(),
-                            window.time256,
-                            self.mvbw_data.pel,
-                            &vectors_bb.vx_full,
-                            &vectors_ff.vx_full,
-                            &vectors_bb.vy_full,
-                            &vectors_ff.vy_full,
-                        );
-                    }
-                    2 => flow_inter_simple(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        backward_origin_offset,
-                        src_plane,
-                        src_stride,
-                        forward_origin_offset,
-                        &field_uv_b.vectors.vx_full,
-                        &field_uv_f.vectors.vx_full,
-                        &field_uv_b.vectors.vy_full,
-                        &field_uv_f.vectors.vy_full,
-                        &field_uv_b.mask_full,
-                        &field_uv_f.mask_full,
-                        self.v_pitch_uv.get(),
-                        self.width_uv.get(),
-                        self.height_uv.get(),
-                        window.time256,
-                        self.mvbw_data.pel,
-                    ),
-                    _ => unreachable!("maskmode validated in constructor"),
-                }
-            }
-        }
+        let plane_count = self.info.format.plane_count();
+        let backward_view = frame_view_from_vs::<T>(&reference, plane_count)?;
+        let forward_view = frame_view_from_vs::<T>(&src, plane_count)?;
+        let output_pitch = vs_output_pitch::<T>(&dst, plane_count);
+        let mut output_planes = frame_planes_mut::<T>(&mut dst, plane_count)?;
+        self.core.render_frame(
+            &backward_view,
+            &forward_view,
+            &mut output_planes,
+            output_pitch,
+            &fgop_b,
+            &fgop_f,
+            extra_vectors,
+            window.time256,
+        )?;
 
         set_duration_props(&mut dst, self.info.framerate, "FlowFPS")?;
         Ok(dst.into())
     }
+}
+
+#[must_use]
+#[inline]
+fn flow_fps_frame_window(n: usize, fa: u64, fb: u64, off: usize) -> FrameWindow {
+    let nleft = (u128::from(n as u64) * u128::from(fa) / u128::from(fb)) as usize;
+    let scaled = (n as f64) * fa as f64 / fb as f64;
+    let mut time256 = (scaled - nleft as f64).fma(256.0, 0.5) as i32;
+    if off > 1 {
+        time256 /= off as i32;
+    }
+
+    FrameWindow {
+        nleft,
+        nright: nleft + off,
+        time256,
+    }
+}
+
+fn core_video_info<'core>(
+    info: vapoursynth::video_info::VideoInfo<'core>,
+    filter_name: &str,
+) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        Property::Variable => {
+            bail!("{filter_name}: variable resolution input clips are not supported")
+        }
+        Property::Constant(resolution) => resolution,
+    };
+    let format = info.format;
+    if format.bits_per_sample() > 16 {
+        bail!("{filter_name}: input clip must be 8-16 bits");
+    }
+    if format.sample_type() != vapoursynth::format::SampleType::Integer {
+        bail!("{filter_name}: input clip must be integer super_format");
+    }
+    let color_family = match format.color_family() {
+        vapoursynth::format::ColorFamily::Gray => zoomvtools::video::ColorFamily::Gray,
+        vapoursynth::format::ColorFamily::YUV => zoomvtools::video::ColorFamily::Yuv,
+        _ => bail!("{filter_name}: input clip must be GRAY, 420, 422, 440, or 444"),
+    };
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family,
+            sample_type: zoomvtools::video::SampleType::Integer,
+            bits_per_sample: std::num::NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: std::num::NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: zoomvtools::video::Resolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
+}
+
+fn vs_output_pitch<T: Pixel>(
+    frame: &FrameRefMut<'_>,
+    plane_count: usize,
+) -> crate::util::PlaneSizeTuple {
+    (
+        NonZeroUsize::new(frame.stride(0) / size_of::<T>())
+            .expect("VapourSynth luma stride cannot be zero"),
+        (plane_count > 1).then(|| {
+            NonZeroUsize::new(frame.stride(1) / size_of::<T>())
+                .expect("VapourSynth chroma U stride cannot be zero")
+        }),
+        (plane_count > 2).then(|| {
+            NonZeroUsize::new(frame.stride(2) / size_of::<T>())
+                .expect("VapourSynth chroma V stride cannot be zero")
+        }),
+    )
 }
 
 impl<'core> Filter<'core> for FlowFPS<'core> {
@@ -817,7 +431,7 @@ impl<'core> Filter<'core> for FlowFPS<'core> {
     ) -> Result<Option<FrameRef<'core>>> {
         let off = usize::try_from(self.mvbw_data.delta_frame)
             .expect("delta_frame validated to be positive in constructor");
-        let window = frame_window(n, self.fa, self.fb, off);
+        let window = flow_fps_frame_window(n, self.fa, self.fb, off);
         let last_source = self.source_num_frames.saturating_sub(1);
 
         if window.time256 == 0 {
