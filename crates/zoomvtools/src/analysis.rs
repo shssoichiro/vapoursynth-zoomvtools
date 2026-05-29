@@ -6,7 +6,7 @@ use crate::params::{MotionFlags, Subpel};
 pub const PROP_MVANALYSISDATA: &str = "MVTools_MVAnalysisData";
 pub const PROP_VECTORS: &str = "MVTools_vectors";
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MVAnalysisData {
     pub blk_size_x: NonZeroUsize,
     pub blk_size_y: NonZeroUsize,

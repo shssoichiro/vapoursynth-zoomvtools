@@ -128,6 +128,7 @@
 mod tests;
 
 pub mod analysis;
+pub mod filters;
 pub mod frame;
 pub mod util;
 pub mod video;

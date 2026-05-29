@@ -2,6 +2,110 @@ use std::num::NonZeroUsize;
 
 use anyhow::{Result, anyhow};
 
+#[derive(Debug, Clone)]
+pub struct FramePlane<T> {
+    data: Box<[T]>,
+    width: NonZeroUsize,
+    height: NonZeroUsize,
+    stride: NonZeroUsize,
+}
+
+impl<T> FramePlane<T> {
+    #[inline]
+    pub fn new(
+        data: Box<[T]>,
+        width: NonZeroUsize,
+        height: NonZeroUsize,
+        stride: NonZeroUsize,
+    ) -> Result<Self> {
+        let required_len = stride.get() * height.get();
+        if data.len() < required_len {
+            return Err(anyhow!(
+                "plane data is shorter than stride * height: {} < {}",
+                data.len(),
+                required_len
+            ));
+        }
+
+        Ok(Self {
+            data,
+            width,
+            height,
+            stride,
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn data(&self) -> &[T] {
+        &self.data
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn width(&self) -> NonZeroUsize {
+        self.width
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn height(&self) -> NonZeroUsize {
+        self.height
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn stride(&self) -> NonZeroUsize {
+        self.stride
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Frame<T> {
+    planes: [Option<FramePlane<T>>; 3],
+}
+
+impl<T> Frame<T> {
+    #[must_use]
+    #[inline]
+    pub const fn new(planes: [Option<FramePlane<T>>; 3]) -> Self {
+        Self { planes }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn plane(&self, plane: usize) -> Option<&FramePlane<T>> {
+        self.planes.get(plane).and_then(Option::as_ref)
+    }
+
+    #[must_use]
+    #[inline]
+    pub const fn planes(&self) -> &[Option<FramePlane<T>>; 3] {
+        &self.planes
+    }
+
+    #[inline]
+    pub fn pitch(&self) -> Result<PlaneSizeTuple> {
+        Ok((
+            self.plane(0)
+                .ok_or_else(|| anyhow!("owned frame is missing luma plane"))?
+                .stride(),
+            self.plane(1).map(FramePlane::stride),
+            self.plane(2).map(FramePlane::stride),
+        ))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn as_planes(&self) -> FramePlanes<'_, T> {
+        FramePlanes::new(
+            self.planes
+                .each_ref()
+                .map(|plane| plane.as_ref().map(|plane| PlaneRef::new(plane.data()))),
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct PlaneRef<'a, T> {
     data: &'a [T],
@@ -113,6 +217,8 @@ mod tests {
     #![allow(clippy::indexing_slicing, reason = "allow in test files")]
     #![allow(clippy::unwrap_used, reason = "allow in test files")]
 
+    use std::num::NonZeroUsize;
+
     use super::{FramePlanes, FramePlanesMut, PlaneRef};
 
     #[test]
@@ -155,5 +261,37 @@ mod tests {
         dst[2] = 99;
 
         assert_eq!(planes.plane(0).unwrap(), &[10, 20, 99, 40]);
+    }
+
+    #[test]
+    fn owned_frame_exposes_borrowed_frame_planes() {
+        let y = super::FramePlane::new(
+            vec![1u8, 2, 3, 4].into_boxed_slice(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+        )
+        .unwrap();
+        let frame = super::Frame::new([Some(y), None, None]);
+
+        let planes = frame.as_planes();
+
+        assert_eq!(planes.plane(0).unwrap(), &[1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn owned_frame_rejects_plane_shorter_than_stride_times_height() {
+        let err = super::FramePlane::new(
+            vec![0u8; 3].into_boxed_slice(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+        )
+        .unwrap_err();
+
+        assert!(
+            err.to_string()
+                .contains("plane data is shorter than stride * height")
+        );
     }
 }

@@ -1,9 +1,9 @@
 mod plane;
 
 use anyhow::Result;
-use std::mem::size_of;
-use vapoursynth::{frame::Frame, prelude::Component};
-use zoomvtools::frame::{FramePlanes, FramePlanesMut, PlaneRef};
+use std::{mem::size_of, num::NonZeroUsize};
+use vapoursynth::{frame::Frame as VsFrame, prelude::Component};
+use zoomvtools::frame::{Frame as CoreFrame, FramePlane, FramePlanes, FramePlanesMut, PlaneRef};
 
 pub use plane::*;
 pub use zoomvtools::frame::PlaneSizeTuple;
@@ -24,7 +24,7 @@ pub trait Pixel: zoomvtools::util::Pixel + Component {}
 impl<T> Pixel for T where T: zoomvtools::util::Pixel + Component {}
 
 pub fn frame_planes<'a, T: Component>(
-    frame: &'a Frame,
+    frame: &'a VsFrame,
     plane_count: usize,
 ) -> Result<FramePlanes<'a, T>> {
     let mut planes = [None, None, None];
@@ -35,7 +35,7 @@ pub fn frame_planes<'a, T: Component>(
 }
 
 pub fn frame_planes_mut<'a, T: Component>(
-    frame: &'a mut Frame,
+    frame: &'a mut VsFrame,
     plane_count: usize,
 ) -> Result<FramePlanesMut<'a, T>> {
     let mut planes: [Option<&'a mut [T]>; 3] = [None, None, None];
@@ -51,4 +51,50 @@ pub fn frame_planes_mut<'a, T: Component>(
         });
     }
     Ok(FramePlanesMut::new(planes))
+}
+
+pub fn owned_frame_from_vs<T: Component + Clone>(
+    frame: &VsFrame,
+    plane_count: usize,
+) -> Result<CoreFrame<T>> {
+    let mut planes = [None, None, None];
+    for (plane, slot) in planes.iter_mut().enumerate().take(plane_count) {
+        let stride = frame.stride(plane) / size_of::<T>();
+        let height = frame.height(plane);
+        let width = frame.width(plane);
+        let data = plane_with_padding::<T>(frame, plane)?
+            .to_vec()
+            .into_boxed_slice();
+        *slot = Some(FramePlane::new(
+            data,
+            NonZeroUsize::new(width).expect("VapourSynth plane width cannot be zero"),
+            NonZeroUsize::new(height).expect("VapourSynth plane height cannot be zero"),
+            NonZeroUsize::new(stride).expect("VapourSynth plane stride cannot be zero"),
+        )?);
+    }
+
+    Ok(CoreFrame::new(planes))
+}
+
+pub fn copy_owned_frame_to_vs<T: Component + Copy>(
+    frame: &CoreFrame<T>,
+    dest: &mut VsFrame,
+    plane_count: usize,
+) -> Result<()> {
+    for plane in 0..plane_count {
+        let src = frame
+            .plane(plane)
+            .ok_or_else(|| anyhow::anyhow!("owned frame is missing plane {plane}"))?;
+        let dst = plane_with_padding_mut::<T>(dest, plane)?;
+        if dst.len() != src.data().len() {
+            anyhow::bail!(
+                "owned frame plane {plane} length differs from VapourSynth destination: {} != {}",
+                src.data().len(),
+                dst.len()
+            );
+        }
+        dst.copy_from_slice(src.data());
+    }
+
+    Ok(())
 }

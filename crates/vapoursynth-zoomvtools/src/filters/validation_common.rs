@@ -15,6 +15,7 @@ use crate::{
     filters::MVAnalysisData,
     params::{MVPlaneSet, Subpel},
 };
+use zoomvtools::filters::analyse::SuperClipInfo;
 
 pub(crate) struct SuperClipProps {
     pub(crate) height: NonZeroUsize,
@@ -34,6 +35,19 @@ impl SuperClipProps {
             pel,
             mode_yuv: MVPlaneSet::empty(),
             levels: 0,
+        }
+    }
+}
+
+impl From<SuperClipProps> for SuperClipInfo {
+    fn from(value: SuperClipProps) -> Self {
+        Self {
+            height: value.height,
+            hpad: value.hpad,
+            vpad: value.vpad,
+            pel: value.pel,
+            mode_yuv: value.mode_yuv,
+            levels: value.levels,
         }
     }
 }

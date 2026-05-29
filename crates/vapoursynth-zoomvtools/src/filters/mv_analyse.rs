@@ -1,15 +1,12 @@
 #[cfg(test)]
 mod tests;
 
-use std::{
-    cmp::min,
-    num::{NonZeroU8, NonZeroUsize},
-};
+use std::num::NonZeroU8;
 
 use anyhow::{Result, anyhow, bail};
 use vapoursynth::{
     core::CoreRef,
-    format::{ColorFamily, Format, SampleType},
+    format::{ColorFamily as VsColorFamily, Format, SampleType as VsSampleType},
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
@@ -18,12 +15,11 @@ use vapoursynth::{
 
 use crate::{
     filters::validation_common::read_super_clip_props,
-    group_of_planes::GroupOfPlanes,
-    mv_gof::MVGroupOfFrames,
-    params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
+    params::{DctMode, DivideMode, PenaltyScaling, SearchType},
     util::Pixel,
 };
 pub use zoomvtools::analysis::{MVAnalysisData, PROP_MVANALYSISDATA, PROP_VECTORS};
+use zoomvtools::filters::analyse::{Analyse as CoreAnalyse, AnalyseOptions};
 
 pub(crate) fn read_mv_analysis_data_from_vector_clip<'core>(
     vectors: &Node<'core>,
@@ -43,58 +39,40 @@ pub(crate) fn read_mv_analysis_data_from_vector_clip<'core>(
     MVAnalysisData::from_bytes(data, filter_name, vector_name)
 }
 
+#[allow(
+    dead_code,
+    reason = "cached wrapper metadata keeps existing constructor tests stable during the core Analyse migration"
+)]
 #[derive(Debug)]
 pub struct Analyse<'core> {
-    /// Super clip
     node: Node<'core>,
-    /// search type chosen for refinement in the EPZ
+    core: CoreAnalyse,
     search_type: SearchType,
     search_type_coarse: SearchType,
     search_param: i32,
-    /// search radius at finest level
     pel_search: i32,
-    /// Motion vector cost factor
     lambda: u32,
-    /// SAD limit for lambda usage
     lambda_sad: u32,
-    /// Penalty factors level scaling
     penalty_level: PenaltyScaling,
-    /// Use global motion predictor
     global: bool,
-    /// Penalty for New MV cost
     penalty_new: u16,
-    /// Penalty for Zero MV cost
     penalty_zero: u16,
-    /// Penalty for Global MV cost
     penalty_global: u16,
-    /// Usage of block DCT (frequency spectrum) for block difference (SAD) calculation.
-    /// In particular it can improve motion vector estimation around luma flicker and fades.
     dct_mode: DctMode,
-    /// Divice blocks on subblocks with median motion
     divide_extra: DivideMode,
-    /// SAD threshold to make more wide second search for bad vectors.
-    /// Value is scaled to block size 8x8.
-    /// Default is 10000 (disabling value), recommended is about 1000-2000.
     bad_sad: u64,
-    /// the range (radius) of wide search for bad blocks.
-    /// Default is 24 (image pixel units).
-    /// Use positive value for UMH search and negative for Exhaustive search.
     bad_range: i32,
-    /// Alternate blocks scan in rows from left to right and from right to left. Default is True
     meander: bool,
-    /// try to start searches around many predictors. Default is false.
     try_many: bool,
     fields: bool,
     tff: Option<bool>,
-
-    // Internal fields
     analysis_data: MVAnalysisData,
     analysis_data_divided: Option<MVAnalysisData>,
     format: Format<'core>,
     super_hpad: usize,
     super_vpad: usize,
-    super_pel: Subpel,
-    super_mode_yuv: MVPlaneSet,
+    super_pel: zoomvtools::params::Subpel,
+    super_mode_yuv: zoomvtools::params::MVPlaneSet,
     super_levels: usize,
 }
 
@@ -130,299 +108,86 @@ impl<'core> Analyse<'core> {
         search_coarse: Option<i64>,
         dct: Option<i64>,
     ) -> Result<Self> {
-        let blk_size_x = blksize.map_or(Ok(8), usize::try_from)?;
-        let blk_size_y = blksizev.map_or(Ok(blk_size_x), usize::try_from)?;
-        let overlap_x = overlap.map_or(Ok(0), usize::try_from)?;
-        let overlap_y = overlapv.map_or(Ok(overlap_x), usize::try_from)?;
-        let truemotion = truemotion.is_none_or(|truemotion| truemotion > 0);
-        let penalty_new = pnew.map_or(Ok(if truemotion { 50 } else { 0 }), u16::try_from)?;
-        let penalty_zero = pzero.map_or(Ok(penalty_new), u16::try_from)?;
-        let penalty_global = pglobal.map_or(Ok(0), u16::try_from)?;
-        let dctmode = dct.map_or(Ok(DctMode::Spatial), DctMode::try_from)?;
-        let search_type = search.map_or(Ok(SearchType::Hex2), SearchType::try_from)?;
-        let mut search_param = searchparam.map_or(Ok(2), i32::try_from)?;
-        let divide_extra = divide.map_or(Ok(DivideMode::None), DivideMode::try_from)?;
-        let mut chroma = chroma.is_none_or(|chroma| chroma > 0);
-        let mut lambda = lambda.map_or(
-            Ok(if truemotion {
-                (1000 * blk_size_x * blk_size_y / 64) as u32
-            } else {
-                0
-            }),
-            u32::try_from,
-        )?;
-        let mut lambda_sad = lsad.map_or(Ok(if truemotion { 1200 } else { 400 }), u32::try_from)?;
-        let mut bad_sad = badsad.map_or(Ok(10_000), u64::try_from)?;
-        let is_backward = isb.is_some_and(|isb| isb > 0);
-        let delta_frame = delta.map_or(Ok(1), isize::try_from)?;
-        let mut pel_search = pelsearch.map_or(Ok(0), usize::try_from)?;
-
-        if dctmode.uses_satd() && blk_size_x == 16 && blk_size_y == 2 {
-            bail!("Analyse: dct 5-10 cannot work with 16x2 blocks");
-        }
-        match (blk_size_x, blk_size_y) {
-            // Allowed block sizes
-            (4, 4)
-            | (8, 4)
-            | (8, 8)
-            | (16, 2)
-            | (16, 8)
-            | (16, 16)
-            | (32, 16)
-            | (32, 32)
-            | (64, 32)
-            | (64, 64)
-            | (128, 64)
-            | (128, 128) => (),
-            _ => {
-                bail!(
-                    "Analyse: the block size must be 4x4, 8x4, 8x8, 16x2, 16x8, 16x16, 32x16, \
-                     32x32, 64x32, 64x64, 128x64, or 128x128."
-                );
-            }
-        }
-
-        if penalty_new > 256 {
-            bail!("Analyse: pnew must be between 0 and 256 (inclusive).");
-        }
-        if penalty_zero > 256 {
-            bail!("Analyse: pzero must be between 0 and 256 (inclusive).");
-        }
-        if penalty_global > 256 {
-            bail!("Analyse: pglobal must be between 0 and 256 (inclusive).");
-        }
-
-        if overlap_x > blk_size_x / 2 || overlap_y > blk_size_y / 2 {
-            bail!(
-                "Analyse: overlap must be at most half of blksize, and overlapv must be at most \
-                 half of blksizev"
-            );
-        }
-
-        if divide_extra != DivideMode::None && (blk_size_x < 8 || blk_size_y < 8) {
-            bail!("Analyse: blksize and blksizev must be at least 8 when divide=True.");
-        }
-
-        if search_type == SearchType::Nstep {
-            if search_param < 0 {
-                search_param = 0;
-            }
-        } else if search_param < 1 {
-            search_param = 1;
-        }
-
         let info = super_.info();
         let format = info.format;
-        if format.bits_per_sample() > 16 {
-            bail!("Analyse: input clip must be 8-16 bits");
-        }
-        if format.sample_type() != SampleType::Integer {
-            bail!("Analyse: input clip must be integer super_format");
-        }
-        if ![ColorFamily::YUV, ColorFamily::Gray].contains(&format.color_family())
-            || format.sub_sampling_w() > 1
-            || format.sub_sampling_h() > 1
-        {
-            bail!("Analyse: input clip must be GRAY, 420, 422, 440, or 444");
-        }
-
-        if format.color_family() == ColorFamily::Gray {
-            chroma = false;
-        }
-        // SAFETY: Vapoursynth API cannot return 0 BPP
-        let bits_per_sample = unsafe { NonZeroU8::new_unchecked(format.bits_per_sample()) };
-        let pixel_max = (1u32 << bits_per_sample.get()) - 1;
-        lambda_sad = (lambda_sad as f32 * pixel_max as f32 / 255.0 + 0.5) as u32;
-        bad_sad = (bad_sad as f32 * pixel_max as f32 / 255.0 + 0.5) as u64;
-        lambda = (lambda as f32 * pixel_max as f32 / 255.0 + 0.5) as u32;
-        lambda_sad = (lambda_sad as usize * (blk_size_x * blk_size_y) / 64) as u32;
-        bad_sad = bad_sad * (blk_size_x * blk_size_y) as u64 / 64;
-
-        let mut motion_flags = MotionFlags::empty();
-        if is_backward {
-            motion_flags |= MotionFlags::IS_BACKWARD;
-        }
-        if chroma {
-            motion_flags |= MotionFlags::USE_CHROMA_MOTION;
-        }
-
-        let mode_yuv = if chroma {
-            MVPlaneSet::YUVPLANES
-        } else {
-            MVPlaneSet::YPLANE
-        };
-
-        if overlap_x % (1 << format.sub_sampling_w()) > 0
-            || overlap_y % (1 << format.sub_sampling_h()) > 0
-        {
-            bail!(
-                "Analyse: the requested overlap is incompatible with the super clip's subsampling."
-            );
-        }
-        if divide_extra != DivideMode::None
-            && (overlap_x % (2 << format.sub_sampling_w()) > 0
-                || overlap_y % (2 << format.sub_sampling_h()) > 0)
-        {
-            bail!(
-                "Analyse: overlap and overlapv must be multiples of 2 or 4 when divide=True, \
-                 depending on the super clip's subsampling."
-            );
-        }
-        if delta_frame <= 0 && (-delta_frame) >= info.num_frames as isize {
-            bail!("Analyse: delta points to frame past the input clip's end.");
-        }
-
-        let (width, _height) = match info.resolution {
-            vapoursynth::prelude::Property::Variable => {
-                bail!("Analyse: variable resolution input clips are not supported")
-            }
-            // SAFETY: width and height must be positive
-            vapoursynth::prelude::Property::Constant(resolution) => unsafe {
-                (
-                    NonZeroUsize::new_unchecked(resolution.width),
-                    NonZeroUsize::new_unchecked(resolution.height),
-                )
-            },
-        };
-
-        // SAFETY: This operation cannot be zero
-        let (x_ratio_uv, y_ratio_uv) = unsafe {
-            (
-                NonZeroU8::new_unchecked(1 << format.sub_sampling_w()),
-                NonZeroU8::new_unchecked(1 << format.sub_sampling_h()),
-            )
-        };
-
-        let super_props = read_super_clip_props(&super_, "Analyse")?;
-        let super_height = super_props.height;
-        let super_hpad = super_props.hpad;
-        let super_vpad = super_props.vpad;
-        let super_pel = super_props.pel;
-        let super_mode_yuv = super_props.mode_yuv;
-        let super_levels = super_props.levels;
-        if super_hpad >= super_height.get() / 2 {
-            bail!("Analyse: parameters from super clip appear to be wrong.");
-        }
-
-        if mode_yuv & super_mode_yuv != mode_yuv {
-            bail!("Analyse: super clip does not contain needed colour data.");
-        }
-
-        let super_width = NonZeroUsize::new(width.get() - super_hpad * 2)
-            .expect("super width should not be zero");
-        let blk_x = (super_width.get() - overlap_x) / (blk_size_x - overlap_x);
-        let blk_y = (super_height.get() - overlap_y) / (blk_size_y - overlap_y);
-        let width_b = (blk_size_x - overlap_x) * blk_x + overlap_x;
-        let height_b = (blk_size_y - overlap_y) * blk_y + overlap_y;
-
-        // calculate valid levels
-        let mut levels_max = 0;
-        while ((width_b >> levels_max) - overlap_x) / (blk_size_x - overlap_x) > 0
-            && ((height_b >> levels_max) - overlap_y) / (blk_size_y - overlap_y) > 0
-        {
-            levels_max += 1;
-        }
-        let level_count = levels
-            .filter(|l| *l > 0)
-            .map_or(levels_max, |levels| min(levels_max, levels as usize));
-        debug_assert!(level_count > 0);
-
-        if level_count > super_levels {
-            bail!(
-                "Analyse: super clip has {} levels. Analyse needs {} levels.",
-                super_levels,
-                level_count
-            );
-        }
-
-        if pel_search == 0 {
-            pel_search = super_pel as usize;
-        }
-
-        let analysis_data = MVAnalysisData {
-            blk_size_x: NonZeroUsize::new(blk_size_x)
-                .ok_or_else(|| anyhow!("Analyse: blksize must be greater than 0"))?,
-            blk_size_y: NonZeroUsize::new(blk_size_y)
-                .ok_or_else(|| anyhow!("Analyse: blksizev must be greater than 0"))?,
-            pel: super_pel,
-            level_count,
-            delta_frame,
-            is_backward,
-            motion_flags,
-            width: super_width,
-            height: super_height,
-            overlap_x,
-            overlap_y,
-            blk_x: NonZeroUsize::new(blk_x).expect("block count should not be zero"),
-            blk_y: NonZeroUsize::new(blk_y).expect("block count should not be zero"),
-            bits_per_sample,
-            y_ratio_uv,
-            x_ratio_uv,
-            h_padding: super_hpad,
-            v_padding: super_vpad,
-        };
-
-        let analysis_data_divided = (divide_extra != DivideMode::None).then(|| {
-            let mut div_data = analysis_data;
-            // SAFETY: constant is non-zero
-            div_data.blk_x = div_data
-                .blk_x
-                .saturating_mul(unsafe { NonZeroUsize::new_unchecked(2) });
-            // SAFETY: constant is non-zero
-            div_data.blk_y = div_data
-                .blk_y
-                .saturating_mul(unsafe { NonZeroUsize::new_unchecked(2) });
-            // SAFETY: cannot be zero since minimum block size dimension is 4
-            unsafe {
-                div_data.blk_size_x = NonZeroUsize::new_unchecked(div_data.blk_size_x.get() / 2);
-                div_data.blk_size_y = NonZeroUsize::new_unchecked(div_data.blk_size_y.get() / 2);
-            }
-            div_data.overlap_x /= 2;
-            div_data.overlap_y /= 2;
-            div_data.level_count += 1;
-            div_data
-        });
-
-        Ok(Self {
-            node: super_,
-            search_type,
-            search_type_coarse: search_coarse
-                .map_or(Ok(SearchType::Exhaustive), SearchType::try_from)?,
-            search_param,
-            pel_search: pel_search as i32,
-            lambda,
-            lambda_sad,
-            penalty_level: plevel.map_or_else(
-                || {
-                    Ok(if truemotion {
-                        PenaltyScaling::Linear
-                    } else {
-                        PenaltyScaling::None
-                    })
-                },
-                PenaltyScaling::try_from,
-            )?,
-            global: global.map_or(truemotion, |global| global > 0),
-            penalty_new,
-            penalty_zero,
-            penalty_global,
-            dct_mode: dctmode,
-            divide_extra,
-            bad_sad,
-            bad_range: badrange.map_or(Ok(24), i32::try_from)?,
+        let options = AnalyseOptions {
+            blk_size_x: blksize.map(usize::try_from).transpose()?,
+            blk_size_y: blksizev.map(usize::try_from).transpose()?,
+            levels: levels.map(usize::try_from).transpose()?,
+            search_type: search.map(SearchType::try_from).transpose()?,
+            search_param: searchparam.map(i32::try_from).transpose()?,
+            pel_search: pelsearch.map(usize::try_from).transpose()?,
+            is_backward: isb.is_some_and(|isb| isb > 0),
+            lambda: lambda.map(u32::try_from).transpose()?,
+            chroma: chroma.map(|chroma| chroma > 0),
+            delta_frame: delta.map_or(Ok(1), isize::try_from)?,
+            truemotion: truemotion.is_none_or(|truemotion| truemotion > 0),
+            lambda_sad: lsad.map(u32::try_from).transpose()?,
+            penalty_level: plevel.map(PenaltyScaling::try_from).transpose()?,
+            global: global.map(|global| global > 0),
+            penalty_new: pnew.map(u16::try_from).transpose()?,
+            penalty_zero: pzero.map(u16::try_from).transpose()?,
+            penalty_global: pglobal.map(u16::try_from).transpose()?,
+            overlap_x: overlap.map(usize::try_from).transpose()?,
+            overlap_y: overlapv.map(usize::try_from).transpose()?,
+            divide_extra: divide.map(DivideMode::try_from).transpose()?,
+            bad_sad: badsad.map(u64::try_from).transpose()?,
+            bad_range: badrange.map(i32::try_from).transpose()?,
             meander: meander.is_none_or(|meander| meander > 0),
             try_many: trymany.is_some_and(|trymany| trymany > 0),
             fields: fields.is_some_and(|fields| fields > 0),
             tff: tff.map(|tff| tff > 0),
-            analysis_data,
-            analysis_data_divided,
+            search_type_coarse: search_coarse.map(SearchType::try_from).transpose()?,
+            dct_mode: dct.map(DctMode::try_from).transpose()?,
+        };
+        let core = CoreAnalyse::new(
+            core_video_info(info)?,
+            read_super_clip_props(&super_, "Analyse")?.into(),
+            options,
+        )?;
+        let super_info = core.super_info();
+
+        Ok(Self {
+            node: super_,
+            search_type: core.search_type(),
+            search_type_coarse: core.search_type_coarse(),
+            search_param: core.search_param(),
+            pel_search: core.pel_search(),
+            lambda: core.lambda(),
+            lambda_sad: core.lambda_sad(),
+            penalty_level: core.penalty_level(),
+            global: core.global(),
+            penalty_new: core.penalty_new(),
+            penalty_zero: core.penalty_zero(),
+            penalty_global: core.penalty_global(),
+            dct_mode: core.dct_mode(),
+            divide_extra: core.divide_extra(),
+            bad_sad: core.bad_sad(),
+            bad_range: core.bad_range(),
+            meander: core.meander(),
+            try_many: core.try_many(),
+            fields: core.fields(),
+            tff: core.tff(),
+            analysis_data: core.analysis_data(),
+            analysis_data_divided: core.analysis_data_divided(),
+            core,
             format,
-            super_hpad,
-            super_vpad,
-            super_pel,
-            super_mode_yuv,
-            super_levels,
+            super_hpad: super_info.hpad,
+            super_vpad: super_info.vpad,
+            super_pel: super_info.pel,
+            super_mode_yuv: super_info.mode_yuv,
+            super_levels: super_info.levels,
         })
+    }
+
+    #[must_use]
+    #[inline]
+    #[allow(
+        dead_code,
+        reason = "available for wrapper-local tests and future callers"
+    )]
+    pub(crate) const fn core(&self) -> &CoreAnalyse {
+        &self.core
     }
 
     #[cfg_attr(
@@ -435,196 +200,45 @@ impl<'core> Analyse<'core> {
         context: FrameContext,
         n: usize,
     ) -> Result<FrameRef<'core>> {
-        let mut vector_fields = GroupOfPlanes::<T>::new(
-            self.analysis_data.blk_size_x,
-            self.analysis_data.blk_size_y,
-            self.analysis_data.level_count,
-            self.analysis_data.pel,
-            self.analysis_data.motion_flags,
-            self.analysis_data.overlap_x,
-            self.analysis_data.overlap_y,
-            self.analysis_data.blk_x,
-            self.analysis_data.blk_y,
-            self.analysis_data.x_ratio_uv,
-            self.analysis_data.y_ratio_uv,
-            self.divide_extra,
-            self.analysis_data.bits_per_sample,
-        )?;
-
-        let nref = if self.analysis_data.delta_frame > 0 {
-            let offset = if self.analysis_data.is_backward {
-                self.analysis_data.delta_frame
-            } else {
-                -self.analysis_data.delta_frame
-            };
-            n as isize + offset
-        } else {
-            // special static mode
-            // positive fixed frame number
-            -self.analysis_data.delta_frame
-        };
-
         let src = self
             .node
             .get_frame_filter(context, n)
             .ok_or_else(|| anyhow!("Analyse: get_frame_filter past end of video"))?;
-        let src_props = src.props();
+        let src_top_field = read_top_field(&src, self.core.fields(), self.core.tff(), n)?;
 
-        let mut src_top_field = match src_props.get_int("_Field") {
-            Ok(field) => field > 0,
-            Err(_) if self.fields && self.tff.is_none() => {
-                bail!(
-                    "Analyse: _Field property not found in input frame. Therefore, you must pass \
-                     tff argument."
-                );
-            }
-            _ => false,
-        };
-        // if tff was passed, it overrides _Field.
-        if let Some(tff) = self.tff {
-            src_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
-        }
-
-        let vectors = if nref >= 0 && (nref as usize) < self.node.info().num_frames {
-            let ref_ = self
+        let (reference_owned, ref_top_field) = if let Some(nref) =
+            self.core.reference_frame_number(n)
+        {
+            let reference = self
                 .node
-                .get_frame_filter(context, nref as usize)
+                .get_frame_filter(context, nref)
                 .ok_or_else(|| anyhow!("Analyse: get_frame_filter ref past end of video"))?;
-            let ref_props = ref_.props();
-            let mut ref_top_field = match ref_props.get_int("_Field") {
-                Ok(field) => field > 0,
-                Err(_) if self.fields && self.tff.is_none() => {
-                    bail!(
-                        "Analyse: _Field property not found in input frame. Therefore, you must \
-                         pass tff argument."
-                    );
-                }
-                _ => false,
-            };
-
-            // if tff was passed, it overrides _Field.
-            if let Some(tff) = self.tff {
-                ref_top_field = (tff as u8 ^ (n % 2) as u8) > 0;
-            }
-
-            let mut field_shift = 0;
-            if self.fields
-                && self.analysis_data.pel > Subpel::Full
-                && (self.analysis_data.delta_frame % 2) > 0
-            {
-                // vertical shift of fields for fieldbased video at finest level pel2
-                field_shift = if src_top_field && !ref_top_field {
-                    (u8::from(self.analysis_data.pel) as u32 / 2) as i32
-                } else if ref_top_field && !src_top_field {
-                    -((u8::from(self.analysis_data.pel) as u32 / 2) as i32)
-                } else {
-                    0
-                };
-            }
-
-            let has_u_plane = self.super_mode_yuv.contains(MVPlaneSet::UPLANE);
-            let has_v_plane = self.super_mode_yuv.contains(MVPlaneSet::VPLANE);
-
-            let src_pitch = (
-                // SAFETY: stride cannot be 0
-                unsafe { NonZeroUsize::new_unchecked(src.stride(0) / size_of::<T>()) },
-                // SAFETY: stride cannot be 0
-                has_u_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(src.stride(1) / size_of::<T>())
-                }),
-                // SAFETY: stride cannot be 0
-                has_v_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(src.stride(2) / size_of::<T>())
-                }),
-            );
-            let ref_pitch = (
-                // SAFETY: stride cannot be 0
-                unsafe { NonZeroUsize::new_unchecked(ref_.stride(0) / size_of::<T>()) },
-                // SAFETY: stride cannot be 0
-                has_u_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(ref_.stride(1) / size_of::<T>())
-                }),
-                // SAFETY: stride cannot be 0
-                has_v_plane.then(|| unsafe {
-                    NonZeroUsize::new_unchecked(ref_.stride(2) / size_of::<T>())
-                }),
-            );
-            let src_gof = MVGroupOfFrames::new(
-                self.super_levels,
-                self.analysis_data.width,
-                self.analysis_data.height,
-                self.super_pel,
-                self.super_hpad,
-                self.super_vpad,
-                self.super_mode_yuv,
-                self.analysis_data.x_ratio_uv,
-                self.analysis_data.y_ratio_uv,
-                self.analysis_data.bits_per_sample,
-                src_pitch,
-                self.format.plane_count(),
-            )?;
-            let ref_gof = MVGroupOfFrames::new(
-                self.super_levels,
-                self.analysis_data.width,
-                self.analysis_data.height,
-                self.super_pel,
-                self.super_hpad,
-                self.super_vpad,
-                self.super_mode_yuv,
-                self.analysis_data.x_ratio_uv,
-                self.analysis_data.y_ratio_uv,
-                self.analysis_data.bits_per_sample,
-                ref_pitch,
-                self.format.plane_count(),
-            )?;
-            let src_frame = crate::util::frame_planes::<T>(&src, self.format.plane_count())?;
-            let ref_frame = crate::util::frame_planes::<T>(&ref_, self.format.plane_count())?;
-
-            let mut vectors = vector_fields.search_mvs(
-                &src_gof,
-                &src_frame,
-                &ref_gof,
-                &ref_frame,
-                self.search_type,
-                self.search_type_coarse,
-                self.search_param,
-                self.pel_search,
-                self.lambda,
-                self.lambda_sad,
-                self.penalty_new,
-                self.penalty_level,
-                self.global,
-                field_shift,
-                self.dct_mode,
-                self.penalty_zero,
-                self.penalty_global,
-                self.bad_sad,
-                self.bad_range,
-                self.meander,
-                self.try_many,
-            )?;
-            if self.divide_extra != DivideMode::None {
-                vector_fields.extra_divide(&mut vectors);
-            }
-            vectors
+            let ref_top_field = read_top_field(&reference, self.core.fields(), self.core.tff(), n)?;
+            (
+                Some(crate::util::owned_frame_from_vs::<T>(
+                    &reference,
+                    self.format.plane_count(),
+                )?),
+                Some(ref_top_field),
+            )
         } else {
-            // too close to the beginning or end to do anything
-            vector_fields.write_default_to_array()
+            (None, None)
         };
+
+        let src_owned = crate::util::owned_frame_from_vs::<T>(&src, self.format.plane_count())?;
+        let output = self.core.analyse_frame(
+            n,
+            &src_owned,
+            reference_owned.as_ref(),
+            Some(src_top_field),
+            ref_top_field,
+        )?;
 
         let mut dest = FrameRefMut::copy_of(core, &src);
+        crate::util::copy_owned_frame_to_vs(&output.frame, &mut dest, self.format.plane_count())?;
         let mut dest_props = dest.props_mut();
-        dest_props.set_data(
-            PROP_MVANALYSISDATA,
-            &if self.divide_extra != DivideMode::None {
-                self.analysis_data_divided
-                    .as_ref()
-                    .map_or_else(Vec::new, |data| data.bytes())
-            } else {
-                self.analysis_data.bytes()
-            },
-        )?;
-        dest_props.set_data(PROP_VECTORS, &vectors.block_data)?;
+        dest_props.set_data(PROP_MVANALYSISDATA, &output.analysis_data.bytes())?;
+        dest_props.set_data(PROP_VECTORS, &output.vectors.block_data)?;
 
         Ok(dest.into())
     }
@@ -636,8 +250,7 @@ impl<'core> Filter<'core> for Analyse<'core> {
         _api: API,
         _core: CoreRef<'core>,
     ) -> Vec<vapoursynth::video_info::VideoInfo<'core>> {
-        let info = self.node.info();
-        vec![info]
+        vec![self.node.info()]
     }
 
     fn get_frame_initial(
@@ -647,35 +260,7 @@ impl<'core> Filter<'core> for Analyse<'core> {
         context: FrameContext,
         n: usize,
     ) -> std::result::Result<Option<FrameRef<'core>>, anyhow::Error> {
-        if self.analysis_data.delta_frame > 0 {
-            let offset = if self.analysis_data.is_backward {
-                self.analysis_data.delta_frame
-            } else {
-                -self.analysis_data.delta_frame
-            };
-            let nref = n as isize + offset;
-
-            if nref >= 0 && (nref as usize) < self.node.info().num_frames {
-                let nref = nref as usize;
-                if n < nref {
-                    self.node.request_frame_filter(context, n);
-                    self.node.request_frame_filter(context, nref);
-                } else {
-                    self.node.request_frame_filter(context, nref);
-                    self.node.request_frame_filter(context, n);
-                }
-            } else {
-                // too close to beginning/end of clip
-                self.node.request_frame_filter(context, n);
-            }
-        } else {
-            // special static mode
-
-            // positive fixed frame number
-            let nref = -self.analysis_data.delta_frame;
-            debug_assert!(nref >= 0);
-            let nref = nref as usize;
-
+        if let Some(nref) = self.core.reference_frame_number(n) {
             if n < nref {
                 self.node.request_frame_filter(context, n);
                 self.node.request_frame_filter(context, nref);
@@ -683,6 +268,8 @@ impl<'core> Filter<'core> for Analyse<'core> {
                 self.node.request_frame_filter(context, nref);
                 self.node.request_frame_filter(context, n);
             }
+        } else {
+            self.node.request_frame_filter(context, n);
         }
         Ok(None)
     }
@@ -699,5 +286,60 @@ impl<'core> Filter<'core> for Analyse<'core> {
             2 => self.get_frame_internal::<u16>(core, context, n),
             _ => bail!("Analyse: does not support clips greater than 16 bits"),
         })
+    }
+}
+
+fn core_video_info<'core>(
+    info: vapoursynth::video_info::VideoInfo<'core>,
+) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        vapoursynth::prelude::Property::Variable => {
+            bail!("Analyse: variable resolution input clips are not supported")
+        }
+        vapoursynth::prelude::Property::Constant(resolution) => resolution,
+    };
+    let format = info.format;
+    if format.bits_per_sample() > 16 {
+        bail!("Analyse: input clip must be 8-16 bits");
+    }
+    if format.sample_type() != VsSampleType::Integer {
+        bail!("Analyse: input clip must be integer super_format");
+    }
+    let color_family = match format.color_family() {
+        VsColorFamily::Gray => zoomvtools::video::ColorFamily::Gray,
+        VsColorFamily::YUV => zoomvtools::video::ColorFamily::Yuv,
+        _ => bail!("Analyse: input clip must be GRAY, 420, 422, 440, or 444"),
+    };
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family,
+            sample_type: zoomvtools::video::SampleType::Integer,
+            bits_per_sample: NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: zoomvtools::video::Resolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
+}
+
+fn read_top_field(frame: &FrameRef<'_>, fields: bool, tff: Option<bool>, n: usize) -> Result<bool> {
+    if let Some(tff) = tff {
+        return Ok((tff as u8 ^ (n % 2) as u8) > 0);
+    }
+
+    match frame.props().get_int("_Field") {
+        Ok(field) => Ok(field > 0),
+        Err(_) if fields => bail!(
+            "Analyse: _Field property not found in input frame. Therefore, you must pass tff argument."
+        ),
+        Err(_) => Ok(false),
     }
 }
