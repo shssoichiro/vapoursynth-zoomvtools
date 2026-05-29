@@ -1,12 +1,11 @@
 #[cfg(test)]
 mod tests;
 
-use std::num::NonZeroUsize;
+use std::{mem::size_of, num::NonZeroUsize};
 
 use anyhow::{Result, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
-    format::ColorFamily,
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
@@ -25,34 +24,11 @@ use crate::{
         },
     },
     params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
-    resize::SimpleResize,
-    util::{Pixel, plane_with_padding, plane_with_padding_mut},
+    util::{Pixel, frame_planes_mut, frame_view_from_vs},
 };
-use semisafe::slice::get as semisafe_get;
-use semisafe::slice::get_mut as semisafe_get_mut;
+use zoomvtools::filters::flow::{Flow as CoreFlow, FlowMode as CoreFlowMode, FlowOptions};
 
-use super::mv_flow_shared::{
-    build_flow_vector_geometry, check_and_pad_small_vectors, finest_or_super,
-    make_vector_small_masks, read_flow_super_props, read_flow_vector_data,
-    vector_small_mask_y_to_uv,
-};
-
-enum FlowMode {
-    Fetch,
-    Shift,
-}
-
-impl TryFrom<i64> for FlowMode {
-    type Error = anyhow::Error;
-
-    fn try_from(value: i64) -> Result<Self> {
-        match value {
-            0 => Ok(Self::Fetch),
-            1 => Ok(Self::Shift),
-            _ => bail!("Flow: mode must be 0 or 1."),
-        }
-    }
-}
+use super::mv_flow_shared::{finest_or_super, read_flow_super_props, read_flow_vector_data};
 
 pub struct Flow<'core> {
     clip: Node<'core>,
@@ -60,95 +36,11 @@ pub struct Flow<'core> {
     vectors: Node<'core>,
     vectors_data: MVAnalysisData,
     finest: Node<'core>,
-    mode: FlowMode,
     fields: bool,
     thscd1: u64,
     thscd2: u64,
     tff: Option<bool>,
-    time256: i32,
-    blk_x_padded: NonZeroUsize,
-    blk_y_padded: NonZeroUsize,
-    width_uv: NonZeroUsize,
-    height_uv: NonZeroUsize,
-    h_padding_uv: usize,
-    v_padding_uv: usize,
-    vector_pitch: NonZeroUsize,
-    vector_pitch_uv: NonZeroUsize,
-    pixel_max: u32,
-    upsizer: SimpleResize,
-    upsizer_uv: Option<SimpleResize>,
-}
-
-fn flow_fetch<T: Pixel>(
-    dst: &mut [T],
-    dst_stride: usize,
-    reference: &[T],
-    ref_stride: usize,
-    ref_origin_offset: isize,
-    vx_full: &[i16],
-    vy_full: &[i16],
-    vector_pitch: usize,
-    width: usize,
-    height: usize,
-    time256: i32,
-    pel: Subpel,
-) {
-    let pel_log = pel.log();
-
-    for y in 0..height {
-        for x in 0..width {
-            let vx = ((*semisafe_get(vx_full, y * vector_pitch + x) as i32) * time256 + 128) >> 8;
-            let vy = ((*semisafe_get(vy_full, y * vector_pitch + x) as i32) * time256 + 128) >> 8;
-            let row_base = ((y * ref_stride) << pel_log) as isize;
-            let src_index = ref_origin_offset
-                + row_base
-                + vy as isize * ref_stride as isize
-                + vx as isize
-                + (x << pel_log) as isize;
-            let src_index =
-                usize::try_from(src_index).expect("flow fetch index must stay within padded plane");
-            *semisafe_get_mut(dst, y * dst_stride + x) = *semisafe_get(reference, src_index);
-        }
-    }
-}
-
-fn flow_shift<T: Pixel>(
-    dst: &mut [T],
-    dst_stride: usize,
-    reference: &[T],
-    ref_stride: usize,
-    ref_origin_offset: isize,
-    vx_full: &[i16],
-    vy_full: &[i16],
-    vector_pitch: usize,
-    width: usize,
-    height: usize,
-    time256: i32,
-    pel: Subpel,
-) {
-    let pel_log = pel.log();
-    let rounding = 128_i32 << pel_log;
-    let shift = 8 + pel_log;
-
-    for y in 0..height {
-        for x in 0..width {
-            let vx = (-(*semisafe_get(vx_full, y * vector_pitch + x) as i32) * time256 + rounding)
-                >> shift;
-            let vy = (-(*semisafe_get(vy_full, y * vector_pitch + x) as i32) * time256 + rounding)
-                >> shift;
-            let href = y as i32 + vy;
-            let wref = x as i32 + vx;
-            if (0..height as i32).contains(&href) && (0..width as i32).contains(&wref) {
-                let dst_index = href as usize * dst_stride + wref as usize;
-                let src_index = ref_origin_offset
-                    + ((y * ref_stride) << pel_log) as isize
-                    + (x << pel_log) as isize;
-                let src_index = usize::try_from(src_index)
-                    .expect("flow shift source index must stay within padded plane");
-                *semisafe_get_mut(dst, dst_index) = *semisafe_get(reference, src_index);
-            }
-        }
-    }
+    core: CoreFlow,
 }
 
 impl<'core> Flow<'core> {
@@ -166,7 +58,7 @@ impl<'core> Flow<'core> {
         tff: Option<i64>,
     ) -> Result<Self> {
         let time = time.unwrap_or(100.0);
-        let mode = mode.map_or(Ok(FlowMode::Fetch), FlowMode::try_from)?;
+        let mode = mode.map_or(Ok(CoreFlowMode::Fetch), parse_mode)?;
         let fields = fields.is_some_and(|value| value > 0);
         let mut thscd1 = thscd1.map_or(MV_DEFAULT_SCD1, |value| value as u64);
         let mut thscd2 = thscd2.map_or(MV_DEFAULT_SCD2, |value| value as u64);
@@ -185,17 +77,15 @@ impl<'core> Flow<'core> {
         let finest = finest_or_super(api, core, super_clip, vectors_data.pel)?;
 
         let info = clip.info();
-        let format = info.format;
         validate_standard_input(info, "Flow")?;
 
         let super_props = SuperClipProps::geometry_only(super_height, super_hpad, super_pel);
         validate_vector_super_geometry(&vectors_data, &super_props, super_width, None, "Flow")?;
-        let geometry = build_flow_vector_geometry(
-            &vectors_data,
-            format.color_family() != ColorFamily::Gray,
-            "Flow",
+        let core = CoreFlow::new(
+            core_video_info(info, "Flow")?,
+            vectors_data,
+            FlowOptions { time, mode },
         )?;
-        let pixel_max = (1u32 << format.bits_per_sample()) - 1;
 
         Ok(Self {
             clip,
@@ -203,23 +93,11 @@ impl<'core> Flow<'core> {
             vectors,
             vectors_data,
             finest,
-            mode,
             fields,
             thscd1,
             thscd2,
             tff,
-            time256: (time * 256.0 / 100.0) as i32,
-            blk_x_padded: geometry.blk_x_padded,
-            blk_y_padded: geometry.blk_y_padded,
-            width_uv: geometry.width_uv,
-            height_uv: geometry.height_uv,
-            h_padding_uv: vectors_data.h_padding / geometry.x_ratio_uv.get(),
-            v_padding_uv: vectors_data.v_padding / geometry.y_ratio_uv.get(),
-            vector_pitch: geometry.vector_pitch,
-            vector_pitch_uv: geometry.vector_pitch_uv,
-            pixel_max,
-            upsizer: geometry.upsizer,
-            upsizer_uv: geometry.upsizer_uv,
+            core,
         })
     }
 
@@ -303,7 +181,10 @@ impl<'core> Flow<'core> {
         fake_gop.update(vectors.props().get_data(PROP_VECTORS)?)?;
         drop(vectors);
 
-        if !fake_gop.is_usable(self.thscd1, self.thscd2) {
+        if !self
+            .core
+            .vectors_are_usable(&fake_gop, self.thscd1, self.thscd2)
+        {
             return Ok(self
                 .clip
                 .get_frame_filter(context, n)
@@ -326,23 +207,6 @@ impl<'core> Flow<'core> {
             FrameRefMut::new_uninitialized(core, Some(&ref_), self.info.format, resolution)
         };
 
-        let (mut vx_small_y, mut vy_small_y) = make_vector_small_masks(
-            &fake_gop,
-            self.vectors_data.blk_x.get(),
-            self.vectors_data.blk_y.get(),
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-        );
-
-        check_and_pad_small_vectors(
-            &mut vx_small_y,
-            &mut vy_small_y,
-            self.blk_x_padded.get(),
-            self.blk_y_padded.get(),
-            self.vectors_data.blk_x.get(),
-            self.vectors_data.blk_y.get(),
-        );
-
         let field_shift = if self.fields && self.vectors_data.pel > Subpel::Full {
             let src = self
                 .finest
@@ -355,136 +219,81 @@ impl<'core> Flow<'core> {
             0
         };
 
-        if field_shift != 0 {
-            for value in &mut vy_small_y {
-                *value += field_shift;
-            }
-        }
-
-        let vx_full_y =
-            self.upsizer
-                .resize_i16_to_vec(self.vector_pitch, &vx_small_y, self.blk_x_padded, true);
-        let vy_full_y = self.upsizer.resize_i16_to_vec(
-            self.vector_pitch,
-            &vy_small_y,
-            self.blk_x_padded,
-            false,
+        let plane_count = self.info.format.plane_count();
+        let reference_view = frame_view_from_vs::<T>(&ref_, plane_count)?;
+        let output_pitch = (
+            NonZeroUsize::new(dst.stride(0) / size_of::<T>())
+                .expect("VapourSynth luma stride cannot be zero"),
+            (plane_count > 1).then(|| {
+                NonZeroUsize::new(dst.stride(1) / size_of::<T>())
+                    .expect("VapourSynth chroma U stride cannot be zero")
+            }),
+            (plane_count > 2).then(|| {
+                NonZeroUsize::new(dst.stride(2) / size_of::<T>())
+                    .expect("VapourSynth chroma V stride cannot be zero")
+            }),
         );
-
-        {
-            let ref_stride = ref_.stride(0) / size_of::<T>();
-            let dst_stride = dst.stride(0) / size_of::<T>();
-            let ref_origin_offset =
-                (ref_stride * self.vectors_data.v_padding * self.vectors_data.pel as usize
-                    + self.vectors_data.h_padding * self.vectors_data.pel as usize)
-                    as isize;
-            let dst_plane = plane_with_padding_mut::<T>(&mut dst, 0)?;
-            let ref_plane = plane_with_padding::<T>(&ref_, 0)?;
-
-            if matches!(self.mode, FlowMode::Shift) {
-                dst_plane.fill(T::from_u32_or_max_value(self.pixel_max));
-            }
-
-            match self.mode {
-                FlowMode::Fetch => flow_fetch(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    ref_origin_offset,
-                    &vx_full_y,
-                    &vy_full_y,
-                    self.vector_pitch.get(),
-                    self.vectors_data.width.get(),
-                    self.vectors_data.height.get(),
-                    self.time256,
-                    self.vectors_data.pel,
-                ),
-                FlowMode::Shift => flow_shift(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    ref_origin_offset,
-                    &vx_full_y,
-                    &vy_full_y,
-                    self.vector_pitch.get(),
-                    self.vectors_data.width.get(),
-                    self.vectors_data.height.get(),
-                    self.time256,
-                    self.vectors_data.pel,
-                ),
-            }
-        }
-
-        if let Some(upsizer_uv) = &self.upsizer_uv {
-            let vx_small_uv =
-                vector_small_mask_y_to_uv(&vx_small_y, self.vectors_data.x_ratio_uv.get() as usize);
-            let vy_small_uv =
-                vector_small_mask_y_to_uv(&vy_small_y, self.vectors_data.y_ratio_uv.get() as usize);
-
-            let vx_full_uv = upsizer_uv.resize_i16_to_vec(
-                self.vector_pitch_uv,
-                &vx_small_uv,
-                self.blk_x_padded,
-                true,
-            );
-            let vy_full_uv = upsizer_uv.resize_i16_to_vec(
-                self.vector_pitch_uv,
-                &vy_small_uv,
-                self.blk_x_padded,
-                false,
-            );
-
-            for plane in [1_usize, 2] {
-                let ref_stride = ref_.stride(plane) / size_of::<T>();
-                let dst_stride = dst.stride(plane) / size_of::<T>();
-                let ref_origin_offset =
-                    (ref_stride * self.v_padding_uv * self.vectors_data.pel as usize
-                        + self.h_padding_uv * self.vectors_data.pel as usize)
-                        as isize;
-                let dst_plane = plane_with_padding_mut::<T>(&mut dst, plane)?;
-                let ref_plane = plane_with_padding::<T>(&ref_, plane)?;
-
-                if matches!(self.mode, FlowMode::Shift) {
-                    dst_plane.fill(T::from_u32_or_max_value(self.pixel_max));
-                }
-
-                match self.mode {
-                    FlowMode::Fetch => flow_fetch(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        ref_origin_offset,
-                        &vx_full_uv,
-                        &vy_full_uv,
-                        self.vector_pitch_uv.get(),
-                        self.width_uv.get(),
-                        self.height_uv.get(),
-                        self.time256,
-                        self.vectors_data.pel,
-                    ),
-                    FlowMode::Shift => flow_shift(
-                        dst_plane,
-                        dst_stride,
-                        ref_plane,
-                        ref_stride,
-                        ref_origin_offset,
-                        &vx_full_uv,
-                        &vy_full_uv,
-                        self.vector_pitch_uv.get(),
-                        self.width_uv.get(),
-                        self.height_uv.get(),
-                        self.time256,
-                        self.vectors_data.pel,
-                    ),
-                }
-            }
-        }
+        let mut output_planes = frame_planes_mut::<T>(&mut dst, plane_count)?;
+        self.core.render_frame(
+            &reference_view,
+            &mut output_planes,
+            output_pitch,
+            &fake_gop,
+            field_shift,
+        )?;
 
         Ok(dst.into())
     }
+}
+
+fn parse_mode(value: i64) -> Result<CoreFlowMode> {
+    match value {
+        0 => Ok(CoreFlowMode::Fetch),
+        1 => Ok(CoreFlowMode::Shift),
+        _ => bail!("Flow: mode must be 0 or 1."),
+    }
+}
+
+fn core_video_info<'core>(
+    info: vapoursynth::video_info::VideoInfo<'core>,
+    filter_name: &str,
+) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        vapoursynth::prelude::Property::Variable => {
+            bail!("{filter_name}: variable resolution input clips are not supported")
+        }
+        vapoursynth::prelude::Property::Constant(resolution) => resolution,
+    };
+    let format = info.format;
+    if format.bits_per_sample() > 16 {
+        bail!("{filter_name}: input clip must be 8-16 bits");
+    }
+    if format.sample_type() != vapoursynth::format::SampleType::Integer {
+        bail!("{filter_name}: input clip must be integer super_format");
+    }
+    let color_family = match format.color_family() {
+        vapoursynth::format::ColorFamily::Gray => zoomvtools::video::ColorFamily::Gray,
+        vapoursynth::format::ColorFamily::YUV => zoomvtools::video::ColorFamily::Yuv,
+        _ => bail!("{filter_name}: input clip must be GRAY, 420, 422, 440, or 444"),
+    };
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family,
+            sample_type: zoomvtools::video::SampleType::Integer,
+            bits_per_sample: std::num::NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: std::num::NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: zoomvtools::video::Resolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
 }
 
 impl<'core> Filter<'core> for Flow<'core> {
