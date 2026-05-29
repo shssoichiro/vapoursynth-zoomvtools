@@ -11,12 +11,72 @@ use semisafe::slice::get_mut as semisafe_get_mut;
 use smallvec::SmallVec;
 
 use crate::{
-    frame::FramePlanesMut,
+    frame::{FramePlanesMut, FrameView},
     mv_frame::MVFrame,
-    mv_plane::{plane_height_luma, plane_super_offset, plane_width_luma},
+    mv_plane::{MVPlane, plane_height_luma, plane_super_offset, plane_width_luma},
     params::{MVPlaneSet, ReduceFilter, Subpel, SubpelMethod},
     util::{Pixel, PlaneSizeTuple},
 };
+
+pub(crate) struct BorrowedSuperFrame<'a, T> {
+    view: &'a FrameView<'a, T>,
+    gof: MVGroupOfFrames,
+}
+
+impl<'a, T> BorrowedSuperFrame<'a, T> {
+    #[inline]
+    pub(crate) fn new(
+        view: &'a FrameView<'a, T>,
+        level_count: usize,
+        width: NonZeroUsize,
+        height: NonZeroUsize,
+        pel: Subpel,
+        hpad: usize,
+        vpad: usize,
+        yuv_mode: MVPlaneSet,
+        x_ratio_uv: NonZeroU8,
+        y_ratio_uv: NonZeroU8,
+        bits_per_sample: NonZeroU8,
+    ) -> Result<Self> {
+        let plane_count = if yuv_mode.contains(MVPlaneSet::UVPLANES) {
+            view.plane_count()
+        } else {
+            1
+        };
+        let mut gof = MVGroupOfFrames::new(
+            level_count,
+            width,
+            height,
+            pel,
+            hpad,
+            vpad,
+            yuv_mode,
+            x_ratio_uv,
+            y_ratio_uv,
+            bits_per_sample,
+            view.pitch(),
+            plane_count,
+        )?;
+        gof.update(view.pitch());
+
+        Ok(Self { view, gof })
+    }
+
+    #[inline]
+    pub(crate) fn plane(&self, plane: usize) -> Result<&'a [T]> {
+        self.view.plane(plane)
+    }
+
+    #[inline]
+    pub(crate) const fn view(&self) -> &'a FrameView<'a, T> {
+        self.view
+    }
+
+    #[inline]
+    pub(crate) fn mv_plane(&self, plane: usize) -> &MVPlane {
+        semisafe_get(&semisafe_get(&self.gof.frames, 0).planes, plane)
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct MVGroupOfFrames {

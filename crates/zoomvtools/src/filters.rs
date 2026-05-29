@@ -1,4 +1,6 @@
 pub mod analyse;
+pub mod compensate;
+pub mod degrain;
 pub mod finest;
 pub mod flow;
 pub mod flow_blur;

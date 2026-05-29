@@ -167,9 +167,9 @@ impl MVFrame {
                 1 => src_pitch.1,
                 2 => src_pitch.2,
                 _ => unreachable!(),
-            } {
-                semisafe_get_mut(&mut self.planes, i)
-                    .update(*semisafe_get(&plane_offsets, i), pitch);
+            } && let Some(plane) = self.planes.get_mut(i)
+            {
+                plane.update(*semisafe_get(&plane_offsets, i), pitch);
             }
         }
     }
