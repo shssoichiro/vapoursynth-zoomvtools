@@ -59,7 +59,14 @@ pub fn frame_view_from_vs<'a, T: Component>(
     frame: &'a VsFrame,
     plane_count: usize,
 ) -> Result<FrameView<'a, T>> {
-    let pitch = (
+    Ok(FrameView::new(
+        frame_planes(frame, plane_count)?,
+        frame_pitch_from_vs::<T>(frame, plane_count),
+    ))
+}
+
+fn frame_pitch_from_vs<T: Component>(frame: &VsFrame, plane_count: usize) -> PlaneSizeTuple {
+    (
         NonZeroUsize::new(frame.stride(0) / size_of::<T>())
             .expect("VapourSynth luma stride cannot be zero"),
         (plane_count > 1).then(|| {
@@ -70,9 +77,7 @@ pub fn frame_view_from_vs<'a, T: Component>(
             NonZeroUsize::new(frame.stride(2) / size_of::<T>())
                 .expect("VapourSynth chroma V stride cannot be zero")
         }),
-    );
-
-    Ok(FrameView::new(frame_planes(frame, plane_count)?, pitch))
+    )
 }
 
 pub fn owned_frame_from_vs<T: Component + Clone>(
@@ -119,4 +124,36 @@ pub fn copy_owned_frame_to_vs<T: Component + Copy>(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "allow in test files")]
+
+    use vapoursynth::format::PresetFormat;
+
+    use crate::tests::create_test_env;
+
+    #[test]
+    fn frame_view_from_vs_converts_u16_stride_to_pixels() {
+        let env = create_test_env(18, 10, PresetFormat::YUV420P16, 1).unwrap();
+        let (node, _) = env.get_output(0).unwrap();
+        let frame = node.get_frame(0).unwrap();
+
+        let view = super::frame_view_from_vs::<u16>(&frame, 3).unwrap();
+
+        assert_eq!(view.plane_count(), 3);
+        assert_eq!(
+            view.pitch_for_plane(0).unwrap().get(),
+            frame.stride(0) / size_of::<u16>()
+        );
+        assert_eq!(
+            view.pitch_for_plane(1).unwrap().get(),
+            frame.stride(1) / size_of::<u16>()
+        );
+        assert_eq!(
+            view.pitch_for_plane(2).unwrap().get(),
+            frame.stride(2) / size_of::<u16>()
+        );
+    }
 }

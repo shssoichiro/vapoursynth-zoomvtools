@@ -118,9 +118,26 @@ pub struct FrameView<'a, T> {
 }
 
 impl<'a, T> FrameView<'a, T> {
+    /// CONTRACT: `planes` and `pitch` must describe the same logical plane layout.
+    /// Chroma pitch entries must be present if and only if the matching plane exists.
     #[must_use]
     #[inline]
-    pub const fn new(planes: FramePlanes<'a, T>, pitch: PlaneSizeTuple) -> Self {
+    pub fn new(planes: FramePlanes<'a, T>, pitch: PlaneSizeTuple) -> Self {
+        debug_assert!(
+            planes.planes[0].is_some(),
+            "FrameView requires a luma plane"
+        );
+        debug_assert_eq!(
+            planes.planes[1].is_some(),
+            pitch.1.is_some(),
+            "FrameView planes and pitch must agree for chroma U"
+        );
+        debug_assert_eq!(
+            planes.planes[2].is_some(),
+            pitch.2.is_some(),
+            "FrameView planes and pitch must agree for chroma V"
+        );
+
         Self { planes, pitch }
     }
 
@@ -132,6 +149,16 @@ impl<'a, T> FrameView<'a, T> {
 
     #[must_use]
     #[inline]
+    pub fn plane_count(&self) -> usize {
+        self.planes
+            .planes
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |last_plane| last_plane + 1)
+    }
+
+    #[must_use]
+    #[inline]
     pub const fn planes(&self) -> &FramePlanes<'a, T> {
         &self.planes
     }
@@ -139,6 +166,18 @@ impl<'a, T> FrameView<'a, T> {
     #[inline]
     pub fn plane(&self, plane: usize) -> Result<&'a [T]> {
         self.planes.plane(plane)
+    }
+
+    #[inline]
+    pub fn pitch_for_plane(&self, plane: usize) -> Result<NonZeroUsize> {
+        let pitch = match plane {
+            0 => Some(self.pitch.0),
+            1 => self.pitch.1,
+            2 => self.pitch.2,
+            _ => None,
+        };
+
+        pitch.ok_or_else(|| anyhow!("requested plane {plane} is not available"))
     }
 }
 
@@ -348,5 +387,75 @@ mod tests {
         assert_eq!(view.pitch().0.get(), 2);
         assert!(view.pitch().1.is_none());
         assert!(view.pitch().2.is_none());
+    }
+
+    #[test]
+    fn frame_view_reports_plane_count_and_pitch_per_plane() {
+        let y = super::FramePlane::new(
+            vec![1u8, 2, 3, 4, 5, 6].into_boxed_slice(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(3).unwrap(),
+        )
+        .unwrap();
+        let u = super::FramePlane::new(
+            vec![7u8, 8].into_boxed_slice(),
+            NonZeroUsize::new(1).unwrap(),
+            NonZeroUsize::new(1).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+        )
+        .unwrap();
+        let v = super::FramePlane::new(
+            vec![9u8, 10].into_boxed_slice(),
+            NonZeroUsize::new(1).unwrap(),
+            NonZeroUsize::new(1).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+        )
+        .unwrap();
+        let frame = Frame::new([Some(y), Some(u), Some(v)]);
+
+        let view = frame.as_view().unwrap();
+
+        assert_eq!(view.plane_count(), 3);
+        assert_eq!(view.pitch_for_plane(0).unwrap().get(), 3);
+        assert_eq!(view.pitch_for_plane(1).unwrap().get(), 2);
+        assert_eq!(view.pitch_for_plane(2).unwrap().get(), 2);
+    }
+
+    #[test]
+    fn frame_view_reports_missing_chroma_pitch() {
+        let y = super::FramePlane::new(
+            vec![1u8, 2, 3, 4].into_boxed_slice(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(2).unwrap(),
+        )
+        .unwrap();
+        let frame = Frame::new([Some(y), None, None]);
+
+        let view = frame.as_view().unwrap();
+        let err = view.pitch_for_plane(1).unwrap_err();
+
+        assert_eq!(view.plane_count(), 1);
+        assert!(
+            err.to_string()
+                .contains("requested plane 1 is not available")
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "FrameView planes and pitch must agree for chroma U")]
+    fn frame_view_new_rejects_misaligned_chroma_u_pitch() {
+        let y = [1u8, 2, 3, 4];
+        let planes = FramePlanes::new([Some(PlaneRef::new(&y)), None, None]);
+
+        let _ = super::FrameView::new(
+            planes,
+            (
+                NonZeroUsize::new(2).unwrap(),
+                Some(NonZeroUsize::new(1).unwrap()),
+                None,
+            ),
+        );
     }
 }

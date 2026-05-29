@@ -306,14 +306,3 @@ pub(crate) fn validate_vector_super_geometry_with_message(
 
     Ok(())
 }
-
-pub(crate) fn super_width_from_resolution(
-    super_width: usize,
-    super_hpad: usize,
-    filter_name: &str,
-) -> Result<usize> {
-    super_hpad
-        .checked_mul(2)
-        .and_then(|padding| super_width.checked_sub(padding))
-        .ok_or_else(|| anyhow!("{filter_name}: wrong source or super clip frame size."))
-}
