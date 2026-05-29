@@ -3,10 +3,9 @@ mod tests;
 
 use std::{mem::size_of, num::NonZeroUsize};
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use vapoursynth::{
     core::CoreRef,
-    format::ColorFamily,
     frame::{FrameRef, FrameRefMut},
     node::Node,
     plugins::{Filter, FrameContext},
@@ -24,17 +23,12 @@ use crate::{
             validate_vector_pair, validate_vector_super_geometry,
         },
     },
-    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2, Subpel},
-    resize::SimpleResize,
-    util::{Pixel, plane_with_padding, plane_with_padding_mut},
+    params::{MV_DEFAULT_SCD1, MV_DEFAULT_SCD2},
+    util::{Pixel, frame_planes_mut, frame_view_from_vs},
 };
-use semisafe::slice::get as semisafe_get;
-use semisafe::slice::get_mut as semisafe_get_mut;
+use zoomvtools::filters::flow_blur::{FlowBlur as CoreFlowBlur, FlowBlurOptions};
 
-use super::mv_flow_shared::{
-    finest_or_super, make_vector_small_masks, read_flow_super_props, read_flow_vector_pair_data,
-    resize_vector_pair, vector_small_mask_y_to_uv,
-};
+use super::mv_flow_shared::{finest_or_super, read_flow_super_props, read_flow_vector_pair_data};
 
 pub struct FlowBlur<'core> {
     node: Node<'core>,
@@ -44,98 +38,9 @@ pub struct FlowBlur<'core> {
     mvfw: Node<'core>,
     mvbw_data: MVAnalysisData,
     mvfw_data: MVAnalysisData,
-    blur256: i32,
-    prec: i32,
     thscd1: u64,
     thscd2: u64,
-    width_uv: NonZeroUsize,
-    height_uv: NonZeroUsize,
-    h_padding_uv: usize,
-    v_padding_uv: usize,
-    v_pitch_y: NonZeroUsize,
-    v_pitch_uv: NonZeroUsize,
-    upsizer: SimpleResize,
-    upsizer_uv: Option<SimpleResize>,
-}
-
-fn flow_blur_plane<T: Pixel>(
-    dst: &mut [T],
-    dst_stride: usize,
-    reference: &[T],
-    ref_stride: usize,
-    ref_origin_offset: isize,
-    vx_full_b: &[i16],
-    vx_full_f: &[i16],
-    vy_full_b: &[i16],
-    vy_full_f: &[i16],
-    vector_pitch: usize,
-    width: usize,
-    height: usize,
-    blur256: i32,
-    prec: i32,
-    pel: Subpel,
-) {
-    let pel_log = pel.log();
-
-    for y in 0..height {
-        for x in 0..width {
-            let ref_index = ref_origin_offset
-                + ((y * ref_stride) << pel_log) as isize
-                + (x << pel_log) as isize;
-            let center_index =
-                usize::try_from(ref_index).expect("flow blur reference index must be in range");
-            let mut blurred_sum: u64 =
-                <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(reference, center_index));
-
-            let vx_f0 = *semisafe_get(vx_full_f, y * vector_pitch + x) as i32 * blur256;
-            let vy_f0 = *semisafe_get(vy_full_f, y * vector_pitch + x) as i32 * blur256;
-            let m_f = (vx_f0.abs().max(vy_f0.abs()) / prec) >> 8;
-            if m_f > 0 {
-                let step_x = vx_f0 / m_f;
-                let step_y = vy_f0 / m_f;
-                let mut vx = step_x;
-                let mut vy = step_y;
-                for _ in 0..m_f {
-                    let sample_index =
-                        ref_index + (vy >> 8) as isize * ref_stride as isize + (vx >> 8) as isize;
-                    let sample_index = usize::try_from(sample_index)
-                        .expect("flow blur forward sample index must be in range");
-                    blurred_sum += <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(
-                        reference,
-                        sample_index,
-                    ));
-                    vx += step_x;
-                    vy += step_y;
-                }
-            }
-
-            let vx_b0 = *semisafe_get(vx_full_b, y * vector_pitch + x) as i32 * blur256;
-            let vy_b0 = *semisafe_get(vy_full_b, y * vector_pitch + x) as i32 * blur256;
-            let m_b = (vx_b0.abs().max(vy_b0.abs()) / prec) >> 8;
-            if m_b > 0 {
-                let step_x = vx_b0 / m_b;
-                let step_y = vy_b0 / m_b;
-                let mut vx = step_x;
-                let mut vy = step_y;
-                for _ in 0..m_b {
-                    let sample_index =
-                        ref_index + (vy >> 8) as isize * ref_stride as isize + (vx >> 8) as isize;
-                    let sample_index = usize::try_from(sample_index)
-                        .expect("flow blur backward sample index must be in range");
-                    blurred_sum += <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(
-                        reference,
-                        sample_index,
-                    ));
-                    vx += step_x;
-                    vy += step_y;
-                }
-            }
-
-            let denominator = (m_f + m_b + 1) as u64;
-            *semisafe_get_mut(dst, y * dst_stride + x) =
-                T::from_u32_or_max_value((blurred_sum / denominator) as u32);
-        }
-    }
+    core: CoreFlowBlur,
 }
 
 impl<'core> FlowBlur<'core> {
@@ -172,7 +77,6 @@ impl<'core> FlowBlur<'core> {
         validate_vector_pair(&mvbw_data, &mvfw_data, &mut thscd1, &mut thscd2, "FlowBlur")?;
 
         let info = clip.info();
-        let format = info.format;
         validate_standard_input(info, "FlowBlur")?;
 
         let super_width = constant_super_resolution(super_clip, "FlowBlur")?.width;
@@ -181,38 +85,15 @@ impl<'core> FlowBlur<'core> {
         validate_vector_super_geometry(&mvbw_data, &super_props, super_width, None, "FlowBlur")?;
 
         let finest = finest_or_super(api, core, super_clip, mvbw_data.pel)?;
-
-        let x_ratio_uv = NonZeroUsize::from(mvbw_data.x_ratio_uv);
-        let y_ratio_uv = NonZeroUsize::from(mvbw_data.y_ratio_uv);
-
-        let width_uv = NonZeroUsize::new(mvbw_data.width.get() / x_ratio_uv.get())
-            .ok_or_else(|| anyhow!("FlowBlur: wrong source or super clip frame size."))?;
-        let height_uv = NonZeroUsize::new(mvbw_data.height.get() / y_ratio_uv.get())
-            .ok_or_else(|| anyhow!("FlowBlur: wrong source or super clip frame size."))?;
-
-        let upsizer = SimpleResize::new(
-            mvbw_data.width,
-            mvbw_data.height,
-            mvbw_data.blk_x,
-            mvbw_data.blk_y,
-            mvbw_data.width,
-            mvbw_data.height,
-            mvbw_data.pel,
-        );
-
-        let upsizer_uv = if format.color_family() == ColorFamily::Gray {
-            None
-        } else {
-            Some(SimpleResize::new(
-                width_uv,
-                height_uv,
-                mvbw_data.blk_x,
-                mvbw_data.blk_y,
-                width_uv,
-                height_uv,
-                mvbw_data.pel,
-            ))
-        };
+        let core = CoreFlowBlur::new(
+            core_video_info(info, "FlowBlur")?,
+            mvbw_data,
+            mvfw_data,
+            FlowBlurOptions {
+                blur,
+                prec: prec as i32,
+            },
+        )?;
 
         Ok(Self {
             node: clip,
@@ -222,18 +103,9 @@ impl<'core> FlowBlur<'core> {
             mvfw,
             mvbw_data,
             mvfw_data,
-            blur256: (blur * 256.0 / 200.0) as i32,
-            prec: prec as i32,
             thscd1,
             thscd2,
-            width_uv,
-            height_uv,
-            h_padding_uv: mvbw_data.h_padding / x_ratio_uv.get(),
-            v_padding_uv: mvbw_data.v_padding / y_ratio_uv.get(),
-            v_pitch_y: mvbw_data.width,
-            v_pitch_uv: width_uv,
-            upsizer,
-            upsizer_uv,
+            core,
         })
     }
 
@@ -261,7 +133,6 @@ impl<'core> FlowBlur<'core> {
             .expect("frame is present");
         let mut fgop_f = FakeGroupOfPlanes::new(&self.mvfw_data);
         fgop_f.update(mvfw.props().get_data(PROP_VECTORS)?)?;
-        let is_usable_f = fgop_f.is_usable(self.thscd1, self.thscd2);
         drop(mvfw);
 
         let mvbw = self
@@ -270,10 +141,12 @@ impl<'core> FlowBlur<'core> {
             .expect("frame is present");
         let mut fgop_b = FakeGroupOfPlanes::new(&self.mvbw_data);
         fgop_b.update(mvbw.props().get_data(PROP_VECTORS)?)?;
-        let is_usable_b = fgop_b.is_usable(self.thscd1, self.thscd2);
         drop(mvbw);
 
-        if !(is_usable_b && is_usable_f) {
+        if !self
+            .core
+            .vectors_are_usable(&fgop_b, &fgop_f, self.thscd1, self.thscd2)
+        {
             return Ok(self
                 .node
                 .get_frame_filter(context, n)
@@ -294,126 +167,73 @@ impl<'core> FlowBlur<'core> {
             FrameRefMut::new_uninitialized(core, Some(&ref_), self.info.format, resolution)
         };
 
-        let (vx_small_y_b, vy_small_y_b) = make_vector_small_masks(
+        let plane_count = self.info.format.plane_count();
+        let reference_view = frame_view_from_vs::<T>(&ref_, plane_count)?;
+        let output_pitch = (
+            NonZeroUsize::new(dst.stride(0) / size_of::<T>())
+                .expect("VapourSynth luma stride cannot be zero"),
+            (plane_count > 1).then(|| {
+                NonZeroUsize::new(dst.stride(1) / size_of::<T>())
+                    .expect("VapourSynth chroma U stride cannot be zero")
+            }),
+            (plane_count > 2).then(|| {
+                NonZeroUsize::new(dst.stride(2) / size_of::<T>())
+                    .expect("VapourSynth chroma V stride cannot be zero")
+            }),
+        );
+        let mut output_planes = frame_planes_mut::<T>(&mut dst, plane_count)?;
+        self.core.render_frame(
+            &reference_view,
+            &mut output_planes,
+            output_pitch,
             &fgop_b,
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-            self.mvbw_data.blk_x.get(),
-            self.mvbw_data.blk_y.get(),
-        );
-        let (vx_small_y_f, vy_small_y_f) = make_vector_small_masks(
             &fgop_f,
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-            self.mvfw_data.blk_x.get(),
-            self.mvfw_data.blk_y.get(),
-        );
-
-        let vectors_y_b = resize_vector_pair(
-            &self.upsizer,
-            self.mvbw_data.blk_x,
-            self.v_pitch_y,
-            self.mvbw_data.height,
-            &vx_small_y_b,
-            &vy_small_y_b,
-        );
-        let vectors_y_f = resize_vector_pair(
-            &self.upsizer,
-            self.mvfw_data.blk_x,
-            self.v_pitch_y,
-            self.mvfw_data.height,
-            &vx_small_y_f,
-            &vy_small_y_f,
-        );
-
-        {
-            let ref_stride = ref_.stride(0) / size_of::<T>();
-            let dst_stride = dst.stride(0) / size_of::<T>();
-            let ref_origin_offset =
-                (ref_stride * self.mvbw_data.v_padding * self.mvbw_data.pel as usize
-                    + self.mvbw_data.h_padding * self.mvbw_data.pel as usize)
-                    as isize;
-            let dst_plane = plane_with_padding_mut::<T>(&mut dst, 0)?;
-            let ref_plane = plane_with_padding::<T>(&ref_, 0)?;
-
-            flow_blur_plane(
-                dst_plane,
-                dst_stride,
-                ref_plane,
-                ref_stride,
-                ref_origin_offset,
-                &vectors_y_b.vx_full,
-                &vectors_y_f.vx_full,
-                &vectors_y_b.vy_full,
-                &vectors_y_f.vy_full,
-                self.v_pitch_y.get(),
-                self.mvbw_data.width.get(),
-                self.mvbw_data.height.get(),
-                self.blur256,
-                self.prec,
-                self.mvbw_data.pel,
-            );
-        }
-
-        if let Some(upsizer_uv) = &self.upsizer_uv {
-            let vx_small_uv_b =
-                vector_small_mask_y_to_uv(&vx_small_y_b, self.mvbw_data.x_ratio_uv.get() as usize);
-            let vy_small_uv_b =
-                vector_small_mask_y_to_uv(&vy_small_y_b, self.mvbw_data.y_ratio_uv.get() as usize);
-            let vx_small_uv_f =
-                vector_small_mask_y_to_uv(&vx_small_y_f, self.mvfw_data.x_ratio_uv.get() as usize);
-            let vy_small_uv_f =
-                vector_small_mask_y_to_uv(&vy_small_y_f, self.mvfw_data.y_ratio_uv.get() as usize);
-
-            let vectors_uv_b = resize_vector_pair(
-                upsizer_uv,
-                self.mvbw_data.blk_x,
-                self.v_pitch_uv,
-                self.height_uv,
-                &vx_small_uv_b,
-                &vy_small_uv_b,
-            );
-            let vectors_uv_f = resize_vector_pair(
-                upsizer_uv,
-                self.mvfw_data.blk_x,
-                self.v_pitch_uv,
-                self.height_uv,
-                &vx_small_uv_f,
-                &vy_small_uv_f,
-            );
-
-            for plane in [1_usize, 2] {
-                let ref_stride = ref_.stride(plane) / size_of::<T>();
-                let dst_stride = dst.stride(plane) / size_of::<T>();
-                let ref_origin_offset =
-                    (ref_stride * self.v_padding_uv * self.mvbw_data.pel as usize
-                        + self.h_padding_uv * self.mvbw_data.pel as usize)
-                        as isize;
-                let dst_plane = plane_with_padding_mut::<T>(&mut dst, plane)?;
-                let ref_plane = plane_with_padding::<T>(&ref_, plane)?;
-
-                flow_blur_plane(
-                    dst_plane,
-                    dst_stride,
-                    ref_plane,
-                    ref_stride,
-                    ref_origin_offset,
-                    &vectors_uv_b.vx_full,
-                    &vectors_uv_f.vx_full,
-                    &vectors_uv_b.vy_full,
-                    &vectors_uv_f.vy_full,
-                    self.v_pitch_uv.get(),
-                    self.width_uv.get(),
-                    self.height_uv.get(),
-                    self.blur256,
-                    self.prec,
-                    self.mvbw_data.pel,
-                );
-            }
-        }
+        )?;
 
         Ok(dst.into())
     }
+}
+
+fn core_video_info<'core>(
+    info: vapoursynth::video_info::VideoInfo<'core>,
+    filter_name: &str,
+) -> Result<zoomvtools::video::VideoInfo> {
+    let resolution = match info.resolution {
+        vapoursynth::prelude::Property::Variable => {
+            bail!("{filter_name}: variable resolution input clips are not supported")
+        }
+        vapoursynth::prelude::Property::Constant(resolution) => resolution,
+    };
+    let format = info.format;
+    if format.bits_per_sample() > 16 {
+        bail!("{filter_name}: input clip must be 8-16 bits");
+    }
+    if format.sample_type() != vapoursynth::format::SampleType::Integer {
+        bail!("{filter_name}: input clip must be integer super_format");
+    }
+    let color_family = match format.color_family() {
+        vapoursynth::format::ColorFamily::Gray => zoomvtools::video::ColorFamily::Gray,
+        vapoursynth::format::ColorFamily::YUV => zoomvtools::video::ColorFamily::Yuv,
+        _ => bail!("{filter_name}: input clip must be GRAY, 420, 422, 440, or 444"),
+    };
+
+    Ok(zoomvtools::video::VideoInfo {
+        format: zoomvtools::video::VideoFormat {
+            color_family,
+            sample_type: zoomvtools::video::SampleType::Integer,
+            bits_per_sample: std::num::NonZeroU8::new(format.bits_per_sample())
+                .expect("VapourSynth bit depth cannot be zero"),
+            bytes_per_sample: std::num::NonZeroU8::new(format.bytes_per_sample())
+                .expect("VapourSynth byte size cannot be zero"),
+            sub_sampling_w: format.sub_sampling_w(),
+            sub_sampling_h: format.sub_sampling_h(),
+        },
+        resolution: zoomvtools::video::Resolution {
+            width: resolution.width,
+            height: resolution.height,
+        },
+        num_frames: info.num_frames,
+    })
 }
 
 impl<'core> Filter<'core> for FlowBlur<'core> {
