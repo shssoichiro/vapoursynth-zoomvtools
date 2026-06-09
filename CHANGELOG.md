@@ -1,5 +1,13 @@
 # Changelog
 
+## Version 2.0.0
+
+- chore!: remove deprecated Cargo features
+- chore: re-add static_simd feature (the automation was only half-correct anyway, but the `cpudetect` crate requires re-adding it)
+- chore: migrate to `cpudetect` crate
+
+Technically the only breaking changes are to Cargo features, but to be strictly semver-compatible, this is a major version bump.
+
 ## Version 1.1.1
 
 - feat: officially complete library interface and publish library c
