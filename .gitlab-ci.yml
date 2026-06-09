@@ -135,7 +135,27 @@ coverage-codecov:
     - .rust-job
     - .validate-rules
   script:
-    - cargo llvm-cov --codecov --output-path codecov.json --ignore-filename-regex tests\.rs
+    - cargo llvm-cov clean --workspace
+    # COMPAT: VapourSynth R76 autoloads only get_plugin_dir() plus VAPOURSYNTH_EXTRA_PLUGIN_PATH.
+    # Wrapper tests call core.zoomv through VSScript, so install the instrumented cdylib first.
+    - source <(cargo llvm-cov show-env --sh)
+    - cargo build
+    - |
+      plugin_dir="$(python3 -c 'import vapoursynth; print(vapoursynth.get_plugin_dir())')"
+      plugin_path="${plugin_dir}/libzoomvtools.so"
+      cp target/debug/libvapoursynth_zoomvtools.so "$plugin_path"
+      printf 'Installed instrumented ZooMVTools plugin: %s\n' "$plugin_path"
+      python3 - <<'PY'
+      import vapoursynth as vs
+
+      core = vs.core
+      print(f"VapourSynth plugin dir: {vs.get_plugin_dir()}")
+      print(f"ZooMVTools namespace available: {hasattr(core, 'zoomv')}")
+      if not hasattr(core, "zoomv"):
+          raise SystemExit("core.zoomv is unavailable after installing the instrumented plugin")
+      PY
+    - cargo test --tests
+    - cargo llvm-cov report --codecov --output-path codecov.json --ignore-filename-regex tests\.rs
     # GitLab secret required: add CODECOV_TOKEN under Settings > CI/CD > Variables.
     # If merge request pipelines cannot see the token, either make it unprotected
     # or enable protected-variable access for same-project MR pipelines.

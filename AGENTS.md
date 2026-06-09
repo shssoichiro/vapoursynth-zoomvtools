@@ -120,6 +120,7 @@ just bench-build
 - `just precommit` requires `sudo` because it runs `just e2e`, which copies the plugin into the system VapourSynth plugin directory.
 - Local optimized install recipes (`install`, `install-relwithdebug`, `install-tracing`) deliberately use `--no-default-features --features avx512`.
 - CI validates `fmt`, several clippy feature matrices, tests/clippy for test targets, coverage upload preparation, and `cargo bench --features bench --no-run`.
+- Coverage flows that need installed-plugin tests should use `cargo llvm-cov clean`, source `cargo llvm-cov show-env --sh`, run normal `cargo build`/`cargo test`, then generate output with `cargo llvm-cov report`; do not run `cargo llvm-cov test` after sourcing `show-env`.
 - Tag pipelines currently build one Linux release `.so` and one Windows cross-compiled `.zip`; older notes about extra `znver3` release variants are stale.
 - `vapoursynth-mvtools/` is reference source only. Editing the submodule does nothing for tests unless the C plugin is separately built and installed.
 - C MVTools parity caveats still matter: `Mask` is effectively 8-bit-only in E2E, `FlowInter` strict scene-change fallback assertions should stay 8-bit-only, and `FlowBlur` scheduling must match C `MVFlowBlur.c` behavior.
