@@ -164,13 +164,15 @@ coverage-codecov:
         printf '%s\n' 'CODECOV_TOKEN is not set. Add it in GitLab Settings > CI/CD > Variables.'
         exit 1
       fi
-    - curl https://keybase.io/codecovsecurity/pgp_keys.asc | gpg --no-default-keyring --keyring trustedkeys.gpg --import
-    - curl -Os https://cli.codecov.io/latest/linux/codecov
-    - curl -Os https://cli.codecov.io/latest/linux/codecov.SHA256SUM
-    - curl -Os https://cli.codecov.io/latest/linux/codecov.SHA256SUM.sig
-    - gpg --verify codecov.SHA256SUM.sig codecov.SHA256SUM
+    # SECURITY: Codecov signs the CLI checksum with the uploader key fingerprint
+    - curl --fail --show-error --location https://keybase.io/codecovsecops/pgp_keys.asc | gpg --batch --no-default-keyring --keyring trustedkeys.gpg --import
+    - curl --fail --show-error --location --remote-name https://cli.codecov.io/latest/linux/codecov
+    - curl --fail --show-error --location --remote-name https://cli.codecov.io/latest/linux/codecov.SHA256SUM
+    - curl --fail --show-error --location --remote-name https://cli.codecov.io/latest/linux/codecov.SHA256SUM.sig
+    - gpg --batch --verify codecov.SHA256SUM.sig codecov.SHA256SUM
+    - sha256sum --check codecov.SHA256SUM
     - chmod +x codecov
-    - ./codecov upload-process -t "$CODECOV_TOKEN" --git-service gitlab
+    - ./codecov --verbose upload-process --disable-search --fail-on-error -t "$CODECOV_TOKEN" --git-service gitlab -f codecov.json
   artifacts:
     when: always
     paths:
