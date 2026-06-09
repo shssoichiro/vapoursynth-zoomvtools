@@ -648,11 +648,11 @@ macro_rules! vertical_tests {
 horizontal_tests!(rust);
 vertical_tests!(rust);
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 horizontal_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 vertical_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 horizontal_tests!(avx512);
-#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 vertical_tests!(avx512);

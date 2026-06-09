@@ -1,6 +1,4 @@
 mod block_functions;
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-mod cpu;
 mod fps;
 mod mask;
 mod math;
@@ -17,8 +15,6 @@ use std::{
 pub use crate::frame::PlaneSizeTuple;
 pub use block_functions::*;
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-pub use cpu::*;
 pub use fps::*;
 pub use mask::*;
 pub use math::*;

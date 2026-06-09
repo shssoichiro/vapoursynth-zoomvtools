@@ -6,9 +6,10 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
+use cpudetect::target_family;
+
 use crate::util::Pixel;
 
-#[target_feature(enable = "avx2")]
 pub(super) unsafe fn refine_horizontal_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -38,7 +39,6 @@ pub(super) unsafe fn refine_horizontal_wiener<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2")]
 pub(super) unsafe fn refine_vertical_wiener<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -68,7 +68,7 @@ pub(super) unsafe fn refine_vertical_wiener<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 unsafe fn refine_horizontal_wiener_u8(
     mut src: *const u8,
@@ -141,7 +141,7 @@ unsafe fn refine_horizontal_wiener_u8(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_horizontal_wiener_u16(
     src: *const u16,
@@ -262,7 +262,7 @@ unsafe fn refine_horizontal_wiener_u16(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 unsafe fn refine_vertical_wiener_u8(
     src: *const u8,
@@ -405,7 +405,7 @@ unsafe fn refine_vertical_wiener_u8(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_vertical_wiener_u16(
     src: *const u16,
@@ -576,7 +576,7 @@ unsafe fn refine_vertical_wiener_u16(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 #[inline]
 pub(super) unsafe fn apply_wiener_kernel_u8_fast(
     m0_bytes: __m256i,
@@ -622,7 +622,7 @@ pub(super) unsafe fn apply_wiener_kernel_u8_fast(
     _mm256_packus_epi16(clamped_lo, clamped_hi)
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 #[inline]
 pub(super) unsafe fn apply_wiener_kernel_u16_fast(
     m0: __m256i,
@@ -669,7 +669,7 @@ pub(super) unsafe fn apply_wiener_kernel_u16_fast(
 }
 
 // Helper function to apply Wiener kernel for u16 (working with i32 intermediates)
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 #[inline]
 pub(super) unsafe fn apply_wiener_kernel_u16(

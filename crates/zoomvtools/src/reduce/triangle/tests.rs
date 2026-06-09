@@ -822,5 +822,5 @@ macro_rules! create_tests {
 
 create_tests!(rust);
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 create_tests!(avx2);

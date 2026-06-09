@@ -5,12 +5,14 @@
 use std::mem::size_of;
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
+use cpudetect::target_family;
+
 #[cfg(test)]
 use crate::util::Pixel;
 
 #[cfg(test)]
 #[must_use]
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 pub(super) unsafe fn luma_sum<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -49,7 +51,7 @@ pub(super) unsafe fn luma_sum<T: Pixel>(
 /// Block-size-specific luma sum for u8 pixels.
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 pub(crate) unsafe fn luma_sum_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
@@ -105,7 +107,7 @@ pub(crate) unsafe fn luma_sum_u8<const WIDTH: usize, const HEIGHT: usize>(
 /// Block-size-specific luma sum for u16 pixels.
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 pub(crate) unsafe fn luma_sum_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,

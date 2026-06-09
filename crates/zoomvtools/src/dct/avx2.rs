@@ -7,6 +7,7 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
+use cpudetect::target_family;
 use num_traits::clamp;
 
 use crate::util::{Pixel, round_ties_to_even};
@@ -14,7 +15,7 @@ use semisafe::option::unwrap as semisafe_opt_unwrap;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 pub(super) unsafe fn float_src_to_pixels<T: Pixel>(
     dst: &mut [T],
     dst_pitch: NonZeroUsize,
@@ -58,7 +59,7 @@ pub(super) unsafe fn float_src_to_pixels<T: Pixel>(
     )));
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 unsafe fn float_src_to_pixels_u8(
     dst: *mut u8,
     dst_pitch: NonZeroUsize,
@@ -115,7 +116,7 @@ unsafe fn float_src_to_pixels_u8(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 unsafe fn float_src_to_pixels_u16(
     dst: *mut u16,
     dst_pitch: NonZeroUsize,

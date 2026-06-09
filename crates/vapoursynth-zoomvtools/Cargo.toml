@@ -35,15 +35,12 @@ rand_xoshiro = { workspace = true }
 
 [features]
 default = ["zoomvtools/default"]
-avx2 = ["zoomvtools/avx2"]
-avx512 = ["zoomvtools/avx512"]
+simd = ["zoomvtools/simd"]
 bench = ["zoomvtools/bench"]
 e2e = []
 # Features in testing that are not ready for production
 experimental = ["zoomvtools/experimental"]
-# DEPRECATED: Static SIMD detection is now automatic.
 static_simd = []
-system_fftw = ["zoomvtools/system_fftw"]
 tracing = [
   "dep:tracing",
   "dep:tracing-perfetto",

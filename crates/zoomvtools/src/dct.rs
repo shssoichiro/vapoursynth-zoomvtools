@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
 mod rust;
 
@@ -151,10 +151,10 @@ impl DctHelper {
 
     #[inline]
     pub fn float_src_to_pixels<T: Pixel>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-        if crate::util::has_avx2() {
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+        if cpudetect::x86_64::is_x86_64_v3_compatible() {
             // PERF: 95% faster than scalar on width >= 8
-            // SAFETY: Runtime CPU detection above guarantees AVX2 support.
+            // SAFETY: The cpudetect-backed runtime gate above guarantees AVX2 support.
             unsafe {
                 avx2::float_src_to_pixels(
                     dst,

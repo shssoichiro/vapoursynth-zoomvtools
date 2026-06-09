@@ -1,6 +1,6 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
-#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx512;
 mod rust;
 
@@ -41,8 +41,8 @@ pub fn refine_horizontal_bicubic<T: Pixel>(
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         // PERF(znver4): 3-5% faster than AVX2 for 8-bit
         // PERF(znver4): 5-10% faster than AVX2 for 9-15-bit
         // PERF(znver4): Equivalent to AVX2 for 16-bit
@@ -56,8 +56,8 @@ pub fn refine_horizontal_bicubic<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         // PERF: 85% faster than scalar for 8-bit
         // PERF: 70% faster than scalar for 9-15-bit
         // PERF: 60% faster than scalar for 16-bit
@@ -102,8 +102,8 @@ pub fn refine_vertical_bicubic<T: Pixel>(
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_znver5() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_znver5_compatible() {
         // PERF(znver5): 15% faster than AVX2 for 8-bit
         // PERF(znver5): 15% faster than AVX2 for 9-15-bit
         // PERF(znver5): 35% faster than AVX2 for 16-bit
@@ -114,8 +114,8 @@ pub fn refine_vertical_bicubic<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // SAFETY: We check for AVX-512 first
@@ -139,8 +139,8 @@ pub fn refine_vertical_bicubic<T: Pixel>(
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         // PERF: 80% faster than scalar for 8-bit
         // PERF: 45% faster than scalar for 9-15-bit
         // PERF: 20% faster than scalar for 16-bit

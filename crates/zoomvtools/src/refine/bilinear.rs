@@ -1,6 +1,6 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
-#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx512;
 mod rust;
 
@@ -36,8 +36,8 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_znver5() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_znver5_compatible() {
         // PERF(znver5): 5% faster than AVX2 on test machine
         // SAFETY: We check for AVX-512 first
         unsafe {
@@ -46,8 +46,8 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO(znver4): 10% slower than scalar on test machine for 10-bit
@@ -70,8 +70,8 @@ pub fn refine_horizontal_bilinear<T: Pixel>(
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 0-5% slower than scalar on test machine for 10-bit
@@ -122,8 +122,8 @@ pub fn refine_vertical_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 40% slower than scalar on test machine for 8-bit
@@ -138,8 +138,8 @@ pub fn refine_vertical_bilinear<T: Pixel>(
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 5% slower than scalar on test machine for 10-bit
@@ -190,8 +190,8 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
     height: NonZeroUsize,
     _bits_per_sample: NonZeroU8,
 ) {
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 40% slower than scalar for 8-bit
@@ -214,8 +214,8 @@ pub fn refine_diagonal_bilinear<T: Pixel>(
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // TODO: 50-90% slower than scalar for 8-bit

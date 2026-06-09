@@ -105,22 +105,6 @@ clippy-no-default-features:
   script:
     - cargo clippy --no-default-features -- -D warnings
 
-clippy-avx2-only:
-  extends:
-    - .rust-cache
-    - .rust-job
-    - .validate-rules
-  script:
-    - cargo clippy --no-default-features --features avx2 -- -D warnings
-
-clippy-static-simd:
-  extends:
-    - .rust-cache
-    - .rust-job
-    - .validate-rules
-  script:
-    - cargo clippy -- -D warnings
-
 clippy-tests:
   extends:
     - .rust-cache
@@ -128,6 +112,14 @@ clippy-tests:
     - .validate-rules
   script:
     - cargo clippy --tests -- -D warnings
+
+clippy-tests-no-default-features:
+  extends:
+    - .rust-cache
+    - .rust-job
+    - .validate-rules
+  script:
+    - cargo clippy --no-default-features --tests -- -D warnings
 
 bench-build:
   extends:

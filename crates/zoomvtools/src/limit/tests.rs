@@ -2,7 +2,7 @@
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 use std::mem::size_of;
 use std::num::NonZeroUsize;
 
@@ -112,13 +112,13 @@ fn limit_changes_u16_respects_multirow_byte_strides() {
     assert_eq!(dest[14], 9999);
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 const LIMIT_WIDTHS: &[usize] = &[1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64];
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 const LIMIT_HEIGHTS: &[usize] = &[1, 2, 3, 5, 8];
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[test]
 fn limit_changes_u8_avx2_matches_rust_varied_shapes_and_limits() {
     for &width in LIMIT_WIDTHS {
@@ -174,7 +174,7 @@ fn limit_changes_u8_avx2_matches_rust_varied_shapes_and_limits() {
     }
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[test]
 fn limit_changes_u16_avx2_matches_rust_varied_shapes_and_limits() {
     for &width in LIMIT_WIDTHS {

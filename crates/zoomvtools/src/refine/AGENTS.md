@@ -31,11 +31,11 @@ src/refine/
 - `SubpelMethod` values: `Bilinear = 0`, `Bicubic = 1`, `Wiener = 2`. Never change numeric values.
 - Output window counts fixed by pel factor: `pel2` = 3 windows, `pel4` = 15 windows.
 - H/V/D passes must stay numerically consistent between scalar, AVX2, and AVX-512 paths.
-- AVX-512 implementations mirror `src/sad/avx512.rs` dispatch: runtime picks `has_avx512()` first, then `has_avx2()`, then scalar.
+- AVX-512 implementations mirror `src/sad/avx512.rs` dispatch: runtime picks `cpudetect::x86_64::is_x86_64_v4_compatible()` first, then `cpudetect::x86_64::is_x86_64_v3_compatible()`, then scalar.
 - Refine widths are runtime, so AVX-512 kernels use three in-function phases with shared loop counters: AVX-512 main loop, AVX2 tail loop, then scalar tail.
-- Shared per-iteration AVX2 kernels live in `avx2.rs` as `#[target_feature(enable = "avx2")] #[inline] pub(super) unsafe fn` helpers, reused by both AVX2 entries and AVX-512 Phase-2 tails. Trivial single-intrinsic cases stay inline at call sites.
+- Shared per-iteration AVX2 kernels live in `avx2.rs` as `#[target_family("x86_64_v3")] #[inline] pub(super) unsafe fn` helpers, reused by both AVX2 entries and AVX-512 Phase-2 tails. Trivial single-intrinsic cases stay inline at call sites.
 - Current shared helpers: `apply_diagonal_bilinear_u{8,16}_avx2`, `apply_bicubic_kernel_{u8,u16_fast,u16_exact}_avx2`, `apply_wiener_kernel_{u8_fast,u16_fast,u16}`.
-- All AVX-512 functions use `#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]`.
+- All AVX-512 functions use `#[target_family("x86_64_v4")]`.
 - Test generator macros cover `rust`, `avx2`, and `avx512` backends. Each `tests.rs` exposes `should_run(module)` and compiles SIMD backends behind matching Cargo features.
 
 ## ANTI-PATTERNS (REFINE)

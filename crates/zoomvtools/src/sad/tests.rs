@@ -254,7 +254,7 @@ macro_rules! get_sad_tests {
 }
 
 get_sad_tests!(rust);
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 get_sad_tests!(avx2);
-#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 get_sad_tests!(avx512);

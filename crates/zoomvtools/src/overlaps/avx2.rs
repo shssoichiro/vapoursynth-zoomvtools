@@ -3,7 +3,9 @@
 
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
-#[target_feature(enable = "avx2")]
+use cpudetect::target_family;
+
+#[target_family("x86_64_v3")]
 unsafe fn overlap_u8x8_product(src: *const u8, window: *const u16) -> __m256i {
     let src = _mm_loadl_epi64(src.cast::<__m128i>());
     let src = _mm256_cvtepu8_epi32(src);
@@ -13,7 +15,7 @@ unsafe fn overlap_u8x8_product(src: *const u8, window: *const u16) -> __m256i {
     _mm256_srli_epi32(_mm256_mullo_epi32(src, window), 6)
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 unsafe fn overlap_u8x16_product(src: *const u8, window: *const u16) -> __m256i {
     let lo = overlap_u8x8_product(src, window);
     let hi = overlap_u8x8_product(src.add(8), window.add(8));
@@ -22,7 +24,7 @@ unsafe fn overlap_u8x16_product(src: *const u8, window: *const u16) -> __m256i {
     _mm256_permute4x64_epi64(packed, 0b11_01_10_00)
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
@@ -71,7 +73,7 @@ pub(super) unsafe fn overlaps_u8<const WIDTH: usize, const HEIGHT: usize>(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 pub(super) unsafe fn overlaps_u16<const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,

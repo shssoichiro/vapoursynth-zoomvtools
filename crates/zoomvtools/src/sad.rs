@@ -1,6 +1,6 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
-#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx512;
 mod rust;
 
@@ -26,8 +26,8 @@ pub type SadFn = unsafe fn(
 #[must_use]
 #[inline]
 pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn {
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_znver5() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_znver5_compatible() {
         match (size_of::<T>(), width.get(), height.get()) {
             // PERF: Equivalent to AVX2 on test machine
             (1, 2, 2) => return avx512::get_sad_u8::<2, 2>,
@@ -101,8 +101,8 @@ pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn 
         };
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         match (size_of::<T>(), width.get(), height.get()) {
             // TODO: 5% slower than scalar
             #[cfg(feature = "experimental")]
@@ -197,8 +197,8 @@ pub fn select_sad<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> SadFn 
         };
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         match (size_of::<T>(), width.get(), height.get()) {
             // TODO: 5% slower than scalar
             #[cfg(feature = "experimental")]

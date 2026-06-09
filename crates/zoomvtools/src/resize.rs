@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
 mod rust;
 
@@ -35,10 +35,10 @@ pub struct SimpleResize {
     vertical_offsets: Box<[usize]>,
     vertical_weights: Box<[i32]>,
     horizontal_offsets: Box<[usize]>,
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
     horizontal_offsets_avx2: Box<[i32]>,
     horizontal_weights: Box<[i32]>,
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
     horizontal_weights_avx2: Box<[i32]>,
 
     resize_u8_fn: SimpleResizeFn,
@@ -61,13 +61,13 @@ impl SimpleResize {
         #[allow(unused_mut, reason = "not mutated without avx2")]
         let (horizontal_offsets, mut horizontal_weights) = Self::init_tables(dest_width, src_width);
 
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
         let horizontal_offsets_avx2 = horizontal_offsets
             .iter()
             .map(|&offset| i32::try_from(offset).expect("resize offset fits in i32"))
             .collect();
 
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
         let horizontal_weights_avx2 = horizontal_weights
             .iter()
             .copied()
@@ -79,13 +79,13 @@ impl SimpleResize {
         #[allow(unused_mut, reason = "not mutated without avx2")]
         let mut resize_i16_fn = rust::simple_resize::<i16> as SimpleResizeFn;
 
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-        if crate::util::has_avx2() {
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+        if cpudetect::x86_64::is_x86_64_v3_compatible() {
             // PERF: 5-15% faster than scalar on test machine
             resize_fn = avx2::simple_resize_u8;
         }
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-        if crate::util::has_avx2() {
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+        if cpudetect::x86_64::is_x86_64_v3_compatible() {
             // PERF: 40-90% faster than scalar on test machine
             resize_i16_fn = avx2::simple_resize_i16;
         }
@@ -100,10 +100,10 @@ impl SimpleResize {
             vertical_offsets,
             vertical_weights,
             horizontal_offsets,
-            #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+            #[cfg(all(target_arch = "x86_64", feature = "simd"))]
             horizontal_offsets_avx2,
             horizontal_weights,
-            #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+            #[cfg(all(target_arch = "x86_64", feature = "simd"))]
             horizontal_weights_avx2,
             resize_u8_fn: resize_fn,
             resize_i16_fn,

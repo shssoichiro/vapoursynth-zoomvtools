@@ -12,7 +12,7 @@ crates/zoomvtools/
 ├── src/lib.rs           # Core crate entry and re-exports
 ├── src/frame.rs         # Host-neutral frame-plane adapters
 ├── src/analysis.rs      # MVAnalysisData serialization and property keys
-├── src/util.rs          # Pixel trait, CPU gates, math, mask/fps helpers
+├── src/util.rs          # Pixel trait, cpudetect-backed CPU gates, math, mask/fps helpers
 ├── src/util/            # Core utility submodules and tests
 ├── src/reduce/          # Reduction kernels and tests
 ├── src/refine/          # Subpel refinement kernels and tests
@@ -35,6 +35,6 @@ crates/zoomvtools/
 | ---------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------- |
 | Frame coupling   | `src/frame.rs`, `src/mv_frame.rs`, `src/mv_gof.rs`, `src/group_of_planes.rs`, `src/plane_of_blocks.rs` | Core frame seam                 |
 | Metadata changes | `src/analysis.rs`                                                                                      | Keep byte layout compatible     |
-| SIMD/kernel work | `src/{sad,satd,degrain,reduce,refine,...}`                                                             | Runtime dispatch stays in core  |
+| SIMD/kernel work | `src/{sad,satd,degrain,reduce,refine,...}`                                                             | Runtime dispatch stays in core via cpudetect |
 | Core microbenches | `benches/`, `Cargo.toml`                                                                              | Criterion suites live here and build with `--features bench` |
 | Core tests       | `cargo test -p zoomvtools`                                                                             | Includes crate-local unit tests |

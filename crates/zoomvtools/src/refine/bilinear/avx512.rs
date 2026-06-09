@@ -7,10 +7,12 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
+use cpudetect::target_family;
+
 use crate::util::Pixel;
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
-pub(super) fn refine_horizontal_bilinear<T: Pixel>(
+#[target_family("x86_64_v4")]
+pub(super) unsafe fn refine_horizontal_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -41,9 +43,9 @@ pub(super) fn refine_horizontal_bilinear<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
 #[cfg(any(test, feature = "experimental"))]
-pub(super) fn refine_vertical_bilinear<T: Pixel>(
+#[target_family("x86_64_v4")]
+pub(super) unsafe fn refine_vertical_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -74,8 +76,8 @@ pub(super) fn refine_vertical_bilinear<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
-pub(super) fn refine_diagonal_bilinear<T: Pixel>(
+#[target_family("x86_64_v4")]
+pub(super) unsafe fn refine_diagonal_bilinear<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -106,7 +108,7 @@ pub(super) fn refine_diagonal_bilinear<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_horizontal_bilinear_u8(
     src: *const u8,
     dest: *mut u8,
@@ -151,7 +153,7 @@ unsafe fn refine_horizontal_bilinear_u8(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_horizontal_bilinear_u16(
     src: *const u16,
     dest: *mut u16,
@@ -196,7 +198,7 @@ unsafe fn refine_horizontal_bilinear_u16(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 #[cfg(any(test, feature = "experimental"))]
 unsafe fn refine_vertical_bilinear_u8(
     mut src: *const u8,
@@ -244,7 +246,7 @@ unsafe fn refine_vertical_bilinear_u8(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 #[cfg(any(test, feature = "experimental"))]
 unsafe fn refine_vertical_bilinear_u16(
     src: *const u16,
@@ -291,7 +293,7 @@ unsafe fn refine_vertical_bilinear_u16(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_diagonal_bilinear_u8(
     src: *const u8,
     dest: *mut u8,
@@ -371,7 +373,7 @@ unsafe fn refine_diagonal_bilinear_u8(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_diagonal_bilinear_u16(
     src: *const u16,
     dest: *mut u16,

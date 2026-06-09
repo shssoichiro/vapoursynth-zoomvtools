@@ -124,6 +124,7 @@ required-features = ["bench"]
 [dependencies]
 anyhow = { workspace = true }
 bitflags = { workspace = true }
+cpudetect = { workspace = true }
 num-traits = { workspace = true }
 rustdct = { workspace = true }
 safefma = { workspace = true }
@@ -141,12 +142,13 @@ rand = { workspace = true }
 rand_xoshiro = { workspace = true }
 
 [features]
-default = ["avx2", "avx512"]
-avx2 = []
-avx512 = ["avx2"]
+default = ["simd"]
+# Enable SIMD intrinsics for compatible CPUs
+simd = ["cpudetect/enabled"]
+# Use compile-time SIMD detection instead of runtime detection
+static_simd = ["cpudetect/static"]
 bench = []
 experimental = []
-system_fftw = []
 tracing = ["dep:tracing"]
 
 [lints]

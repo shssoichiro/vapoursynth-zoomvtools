@@ -3,9 +3,11 @@
 use std::arch::x86_64::*;
 use std::num::{NonZeroU8, NonZeroUsize};
 
+use cpudetect::target_family;
+
 use crate::util::Pixel;
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 #[inline]
 pub(super) unsafe fn apply_bicubic_kernel_u8_avx2(
     a: __m256i,
@@ -33,7 +35,7 @@ pub(super) unsafe fn apply_bicubic_kernel_u8_avx2(
     _mm256_packus_epi16(result_lo, result_hi)
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 #[inline]
 pub(super) unsafe fn apply_bicubic_kernel_u16_fast_avx2(
     a: __m256i,
@@ -65,7 +67,7 @@ pub(super) unsafe fn apply_bicubic_kernel_u16_fast_avx2(
     _mm256_packus_epi32(clamped_lo, clamped_hi)
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 #[inline]
 pub(super) unsafe fn apply_bicubic_kernel_u16_exact_avx2(
     a_lo: __m256i,
@@ -92,7 +94,7 @@ pub(super) unsafe fn apply_bicubic_kernel_u16_exact_avx2(
     _mm256_permute4x64_epi64(_mm256_packus_epi32(clamped_lo, clamped_hi), 0b11_01_10_00)
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 pub(super) unsafe fn refine_horizontal_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -126,7 +128,7 @@ pub(super) unsafe fn refine_horizontal_bicubic<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 pub(super) unsafe fn refine_vertical_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
@@ -160,7 +162,7 @@ pub(super) unsafe fn refine_vertical_bicubic<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_horizontal_bicubic_u8(
     src: *const u8,
@@ -220,7 +222,7 @@ unsafe fn refine_horizontal_bicubic_u8(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_horizontal_bicubic_u16(
     src: *const u16,
@@ -324,7 +326,7 @@ unsafe fn refine_horizontal_bicubic_u16(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_vertical_bicubic_u8(
     src: *const u8,
@@ -396,7 +398,7 @@ unsafe fn refine_vertical_bicubic_u8(
     std::ptr::copy_nonoverlapping(src.add(last_offset), dest.add(last_offset), width_val);
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn refine_vertical_bicubic_u16(
     src: *const u16,

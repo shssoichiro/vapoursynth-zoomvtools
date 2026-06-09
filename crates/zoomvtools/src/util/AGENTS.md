@@ -4,14 +4,13 @@
 
 ## OVERVIEW
 
-Performance utility layer: typed function-pointer dispatch, pixel abstraction, CPU feature gating, math helpers. Hot-path primitives for SAD/SATD/luma/search.
+Performance utility layer: typed function-pointer dispatch, pixel abstraction, cpudetect-backed CPU feature gating, math helpers. Hot-path primitives for SAD/SATD/luma/search.
 
 ## STRUCTURE
 
 ```
 src/util/
 ├── block_functions.rs   # Function pointer aliases + BlockFunctions table
-├── cpu.rs               # Runtime CPU feature checks (has_avx2 / has_avx512)
 ├── math.rs              # Math facade re-exports
 ├── math/                # Low-level math helpers, intrinsics glue
 ├── plane.rs             # Plane-oriented helpers for filters/search
@@ -27,14 +26,14 @@ src/util/
 | SATD function selection   | `block_functions.rs`, `../satd/` | `SatdFn` typedef + kernel providers     |
 | Luma sum selection        | `block_functions.rs`, `../luma/` | `LumaSumFn` typedef + sum kernels       |
 | Pixel trait + conversions | `util.rs`                        | Generic pixel API for `u8`/`u16`        |
-| CPU feature detection     | `cpu.rs`                         | AVX2/AVX-512 feature + capability gates |
+| CPU feature detection     | dispatch callers (`../sad.rs`, `../satd.rs`, `../resize.rs`, `../reduce/*`, `../refine/*`, `../dct.rs`) | cpudetect::x86_64::* gates AVX2/AVX-512 entry points |
 | Debug-checked indexing    | `util.rs`                        | `semisafe_get()` / `semisafe_get_mut()` |
 
 ## CONVENTIONS (UTIL-SPECIFIC)
 
 - Function pointer aliases are canonical API: `SadFn`, `SatdFn`, `LumaSumFn`.
 - `BlockFunctions` for per-block/per-format function pointers chosen once, reused in loops.
-- Runtime dispatch: `#[cfg(feature = "avx2"/"avx512")]` + CPU gate at boundary, not inside inner loops.
+- Runtime dispatch: `#[cfg(feature = "simd")]` + cpudetect gate at boundary, not inside inner loops.
 - `Pixel` trait is the generic seam for bit depth; helpers must support both `u8` and `u16`.
 - Keep function signatures dispatch-friendly (plain pointers/strides/dims), avoid closure-based hot-path APIs.
 - `semisafe_get()` / `semisafe_get_mut()` replace direct indexing: bounds-checked in debug, unchecked in release.

@@ -2,7 +2,7 @@
 #![allow(clippy::undocumented_unsafe_blocks, reason = "allow in test files")]
 #![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 use std::mem::size_of;
 use std::num::NonZeroUsize;
 
@@ -111,7 +111,7 @@ fn resize_i16_to_vec_matches_resize_i16_and_zeroes_stride_padding() {
     }
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[test]
 fn build_rust_resizer_preserves_scalar_weights_after_avx2_split() {
     let rust_resizer = build_rust_resizer(12, 7, 8, 5, 11, 6, Subpel::Half);
@@ -123,7 +123,7 @@ fn build_rust_resizer_preserves_scalar_weights_after_avx2_split() {
     );
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[test]
 fn simple_resize_u8_avx2_matches_rust_varied_shapes() {
     let cases = [
@@ -187,7 +187,7 @@ fn simple_resize_u8_avx2_matches_rust_varied_shapes() {
     }
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[test]
 fn simple_resize_i16_avx2_matches_rust_varied_shapes() {
     let cases = [

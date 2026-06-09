@@ -1,6 +1,6 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
-#[cfg(all(target_arch = "x86_64", feature = "avx512"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx512;
 mod rust;
 
@@ -43,8 +43,8 @@ pub fn refine_horizontal_wiener<T: Pixel>(
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_znver5() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_znver5_compatible() {
         // PERF(znver5): 10% faster than AVX2 for 8-bit
         // PERF(znver5): 20% faster than AVX2 for 9-15-bit
         // PERF(znver5): 20% faster than AVX2 for 16-bit
@@ -55,8 +55,8 @@ pub fn refine_horizontal_wiener<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // SAFETY: We check for AVX-512 first
@@ -80,8 +80,8 @@ pub fn refine_horizontal_wiener<T: Pixel>(
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         // PERF: 80% faster than scalar for 8-bit
         // PERF: 60% faster than scalar for 9-15-bit
         // PERF: 50% faster than scalar for 16-bit
@@ -127,8 +127,8 @@ pub fn refine_vertical_wiener<T: Pixel>(
             && (bits_per_sample.get() as usize <= size_of::<T>() * 8)
     );
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_znver5() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_znver5_compatible() {
         // PERF(znver5): 30% faster than AVX2 for 8-bit
         // PERF(znver5): 30% faster than AVX2 for 9-15-bit
         // PERF(znver5): 40% faster than AVX2 for 16-bit
@@ -139,8 +139,8 @@ pub fn refine_vertical_wiener<T: Pixel>(
         return;
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-    if crate::util::has_avx512_skylake() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v4_compatible() {
         cfg_select! {
             feature = "experimental" => {
                 // SAFETY: We check for AVX-512 first
@@ -164,8 +164,8 @@ pub fn refine_vertical_wiener<T: Pixel>(
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         // PERF: 75% faster than scalar for 8-bit
         // PERF: 40% faster than scalar for 9-15-bit
         // PERF: 20% faster than scalar for 16-bit

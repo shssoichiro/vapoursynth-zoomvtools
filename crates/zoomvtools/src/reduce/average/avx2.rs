@@ -2,10 +2,12 @@
 
 use std::{arch::x86_64::*, num::NonZeroUsize};
 
+use cpudetect::target_family;
+
 use crate::util::Pixel;
 
-#[target_feature(enable = "avx2")]
-pub(super) fn reduce_average<T: Pixel>(
+#[target_family("x86_64_v3")]
+pub(super) unsafe fn reduce_average<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     dest_pitch: NonZeroUsize,
@@ -42,7 +44,7 @@ pub(super) fn reduce_average<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn reduce_average_u8(
     dest: *mut u8,
@@ -131,7 +133,7 @@ unsafe fn reduce_average_u8(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 unsafe fn reduce_average_u16(
     dest: *mut u16,

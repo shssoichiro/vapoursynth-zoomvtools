@@ -198,5 +198,5 @@ macro_rules! degrain_tests {
 }
 
 degrain_tests!(rust);
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 degrain_tests!(avx2);

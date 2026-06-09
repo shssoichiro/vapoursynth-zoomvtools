@@ -8,7 +8,7 @@
 
 Rust Cargo workspace that ports VapourSynth MVTools from C to Rust while preserving C-facing behavior. The workspace splits into a host-neutral core crate (`crates/zoomvtools`) and a VapourSynth wrapper/plugin crate (`crates/vapoursynth-zoomvtools`) with E2E parity tests plus separate core microbenchmarks.
 
-Core stack: Rust 2024, VapourSynth plugin API, runtime-selected SIMD (`avx2`/`avx512`), `rustdct` for runtime DCT, GitLab CI on Arch Linux, MSRV/Rust version 1.95.
+Core stack: Rust 2024, VapourSynth plugin API, cpudetect-backed runtime-selected SIMD (`avx2`/`avx512`), `rustdct` for runtime DCT, GitLab CI on Arch Linux, MSRV/Rust version 1.95.
 
 ## STRUCTURE
 
@@ -48,7 +48,7 @@ vapoursynth-zoomvtools/
 ## CONVENTIONS
 
 - Workspace root is not a crate. All Rust code lives under `crates/`.
-- `crates/zoomvtools` must remain free of `vapoursynth` imports. It owns algorithm/data-path code, CPU gating, metadata serialization, and host-neutral frame abstractions.
+- `crates/zoomvtools` must remain free of `vapoursynth` imports. It owns algorithm/data-path code, cpudetect-backed CPU gating, metadata serialization, and host-neutral frame abstractions.
 - `crates/vapoursynth-zoomvtools` owns all VapourSynth-facing concerns: `Node`/`FrameRef` handling, filter constructors, frame properties, plugin export, tracing glue, and E2E/bench harnesses.
 - Top-level Rust modules use flat `foo.rs` files (`util.rs`, `filters.rs`), not `foo/mod.rs`. Nested module families use subdirectories.
 - Filter registration is centralized in `crates/vapoursynth-zoomvtools/src/lib.rs` via `make_filter_function!`; filter modules define behavior and constructors, not registration.
@@ -112,7 +112,7 @@ just bench-build
 - `tracing` — Perfetto tracing hooks
 - `experimental` — testing-only features not ready for production
 
-`static_simd` remains as a deprecated compatibility feature in the wrapper crate; runtime detection is automatic.
+`static_simd` remains as a deprecated compatibility feature in the wrapper crate; runtime detection is automatic via cpudetect.
 
 ## NOTES
 

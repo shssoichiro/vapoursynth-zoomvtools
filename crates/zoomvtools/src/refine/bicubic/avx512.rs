@@ -7,10 +7,12 @@ use std::{
     num::{NonZeroU8, NonZeroUsize},
 };
 
+use cpudetect::target_family;
+
 use crate::util::Pixel;
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
-pub(super) fn refine_horizontal_bicubic<T: Pixel>(
+#[target_family("x86_64_v4")]
+pub(super) unsafe fn refine_horizontal_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -43,8 +45,8 @@ pub(super) fn refine_horizontal_bicubic<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
-pub(super) fn refine_vertical_bicubic<T: Pixel>(
+#[target_family("x86_64_v4")]
+pub(super) unsafe fn refine_vertical_bicubic<T: Pixel>(
     dest: &mut [T],
     src: &[T],
     pitch: NonZeroUsize,
@@ -77,7 +79,7 @@ pub(super) fn refine_vertical_bicubic<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_vertical_bicubic_u8(
     src: *const u8,
     dest: *mut u8,
@@ -206,7 +208,7 @@ unsafe fn refine_vertical_bicubic_u8(
     std::ptr::copy_nonoverlapping(src.add(last_offset), dest.add(last_offset), width_val);
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_vertical_bicubic_u16(
     src: *const u16,
     dest: *mut u16,
@@ -404,7 +406,7 @@ unsafe fn refine_vertical_bicubic_u16(
     std::ptr::copy_nonoverlapping(src.add(last_offset), dest.add(last_offset), width_val);
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_horizontal_bicubic_u8(
     src: *const u8,
     dest: *mut u8,
@@ -497,7 +499,7 @@ unsafe fn refine_horizontal_bicubic_u8(
     }
 }
 
-#[target_feature(enable = "avx2,avx512f,avx512cd,avx512vl,avx512dq,avx512bw")]
+#[target_family("x86_64_v4")]
 unsafe fn refine_horizontal_bicubic_u16(
     src: *const u16,
     dest: *mut u16,

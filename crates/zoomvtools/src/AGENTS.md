@@ -39,7 +39,7 @@
 - Geometry formulas are shared invariants. Width/height from block size plus overlap must stay consistent between `GroupOfPlanes::new` and `FakeGroupOfPlanes::new`.
 - Serialized vectors are cross-module ABI, not an internal cache. Header fields, validity flag, per-plane chunk sizes, and plane ordering must remain in lockstep.
 - Subsampling and padding propagate through multiple layers. If `x_ratio_uv`, `y_ratio_uv`, `hpad`, or `vpad` rules change, audit `analysis.rs`, `mv_*`, `group_of_planes.rs`, and `fake/` together.
-- Runtime kernel dispatch belongs in leaf modules. Source-root code should select/configure once, then reuse; do not add CPU-feature checks inside search loops.
+- Runtime kernel dispatch belongs in leaf modules. Source-root code should select/configure once via cpudetect, then reuse; do not add CPU-feature checks inside search loops.
 - Use `semisafe_get()` / `semisafe_get_mut()` in hot coordination code; keep `unsafe` local and justified.
 
 ## ANTI-PATTERNS

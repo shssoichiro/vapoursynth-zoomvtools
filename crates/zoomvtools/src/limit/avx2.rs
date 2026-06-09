@@ -5,9 +5,11 @@
 use std::{arch::x86_64::*, mem::size_of, num::NonZeroUsize};
 
 #[cfg(any(test, feature = "experimental"))]
+use cpudetect::target_family;
+#[cfg(any(test, feature = "experimental"))]
 use semisafe::result::unwrap as semisafe_res_unwrap;
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 #[cfg(any(test, feature = "experimental"))]
 // NOTE: Ported from C implementation
 pub(super) unsafe fn limit_changes_u8(
@@ -68,7 +70,7 @@ pub(super) unsafe fn limit_changes_u8(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 #[cfg(any(test, feature = "experimental"))]
 // NOTE: Custom implementation. No C implementation exists.
 pub(super) unsafe fn limit_changes_u16(

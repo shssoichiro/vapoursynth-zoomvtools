@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
 mod rust;
 
@@ -32,8 +32,8 @@ pub fn reduce_average<T: Pixel>(
     dest_width: NonZeroUsize,
     dest_height: NonZeroUsize,
 ) {
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         // SAFETY: We check for AVX2 first
         unsafe {
             // PERF: 50% faster than scalar on test machine for 8-bit

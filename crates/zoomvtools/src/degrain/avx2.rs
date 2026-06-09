@@ -8,10 +8,11 @@ use std::{arch::x86_64::*, num::NonZeroUsize};
 use crate::degrain::MAX_REFS_SIZE;
 #[cfg(test)]
 use crate::util::Pixel;
+use cpudetect::target_family;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 pub(crate) unsafe fn degrain_u8<const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
@@ -104,7 +105,7 @@ pub(crate) unsafe fn degrain_u8<const RADIUS: usize, const WIDTH: usize, const H
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Custom implementation. No C implementation exists.
 pub(crate) unsafe fn degrain_u16<const RADIUS: usize, const WIDTH: usize, const HEIGHT: usize>(
     dest: *mut u8,
@@ -195,8 +196,8 @@ pub(crate) unsafe fn degrain_u16<const RADIUS: usize, const WIDTH: usize, const 
 }
 
 #[cfg(test)]
-#[target_feature(enable = "avx2")]
-pub(super) fn degrain_test<T: Pixel>(
+#[target_family("x86_64_v3")]
+pub(super) unsafe fn degrain_test<T: Pixel>(
     dest: &mut Vec<T>,
     width: NonZeroUsize,
     height: NonZeroUsize,

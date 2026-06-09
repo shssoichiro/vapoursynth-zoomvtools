@@ -3,9 +3,10 @@ use std::{arch::x86_64::*, mem::MaybeUninit, num::NonZeroUsize};
 use crate::resize::{
     SIMPLE_RESIZE_WEIGHT_HALF, SIMPLE_RESIZE_WEIGHT_MAX, SIMPLE_RESIZE_WEIGHT_SHIFT, SimpleResize,
 };
+use cpudetect::target_family;
 use semisafe::slice::get as semisafe_get;
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 pub(crate) unsafe fn simple_resize_u8(
     resizer: &SimpleResize,
@@ -101,7 +102,7 @@ pub(crate) unsafe fn simple_resize_u8(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 unsafe fn simple_resize_u8_vertical_4px(
     workp: *mut u8,
@@ -124,7 +125,7 @@ unsafe fn simple_resize_u8_vertical_4px(
     (workp.add(x) as *mut i32).write_unaligned(_mm_cvtsi128_si32(dst));
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 unsafe fn simple_resize_u8_horizontal_8px_avx2(
     resizer: &SimpleResize,
@@ -154,7 +155,7 @@ unsafe fn simple_resize_u8_horizontal_8px_avx2(
     _mm_storel_epi64(dest.add(x).cast(), _mm256_castsi256_si128(pixels));
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 pub(crate) unsafe fn simple_resize_i16(
     resizer: &SimpleResize,
@@ -307,7 +308,7 @@ pub(crate) unsafe fn simple_resize_i16(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 unsafe fn simple_resize_i16_vertical_8px(
     workp: *mut i16,
@@ -331,7 +332,7 @@ unsafe fn simple_resize_i16_vertical_8px(
     _mm_storeu_si128(workp.add(x).cast(), dst);
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 unsafe fn simple_resize_i16_horizontal_8px(
     resizer: &SimpleResize,

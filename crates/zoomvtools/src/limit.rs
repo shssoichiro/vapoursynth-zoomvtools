@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
 mod rust;
 
@@ -22,8 +22,8 @@ pub type LimitChangesFn = unsafe fn(
 #[must_use]
 #[inline]
 pub fn select_limit_changes<T: Pixel>() -> LimitChangesFn {
-    #[cfg(all(target_arch = "x86_64", feature = "avx2", feature = "experimental"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd", feature = "experimental"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         return match std::mem::size_of::<T>() {
             // TODO: 10% slower than scalar on test machine
             1 => avx2::limit_changes_u8,

@@ -1,9 +1,9 @@
 pub fn should_run(module: &str) -> bool {
     match module {
-        #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-        "avx2" => crate::util::has_avx2(),
-        #[cfg(all(target_arch = "x86_64", feature = "avx512"))]
-        "avx512" => crate::util::has_avx512_skylake(),
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+        "avx2" => cpudetect::x86_64::is_x86_64_v3_compatible(),
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+        "avx512" => cpudetect::x86_64::is_x86_64_v4_compatible(),
         _ => true,
     }
 }

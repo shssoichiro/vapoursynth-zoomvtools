@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
 mod rust;
 
@@ -159,8 +159,8 @@ pub type OverlapsFn = unsafe fn(
 #[must_use]
 #[inline]
 pub fn select_overlaps<T: Pixel>(width: NonZeroUsize, height: NonZeroUsize) -> OverlapsFn {
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         match (size_of::<T>(), width.get(), height.get()) {
             // PERF: Equivalent to scalar on test machine
             (1, 2, 2) => return avx2::overlaps_u8::<2, 2>,

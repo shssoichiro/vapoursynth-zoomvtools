@@ -7,11 +7,12 @@ use std::{arch::x86_64::*, num::NonZeroUsize};
 
 #[cfg(test)]
 use crate::util::Pixel;
+use cpudetect::target_family;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
 #[cfg(test)]
 #[must_use]
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 pub(super) unsafe fn get_sad<T: Pixel>(
     width: NonZeroUsize,
     height: NonZeroUsize,
@@ -349,12 +350,12 @@ pub(super) unsafe fn get_sad<T: Pixel>(
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 unsafe fn combine_m128i(lo: __m128i, hi: __m128i) -> __m256i {
     _mm256_inserti128_si256(_mm256_castsi128_si256(lo), hi, 1)
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 unsafe fn pack_u8_rows<const WIDTH: usize>(ptr: *const u8, pitch: usize, rows: usize) -> __m256i {
     debug_assert!(rows > 0);
     debug_assert!(rows <= 32 / WIDTH);
@@ -447,7 +448,7 @@ unsafe fn pack_u8_rows<const WIDTH: usize>(ptr: *const u8, pitch: usize, rows: u
     }
 }
 
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 unsafe fn pack_u16_rows<const WIDTH: usize>(ptr: *const u16, pitch: usize, rows: usize) -> __m256i {
     debug_assert!(rows > 0);
     debug_assert!(rows <= 16 / WIDTH);
@@ -503,7 +504,7 @@ unsafe fn pack_u16_rows<const WIDTH: usize>(ptr: *const u16, pitch: usize, rows:
 /// Block-size-specific SAD for u8 pixels.
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,
@@ -651,7 +652,7 @@ pub(crate) unsafe fn get_sad_u8<const WIDTH: usize, const HEIGHT: usize>(
 /// Block-size-specific SAD for u16 pixels.
 /// Made pub(crate) to allow direct access for pre-selected function pointers.
 #[must_use]
-#[target_feature(enable = "avx2")]
+#[target_family("x86_64_v3")]
 // NOTE: Ported from C implementation
 pub(crate) unsafe fn get_sad_u16<const WIDTH: usize, const HEIGHT: usize>(
     src: *const u8,

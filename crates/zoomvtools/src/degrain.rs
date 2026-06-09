@@ -1,4 +1,4 @@
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 mod avx2;
 mod rust;
 
@@ -9,7 +9,7 @@ use std::num::NonZeroUsize;
 
 use crate::util::Pixel;
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 pub const MAX_REFS_SIZE: usize = 12;
 
 pub type DegrainFn = unsafe fn(
@@ -29,8 +29,8 @@ pub fn select_degrain<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
     height: NonZeroUsize,
 ) -> DegrainFn {
-    #[cfg(all(target_arch = "x86_64", feature = "avx2"))]
-    if crate::util::has_avx2() {
+    #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+    if cpudetect::x86_64::is_x86_64_v3_compatible() {
         // PERF: 75-90% faster than scalar on test machine
         // depending on block size
         return select_degrain_avx2::<T, RADIUS>(width, height);
@@ -76,7 +76,7 @@ fn select_degrain_rust<T: Pixel, const RADIUS: usize>(
     }
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[must_use]
 pub(super) fn select_degrain_avx2<T: Pixel, const RADIUS: usize>(
     width: NonZeroUsize,
@@ -89,7 +89,7 @@ pub(super) fn select_degrain_avx2<T: Pixel, const RADIUS: usize>(
     }
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[must_use]
 fn select_degrain_avx2_u8<const RADIUS: usize>(
     width: NonZeroUsize,
@@ -127,7 +127,7 @@ fn select_degrain_avx2_u8<const RADIUS: usize>(
     }
 }
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 #[must_use]
 fn select_degrain_avx2_u16<const RADIUS: usize>(
     width: NonZeroUsize,

@@ -436,5 +436,5 @@ macro_rules! float_src_to_pixels_tests {
 
 float_src_to_pixels_tests!(rust);
 
-#[cfg(all(target_arch = "x86_64", feature = "avx2"))]
+#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 float_src_to_pixels_tests!(avx2);

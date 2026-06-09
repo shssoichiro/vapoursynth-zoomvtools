@@ -176,6 +176,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
+name = "cpudetect"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd583c6204b45d71955588a88b6c01c6828bd9affe2a064d7867c92aaf49727b"
+dependencies = [
+ "cpudetect-macros",
+ "pastey",
+]
+
+[[package]]
+name = "cpudetect-macros"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "544ccefb78320b9cce2f7243f21d101a6da2acfef9a2055f7104d6b07e468430"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
+
+[[package]]
 name = "cpufeatures"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1525,6 +1546,7 @@ version = "1.1.1"
 dependencies = [
  "anyhow",
  "bitflags",
+ "cpudetect",
  "criterion",
  "float-cmp",
  "num-traits",
