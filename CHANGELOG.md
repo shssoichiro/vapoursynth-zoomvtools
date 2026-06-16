@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 2.0.1
+
+- perf: mark error helpers as cold
+- perf: elide length checks for `copy_from_slice` in release builds
+
 ## Version 2.0.0
 
 - chore!: remove deprecated Cargo features

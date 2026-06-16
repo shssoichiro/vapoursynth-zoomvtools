@@ -1,6 +1,6 @@
 [package]
 name = "zoomvtools"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2024"
 rust-version = "1.95"
 description = "Video motion vector analysis utilities in pure Rust"
