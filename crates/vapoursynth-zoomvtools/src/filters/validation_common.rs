@@ -155,6 +155,7 @@ pub(crate) fn read_super_clip_props<'core>(
     })
 }
 
+#[cold]
 pub(crate) fn standard_input_format_error(filter_name: &str) -> String {
     format!(
         "{filter_name}: input clip must be GRAY, 420, 422, 440, or 444, up to 16 bits, with constant dimensions."
