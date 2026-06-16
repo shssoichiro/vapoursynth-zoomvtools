@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail, ensure};
 use safefma::Fma;
+use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 use semisafe::slice::split_at_mut as semisafe_split_at_mut;
@@ -553,8 +554,10 @@ fn copy_plane_rows(
         let src_row = row * src_stride.get();
         let dst_row = row * dest_stride.get();
         let row_width = width.get();
-        semisafe_get_mut(dest, dst_row..(dst_row + row_width))
-            .copy_from_slice(semisafe_get(src, src_row..(src_row + row_width)));
+        semisafe_copy(
+            semisafe_get(src, src_row..(src_row + row_width)),
+            semisafe_get_mut(dest, dst_row..(dst_row + row_width)),
+        );
         semisafe_get_mut(dest, (dst_row + row_width)..(dst_row + dest_stride.get())).fill(0);
     }
 }

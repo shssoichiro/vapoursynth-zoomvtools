@@ -7,6 +7,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, ensure};
+use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 use smallvec::SmallVec;
@@ -328,7 +329,7 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             let src_plane = source.plane(plane)?;
             let dest_plane = output.plane_mut(plane)?;
             if !semisafe_get(&self.process, plane) {
-                dest_plane.copy_from_slice(src_plane);
+                semisafe_copy(src_plane, dest_plane);
                 continue;
             }
 

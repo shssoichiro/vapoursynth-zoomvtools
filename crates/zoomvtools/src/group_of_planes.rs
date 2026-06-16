@@ -4,6 +4,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
+use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -137,19 +138,23 @@ impl<T: Pixel> GroupOfPlanes<T> {
             block_data: vec![0; size].into_boxed_slice(),
         };
         // write group size
-        semisafe_get_mut(
-            semisafe_get_mut(&mut vectors.block_data, out_idx..),
-            ..size_of::<i32>(),
-        )
-        .copy_from_slice(&(size as i32).to_le_bytes());
+        semisafe_copy(
+            &(size as i32).to_le_bytes(),
+            semisafe_get_mut(
+                semisafe_get_mut(&mut vectors.block_data, out_idx..),
+                ..size_of::<i32>(),
+            ),
+        );
         out_idx += size_of::<i32>();
         // write validity
         let validity = vectors.validity;
-        semisafe_get_mut(
-            semisafe_get_mut(&mut vectors.block_data, out_idx..),
-            ..size_of::<i32>(),
-        )
-        .copy_from_slice(&(validity as i32).to_le_bytes());
+        semisafe_copy(
+            &(validity as i32).to_le_bytes(),
+            semisafe_get_mut(
+                semisafe_get_mut(&mut vectors.block_data, out_idx..),
+                ..size_of::<i32>(),
+            ),
+        );
         out_idx += size_of::<i32>();
 
         let field_shift_cur = if self.level_count - 1 == 0 {
@@ -297,19 +302,23 @@ impl<T: Pixel> GroupOfPlanes<T> {
             block_data: vec![0; size].into_boxed_slice(),
         };
         // write group size
-        semisafe_get_mut(
-            semisafe_get_mut(&mut vectors.block_data, out_idx..),
-            ..size_of::<i32>(),
-        )
-        .copy_from_slice(&(size as i32).to_le_bytes());
+        semisafe_copy(
+            &(size as i32).to_le_bytes(),
+            semisafe_get_mut(
+                semisafe_get_mut(&mut vectors.block_data, out_idx..),
+                ..size_of::<i32>(),
+            ),
+        );
         out_idx += size_of::<i32>();
         // write validity
         let validity = vectors.validity;
-        semisafe_get_mut(
-            semisafe_get_mut(&mut vectors.block_data, out_idx..),
-            ..size_of::<i32>(),
-        )
-        .copy_from_slice(&(validity as i32).to_le_bytes());
+        semisafe_copy(
+            &(validity as i32).to_le_bytes(),
+            semisafe_get_mut(
+                semisafe_get_mut(&mut vectors.block_data, out_idx..),
+                ..size_of::<i32>(),
+            ),
+        );
         out_idx += size_of::<i32>();
 
         // Search the motion vectors, for the low details interpolations first
@@ -452,25 +461,31 @@ impl<T: Pixel> GroupOfPlanes<T> {
 
         // Store the size as i32 for compatibility with C plugin
         let i32_size = size_of::<i32>();
-        semisafe_get_mut(&mut vectors.block_data, ..i32_size)
-            .copy_from_slice(&(array_size as i32).to_le_bytes());
+        semisafe_copy(
+            &(array_size as i32).to_le_bytes(),
+            semisafe_get_mut(&mut vectors.block_data, ..i32_size),
+        );
 
         // Store the validity as i32 for compatibility with C plugin
-        semisafe_get_mut(
-            semisafe_get_mut(&mut vectors.block_data, i32_size..),
-            ..i32_size,
-        )
-        .copy_from_slice(&(vectors.validity as i32).to_le_bytes());
+        semisafe_copy(
+            &(vectors.validity as i32).to_le_bytes(),
+            semisafe_get_mut(
+                semisafe_get_mut(&mut vectors.block_data, i32_size..),
+                ..i32_size,
+            ),
+        );
 
         let mut start = i32_size * 2;
         for i in (0..self.level_count).rev() {
             let plane_array =
                 semisafe_get(&self.planes, i).write_default_to_array(self.divide_extra);
-            semisafe_get_mut(
-                semisafe_get_mut(&mut vectors.block_data, start..),
-                ..plane_array.len(),
-            )
-            .copy_from_slice(&plane_array);
+            semisafe_copy(
+                &plane_array,
+                semisafe_get_mut(
+                    semisafe_get_mut(&mut vectors.block_data, start..),
+                    ..plane_array.len(),
+                ),
+            );
             start += plane_array.len();
         }
         vectors
@@ -501,23 +516,31 @@ fn extra_divide_block_data(
     let block_bytes = block.bytes();
     let data = semisafe_get_mut(&mut out.block_data, out_idx..);
     // top left subblock
-    semisafe_get_mut(semisafe_get_mut(data, bx * 2 * MV_SIZE..), ..MV_SIZE)
-        .copy_from_slice(block_bytes);
+    semisafe_copy(
+        block_bytes,
+        semisafe_get_mut(semisafe_get_mut(data, bx * 2 * MV_SIZE..), ..MV_SIZE),
+    );
     // top right subblock
-    semisafe_get_mut(semisafe_get_mut(data, (bx * 2 + 1) * MV_SIZE..), ..MV_SIZE)
-        .copy_from_slice(block_bytes);
+    semisafe_copy(
+        block_bytes,
+        semisafe_get_mut(semisafe_get_mut(data, (bx * 2 + 1) * MV_SIZE..), ..MV_SIZE),
+    );
     // bottom left subblock
-    semisafe_get_mut(
-        semisafe_get_mut(data, (bx * 2 + blk_x * 2) * MV_SIZE..),
-        ..MV_SIZE,
-    )
-    .copy_from_slice(block_bytes);
+    semisafe_copy(
+        block_bytes,
+        semisafe_get_mut(
+            semisafe_get_mut(data, (bx * 2 + blk_x * 2) * MV_SIZE..),
+            ..MV_SIZE,
+        ),
+    );
     // bottom right subblock
-    semisafe_get_mut(
-        semisafe_get_mut(data, (bx * 2 + blk_x * 2 + 1) * MV_SIZE..),
-        ..MV_SIZE,
-    )
-    .copy_from_slice(block_bytes);
+    semisafe_copy(
+        block_bytes,
+        semisafe_get_mut(
+            semisafe_get_mut(data, (bx * 2 + blk_x * 2 + 1) * MV_SIZE..),
+            ..MV_SIZE,
+        ),
+    );
 }
 
 #[warn(clippy::indexing_slicing, reason = "hot function, use get_dbg")]
@@ -588,9 +611,11 @@ fn assign_median(
         )
     };
     get_median(&mut blkout, blkin_1, blkin_2, blkin_3);
-    semisafe_get_mut(
-        semisafe_get_mut(&mut out.block_data, out_idx + out_offset * MV_SIZE..),
-        ..MV_SIZE,
-    )
-    .copy_from_slice(blkout.bytes());
+    semisafe_copy(
+        blkout.bytes(),
+        semisafe_get_mut(
+            semisafe_get_mut(&mut out.block_data, out_idx + out_offset * MV_SIZE..),
+            ..MV_SIZE,
+        ),
+    );
 }

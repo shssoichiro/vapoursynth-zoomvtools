@@ -6,6 +6,7 @@ use std::{
 
 use anyhow::Result;
 use bitflags::bitflags;
+use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -385,11 +386,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // write the plane's header
         let plane_data_size =
             (size_of::<i32>() + self.blk_count.get() * size_of::<MotionVector>()) as i32;
-        semisafe_get_mut(
-            semisafe_get_mut(&mut out.block_data, out_idx..),
-            ..size_of::<i32>(),
-        )
-        .copy_from_slice(&plane_data_size.to_le_bytes());
+        semisafe_copy(
+            &plane_data_size.to_le_bytes(),
+            semisafe_get_mut(
+                semisafe_get_mut(&mut out.block_data, out_idx..),
+                ..size_of::<i32>(),
+            ),
+        );
 
         self.search_type = search_type;
         self.search_param = search_param;
@@ -714,11 +717,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // write the plane's header
         let plane_data_size =
             (size_of::<i32>() + self.blk_count.get() * size_of::<MotionVector>()) as i32;
-        semisafe_get_mut(
-            semisafe_get_mut(&mut out.block_data, out_idx..),
-            ..size_of::<i32>(),
-        )
-        .copy_from_slice(&plane_data_size.to_le_bytes());
+        semisafe_copy(
+            &plane_data_size.to_le_bytes(),
+            semisafe_get_mut(
+                semisafe_get_mut(&mut out.block_data, out_idx..),
+                ..size_of::<i32>(),
+            ),
+        );
 
         // SAFETY: We only modify the contents of this data within this function,
         // so we control the layout.

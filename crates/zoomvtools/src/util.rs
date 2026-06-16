@@ -5,6 +5,7 @@ mod math;
 #[cfg(test)]
 mod tests;
 
+use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 use std::{
@@ -80,14 +81,18 @@ pub fn vs_bitblt<T: Pixel>(
     let dest_stride = dest_stride_pixels.get();
 
     if src_stride == dest_stride && src_stride == row_size {
-        semisafe_get_mut(dest, ..row_size * height)
-            .copy_from_slice(semisafe_get(src, ..row_size * height));
+        semisafe_copy(
+            semisafe_get(src, ..row_size * height),
+            semisafe_get_mut(dest, ..row_size * height),
+        );
     } else {
         for i in 0..height {
             let src_start = i * src_stride;
             let dest_start = i * dest_stride;
-            semisafe_get_mut(semisafe_get_mut(dest, dest_start..), ..row_size)
-                .copy_from_slice(semisafe_get(semisafe_get(src, src_start..), ..row_size));
+            semisafe_copy(
+                semisafe_get(semisafe_get(src, src_start..), ..row_size),
+                semisafe_get_mut(semisafe_get_mut(dest, dest_start..), ..row_size),
+            );
         }
     }
 }

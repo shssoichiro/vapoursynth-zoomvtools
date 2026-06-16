@@ -4,6 +4,7 @@ mod plane;
 mod tests;
 
 use anyhow::Result;
+use semisafe::slice::copy as semisafe_copy;
 use std::{mem::size_of, num::NonZeroUsize};
 use vapoursynth::{frame::Frame as VsFrame, prelude::Component};
 use zoomvtools::{
@@ -124,7 +125,7 @@ pub fn copy_owned_frame_to_vs<T: Component + Copy>(
                 dst.len()
             );
         }
-        dst.copy_from_slice(src.data());
+        semisafe_copy(src.data(), dst);
     }
 
     Ok(())

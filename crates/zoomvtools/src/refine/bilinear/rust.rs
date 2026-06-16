@@ -1,6 +1,7 @@
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use crate::util::Pixel;
+use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -50,7 +51,7 @@ pub(super) fn refine_vertical_bilinear<T: Pixel>(
     // last row
     let dest_row = semisafe_get_mut(semisafe_get_mut(dest, offset..), ..width.get());
     let src_row = semisafe_get(semisafe_get(src, offset..), ..width.get());
-    dest_row.copy_from_slice(src_row);
+    semisafe_copy(src_row, dest_row);
 }
 
 pub(super) fn refine_diagonal_bilinear<T: Pixel>(

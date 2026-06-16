@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use rustdct::{DctPlanner, TransformType2And3};
+use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -97,7 +98,7 @@ impl DctHelper {
             .chunks_exact(size_x)
             .zip(self.src_dct.chunks_exact_mut(size_x))
         {
-            dst_row.copy_from_slice(src_row);
+            semisafe_copy(src_row, dst_row);
             self.row_dct
                 .process_dct2_with_scratch(dst_row, &mut self.row_scratch);
         }
