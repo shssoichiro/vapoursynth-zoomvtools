@@ -7,6 +7,7 @@ use std::{
 };
 
 use cpudetect::target_family;
+use semisafe::cmp::clamp;
 
 use crate::util::Pixel;
 
@@ -126,7 +127,7 @@ unsafe fn refine_horizontal_wiener_u8(
             m2 *= 5;
             let result = (m0 + m5 + m2 + 16) >> 5;
 
-            *dest.add(x) = result.clamp(0, (1 << bits_per_sample) - 1) as u8;
+            *dest.add(x) = clamp(result, 0, (1 << bits_per_sample) - 1) as u8;
             x += 1;
         }
 
@@ -242,7 +243,7 @@ unsafe fn refine_horizontal_wiener_u16(
             m2 *= 5;
             let result = (m0 + m5 + m2 + 16) >> 5;
 
-            *dest.add(offset + i) = result.clamp(0, (1 << bits_per_sample.get()) - 1) as u16;
+            *dest.add(offset + i) = clamp(result, 0, (1 << bits_per_sample.get()) - 1) as u16;
             i += 1;
         }
 
@@ -359,7 +360,7 @@ unsafe fn refine_vertical_wiener_u8(
             m2 *= 5;
             let result = (m0 + m5 + m2 + 16) >> 5;
 
-            *row_dest.add(i) = result.clamp(0, (1 << bits_per_sample) - 1) as u8;
+            *row_dest.add(i) = clamp(result, 0, (1 << bits_per_sample) - 1) as u8;
             i += 1;
         }
 
@@ -530,7 +531,7 @@ unsafe fn refine_vertical_wiener_u16(
             m2 *= 5;
             let result = (m0 + m5 + m2 + 16) >> 5;
 
-            *row_dest.add(i) = result.clamp(0, (1 << bits_per_sample.get()) - 1) as u16;
+            *row_dest.add(i) = clamp(result, 0, (1 << bits_per_sample.get()) - 1) as u16;
             i += 1;
         }
 

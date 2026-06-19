@@ -4,6 +4,7 @@ mod tests;
 use std::cmp::{max, min};
 
 use crate::{fake::group_of_planes::FakeGroupOfPlanes, params::Subpel};
+use semisafe::cmp::clamp;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -40,9 +41,13 @@ fn byte_occ_mask(mask_ptr: &mut u8, occlusion: i32, occ_norm: f64, gamma: f64) {
     *mask_ptr = max(
         *mask_ptr,
         if gamma == 1.0 {
-            ((255.0 * occlusion as f64 * occ_norm) as i32).clamp(0, 255) as u8
+            clamp((255.0 * occlusion as f64 * occ_norm) as i32, 0, 255) as u8
         } else {
-            ((255.0 * (occlusion as f64 * occ_norm).powf(gamma)) as i32).clamp(0, 255) as u8
+            clamp(
+                (255.0 * (occlusion as f64 * occ_norm).powf(gamma)) as i32,
+                0,
+                255,
+            ) as u8
         },
     );
 }

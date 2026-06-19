@@ -8,7 +8,7 @@ use std::{
 };
 
 use cpudetect::target_family;
-use num_traits::clamp;
+use semisafe::cmp::clamp;
 
 use crate::util::{Pixel, round_ties_to_even};
 use semisafe::option::unwrap as semisafe_opt_unwrap;
@@ -109,7 +109,7 @@ unsafe fn float_src_to_pixels_u8(
         while x < size_x {
             let f = semisafe_get(src_row, x) * sqrt_2_div_2_scalar;
             let integ = round_ties_to_even(f) as i32;
-            let clamped = ((integ >> dct_shift) + pixel_half).clamp(0, pixel_max);
+            let clamped = clamp((integ >> dct_shift) + pixel_half, 0, pixel_max);
             *dst_row.add(x) = clamped as u8;
             x += 1;
         }
@@ -164,7 +164,7 @@ unsafe fn float_src_to_pixels_u16(
         while x < size_x {
             let f = semisafe_get(src_row, x) * sqrt_2_div_2_scalar;
             let integ = round_ties_to_even(f) as i32;
-            let clamped = ((integ >> dct_shift) + pixel_half).clamp(0, pixel_max);
+            let clamped = clamp((integ >> dct_shift) + pixel_half, 0, pixel_max);
             *dst_row.add(x) = clamped as u16;
             x += 1;
         }

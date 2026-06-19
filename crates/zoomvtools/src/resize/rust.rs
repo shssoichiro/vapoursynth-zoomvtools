@@ -9,9 +9,9 @@ use crate::{
     },
     util::uninit_vec,
 };
-use semisafe::option::unwrap as semisafe_opt_unwrap;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
+use semisafe::{cmp::clamp, option::unwrap as semisafe_opt_unwrap};
 
 pub trait SimpleResizeable:
     Copy
@@ -87,7 +87,7 @@ pub(crate) unsafe fn simple_resize<T: SimpleResizeable>(
                     >> SIMPLE_RESIZE_WEIGHT_SHIFT;
 
             if limit_vectors {
-                result = result.clamp(minimum, maximum);
+                result = clamp(result, minimum, maximum);
 
                 minimum -= horizontal_step;
                 maximum -= horizontal_step;

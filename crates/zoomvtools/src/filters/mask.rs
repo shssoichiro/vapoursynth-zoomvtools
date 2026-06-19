@@ -8,10 +8,10 @@ use std::{
 
 use anyhow::{Result, anyhow, bail, ensure};
 use safefma::Fma;
-use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 use semisafe::slice::split_at_mut as semisafe_split_at_mut;
+use semisafe::{cmp::clamp, slice::copy as semisafe_copy};
 
 use crate::{
     analysis::MVAnalysisData,
@@ -533,12 +533,20 @@ fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> 
 
 #[inline]
 fn horizontal_component(vector: MotionVector, mask_norm_factor: f32) -> u8 {
-    ((vector.x as f32 * mask_norm_factor).fma(100.0, 128.0) as i32).clamp(0, 255) as u8
+    clamp(
+        (vector.x as f32 * mask_norm_factor).fma(100.0, 128.0) as i32,
+        0,
+        255,
+    ) as u8
 }
 
 #[inline]
 fn vertical_component(vector: MotionVector, mask_norm_factor: f32) -> u8 {
-    ((vector.y as f32 * mask_norm_factor).fma(100.0, 128.0) as i32).clamp(0, 255) as u8
+    clamp(
+        (vector.y as f32 * mask_norm_factor).fma(100.0, 128.0) as i32,
+        0,
+        255,
+    ) as u8
 }
 
 #[inline]
@@ -606,9 +614,13 @@ fn byte_occ_mask(mask_ptr: &mut u8, occlusion: i32, occ_norm: f64, gamma: f64) {
     *mask_ptr = max(
         *mask_ptr,
         if gamma == 1.0 {
-            ((255.0 * occlusion as f64 * occ_norm) as i32).clamp(0, 255) as u8
+            clamp((255.0 * occlusion as f64 * occ_norm) as i32, 0, 255) as u8
         } else {
-            ((255.0 * (occlusion as f64 * occ_norm).powf(gamma)) as i32).clamp(0, 255) as u8
+            clamp(
+                (255.0 * (occlusion as f64 * occ_norm).powf(gamma)) as i32,
+                0,
+                255,
+            ) as u8
         },
     );
 }

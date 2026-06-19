@@ -1,6 +1,6 @@
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use num_traits::clamp;
+use semisafe::cmp::clamp;
 
 use crate::util::{Pixel, round_ties_to_even};
 use semisafe::option::unwrap as semisafe_opt_unwrap;

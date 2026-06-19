@@ -5,9 +5,9 @@
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
-use num_traits::clamp;
 use pastey::paste;
 use safefma::Fma;
+use semisafe::cmp::clamp;
 
 use super::DctHelper;
 use crate::util::round_ties_to_even;

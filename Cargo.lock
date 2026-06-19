@@ -905,9 +905,9 @@ dependencies = [
 
 [[package]]
 name = "semisafe"
-version = "1.0.0"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bacd748dcd8253733af18c8bfeaaa617899bc32c84408e946c7e425493df2173"
+checksum = "acbd946a24ad67c88e0488bbf4d2d292425cda023b26c15dc21be1c89e13daf1"
 
 [[package]]
 name = "semver"
