@@ -9,7 +9,6 @@ use std::num::NonZeroUsize;
 
 use crate::util::Pixel;
 
-#[cfg(all(target_arch = "x86_64", feature = "simd"))]
 pub const MAX_REFS_SIZE: usize = 12;
 
 pub type DegrainFn = unsafe fn(

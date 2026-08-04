@@ -13,7 +13,7 @@ use crate::{
     video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
 };
 
-use super::{Degrain, DegrainOptions};
+use super::{Degrain, DegrainOptions, MAX_RADIUS};
 use crate::filters::analyse::SuperClipInfo;
 
 fn gray8_info(width: usize, height: usize) -> VideoInfo {
@@ -108,6 +108,16 @@ fn fake_vectors(data: &MVAnalysisData, sad: i64) -> FakeGroupOfPlanes {
     fake_gop
 }
 
+fn fake_vectors_with_validity(
+    data: &MVAnalysisData,
+    sad: i64,
+    validity: bool,
+) -> FakeGroupOfPlanes {
+    let mut fake_gop = fake_vectors(data, sad);
+    fake_gop.set_validity(validity);
+    fake_gop
+}
+
 #[test]
 fn degrain_render_frame_limits_changes_after_filtering_no_overlap() {
     let backward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, true);
@@ -142,6 +152,43 @@ fn degrain_render_frame_limits_changes_after_filtering_no_overlap() {
         .unwrap();
 
     assert_eq!(output, [45, 45, 45, 45]);
+}
+
+#[test]
+fn degrain_render_frame_uses_source_for_unusable_reference_no_overlap() {
+    let backward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, true);
+    let forward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, false);
+    let degrain = Degrain::<1>::new(
+        gray8_info(2, 2),
+        actual_super_width(2, 1),
+        super_info(2, 1, 1),
+        SmallVec::from_vec(vec![backward, forward]),
+        degrain_options(255),
+    )
+    .unwrap();
+    let source = [40u8; 4];
+    let backward_super = [100u8; 16];
+    let source_view = frame_view(&source, 2);
+    let backward_view = frame_view(&backward_super, 4);
+    let vectors = vec![
+        fake_vectors(&backward, 0),
+        fake_vectors_with_validity(&forward, 0, false),
+    ];
+    let references = [Some(&backward_view), None];
+    let mut output = [0u8; 4];
+    let mut output_planes = FramePlanesMut::new([Some(&mut output), None, None]);
+
+    degrain
+        .render_frame(
+            &source_view,
+            &mut output_planes,
+            (NonZeroUsize::new(2).unwrap(), None, None),
+            &vectors,
+            &references,
+        )
+        .unwrap();
+
+    assert_eq!(output, [70u8; 4]);
 }
 
 #[test]
@@ -199,4 +246,19 @@ fn degrain_new_rejects_wrong_actual_super_width() {
         err.to_string(),
         "Degrain: wrong source or super clip frame size"
     );
+}
+
+#[test]
+fn degrain_new_rejects_radius_above_maximum() {
+    let Err(err) = Degrain::<{ MAX_RADIUS + 1 }>::new(
+        gray8_info(2, 2),
+        actual_super_width(2, 1),
+        super_info(2, 1, 1),
+        SmallVec::new(),
+        degrain_options(5),
+    ) else {
+        panic!("expected unsupported radius to be rejected");
+    };
+
+    assert_eq!(err.to_string(), "Degrain: radius must be between 1 and 6");
 }

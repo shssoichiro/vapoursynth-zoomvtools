@@ -19,6 +19,7 @@ use crate::{
     frame::{FramePlanesMut, FrameView, PlaneSizeTuple},
     limit::{LimitChangesFn, select_limit_changes},
     mv_gof::BorrowedSuperFrame,
+    mv_plane::MVPlane,
     overlaps::{OverlapWindows, OverlapsFn, ToPixelsFn, select_overlaps, select_to_pixels},
     params::{MVPlaneSet, PlaneSelection},
     util::{Pixel, uninit_vec, vs_bitblt},
@@ -30,7 +31,10 @@ use super::analyse::SuperClipInfo;
 /// Largest supported [`Degrain`] radius.
 pub const MAX_RADIUS: usize = 6;
 /// Maximum number of reference vector clips accepted by [`Degrain`].
-pub const MAX_REFS_SIZE: usize = 2 * MAX_RADIUS;
+pub const MAX_REFS_SIZE: usize = crate::degrain::MAX_REFS_SIZE;
+
+type ReferencePlane<'a, T> = Option<(&'a [T], &'a MVPlane)>;
+type ReferencePlanes<'a, T> = SmallVec<[ReferencePlane<'a, T>; MAX_REFS_SIZE]>;
 
 /// Options used to construct [`Degrain`].
 #[derive(Debug, Clone, Copy)]
@@ -92,6 +96,10 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         vectors_data: SmallVec<[MVAnalysisData; MAX_REFS_SIZE]>,
         options: DegrainOptions,
     ) -> Result<Self> {
+        ensure!(
+            RADIUS > 0 && RADIUS <= MAX_RADIUS,
+            "Degrain: radius must be between 1 and {MAX_RADIUS}"
+        );
         ensure!(
             vectors_data.len() == RADIUS * 2,
             "Degrain: expected {} vector clips, got {}",
@@ -296,7 +304,6 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
 
         let mut borrowed_refs: SmallVec<[Option<BorrowedSuperFrame<'_, T>>; MAX_REFS_SIZE]> =
             SmallVec::with_capacity(RADIUS * 2);
-        let mut is_usable: SmallVec<[bool; MAX_REFS_SIZE]> = SmallVec::with_capacity(RADIUS * 2);
         for r in 0..(RADIUS * 2) {
             let usable = semisafe_get(vectors, r).is_usable(self.thscd1, self.thscd2);
             if usable {
@@ -322,7 +329,6 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             } else {
                 borrowed_refs.push(None);
             }
-            is_usable.push(usable);
         }
 
         for plane in 0..self.info.format.plane_count() {
@@ -333,6 +339,17 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                 continue;
             }
 
+            let mut reference_planes: ReferencePlanes<'_, T> = SmallVec::with_capacity(RADIUS * 2);
+            for r in 0..(RADIUS * 2) {
+                let reference_plane = match semisafe_get(&borrowed_refs, r) {
+                    Some(borrowed_ref) => {
+                        Some((borrowed_ref.plane(plane)?, borrowed_ref.mv_plane(plane)))
+                    }
+                    None => None,
+                };
+                reference_planes.push(reference_plane);
+            }
+
             if overlap_x == 0 && overlap_y == 0 {
                 match plane {
                     0 => self.plane_loop_no_overlap::<T, 0>(
@@ -340,9 +357,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         blk_size_y,
                         blk_x,
                         blk_y,
-                        &is_usable,
                         vectors,
-                        &borrowed_refs,
+                        &reference_planes,
                         source_strides_pixels.0,
                         log_pel,
                         x_ratio_uv,
@@ -361,9 +377,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         blk_size_y_uv,
                         blk_x,
                         blk_y,
-                        &is_usable,
                         vectors,
-                        &borrowed_refs,
+                        &reference_planes,
                         source_strides_pixels.1.expect("has chroma"),
                         log_pel,
                         x_ratio_uv,
@@ -382,9 +397,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         blk_size_y_uv,
                         blk_x,
                         blk_y,
-                        &is_usable,
                         vectors,
-                        &borrowed_refs,
+                        &reference_planes,
                         source_strides_pixels.2.expect("has chroma"),
                         log_pel,
                         x_ratio_uv,
@@ -409,9 +423,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         blk_y,
                         overlap_x,
                         overlap_y,
-                        &is_usable,
                         vectors,
-                        &borrowed_refs,
+                        &reference_planes,
                         source_strides_pixels.0,
                         log_pel,
                         x_ratio_uv,
@@ -434,9 +447,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         blk_y,
                         overlap_x_uv,
                         overlap_y_uv,
-                        &is_usable,
                         vectors,
-                        &borrowed_refs,
+                        &reference_planes,
                         source_strides_pixels.1.expect("has chroma"),
                         log_pel,
                         x_ratio_uv,
@@ -461,9 +473,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         blk_y,
                         overlap_x_uv,
                         overlap_y_uv,
-                        &is_usable,
                         vectors,
-                        &borrowed_refs,
+                        &reference_planes,
                         source_strides_pixels.2.expect("has chroma"),
                         log_pel,
                         x_ratio_uv,
@@ -598,9 +609,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         blk_size_y: NonZeroUsize,
         blk_x: NonZeroUsize,
         blk_y: NonZeroUsize,
-        is_usable: &[bool],
         vectors: &[FakeGroupOfPlanes],
-        borrowed_refs: &[Option<BorrowedSuperFrame<'_, T>>],
+        reference_planes: &[ReferencePlane<'_, T>],
         src_stride_pixels: NonZeroUsize,
         log_pel: usize,
         x_sub_uv: NonZeroU8,
@@ -631,17 +641,17 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                 let mut w_src = 0;
                 let mut w_refs: SmallVec<[i32; MAX_REFS_SIZE]> =
                     SmallVec::with_capacity(RADIUS * 2);
-                let mut refs: SmallVec<[&[T]; MAX_REFS_SIZE]> = SmallVec::with_capacity(RADIUS * 2);
+                let mut refs: SmallVec<[*const u8; MAX_REFS_SIZE]> =
+                    SmallVec::with_capacity(RADIUS * 2);
 
                 for r in 0..(RADIUS * 2) {
                     self.use_block::<T, PLANE>(
                         &mut refs,
                         &mut strides,
                         &mut w_refs,
-                        *semisafe_get(is_usable, r),
                         semisafe_get(vectors, r),
                         i,
-                        semisafe_get(borrowed_refs, r).as_ref(),
+                        *semisafe_get(reference_planes, r),
                         src_current_offset,
                         xx,
                         src_stride_bytes,
@@ -654,12 +664,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                 }
 
                 normalize_weights::<RADIUS>(&mut w_src, &mut w_refs);
-                let refs = refs
-                    .into_iter()
-                    .map(|r| r.as_ptr().cast())
-                    .collect::<Box<[_]>>();
-                // SAFETY: the destination block and all source/reference slices point to one full
-                // block, and the selected degrain kernel matches this plane's geometry.
+                // SAFETY: `refs` points into source and prevalidated reference planes that live
+                // through this immediate call; every pointer covers one full block.
                 unsafe {
                     if PLANE == 0 {
                         (self.functions.degrain)(
@@ -729,9 +735,8 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         blk_y: NonZeroUsize,
         overlap_x: usize,
         overlap_y: usize,
-        is_usable: &[bool],
         vectors: &[FakeGroupOfPlanes],
-        borrowed_refs: &[Option<BorrowedSuperFrame<'_, T>>],
+        reference_planes: &[ReferencePlane<'_, T>],
         src_stride_pixels: NonZeroUsize,
         log_pel: usize,
         x_sub_uv: NonZeroU8,
@@ -772,17 +777,17 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                 let mut w_src = 0;
                 let mut w_refs: SmallVec<[i32; MAX_REFS_SIZE]> =
                     SmallVec::with_capacity(RADIUS * 2);
-                let mut refs: SmallVec<[&[T]; MAX_REFS_SIZE]> = SmallVec::with_capacity(RADIUS * 2);
+                let mut refs: SmallVec<[*const u8; MAX_REFS_SIZE]> =
+                    SmallVec::with_capacity(RADIUS * 2);
 
                 for r in 0..(RADIUS * 2) {
                     self.use_block::<T, PLANE>(
                         &mut refs,
                         &mut strides,
                         &mut w_refs,
-                        *semisafe_get(is_usable, r),
                         semisafe_get(vectors, r),
                         i,
-                        semisafe_get(borrowed_refs, r).as_ref(),
+                        *semisafe_get(reference_planes, r),
                         src_current_offset,
                         xx,
                         src_stride_bytes,
@@ -795,13 +800,9 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                 }
 
                 normalize_weights::<RADIUS>(&mut w_src, &mut w_refs);
-                let refs = refs
-                    .into_iter()
-                    .map(|r| r.as_ptr().cast())
-                    .collect::<Box<[_]>>();
 
-                // SAFETY: `temp_block` stores one filtered block, `dest_temp` has room at the
-                // computed overlap offset, and the selected kernels match this plane's geometry.
+                // SAFETY: `refs` points into source and prevalidated reference planes that live
+                // through this immediate call; output buffers and kernels match this plane.
                 unsafe {
                     if PLANE == 0 {
                         (self.functions.degrain)(
@@ -905,13 +906,12 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
 
     fn use_block<'a, T: Pixel, const PLANE: usize>(
         &self,
-        refs: &mut SmallVec<[&'a [T]; MAX_REFS_SIZE]>,
+        refs: &mut SmallVec<[*const u8; MAX_REFS_SIZE]>,
         strides: &mut SmallVec<[NonZeroUsize; MAX_REFS_SIZE]>,
         w_refs: &mut SmallVec<[i32; MAX_REFS_SIZE]>,
-        is_usable: bool,
         vectors: &FakeGroupOfPlanes,
         i: usize,
-        borrowed_ref: Option<&'a BorrowedSuperFrame<'a, T>>,
+        reference_plane: ReferencePlane<'a, T>,
         src_offset: usize,
         xx: usize,
         src_stride_bytes: NonZeroUsize,
@@ -921,9 +921,7 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         th_sad: u64,
         src_plane: &'a [T],
     ) {
-        if is_usable {
-            let borrowed_ref = borrowed_ref.expect("usable ref present");
-            let mv_plane = borrowed_ref.mv_plane(PLANE);
+        if let Some((plane_slice, mv_plane)) = reference_plane {
             let block = vectors.get_block(0, i);
             let blx = (block.x << log_pel) + block.vector.x;
             let bly = (block.y << log_pel) + block.vector.y;
@@ -941,13 +939,10 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             );
             let ref_stride_bytes = pitch_to_bytes::<T>(mv_plane.stride);
             strides.push(ref_stride_bytes);
-            refs.push(semisafe_get(
-                borrowed_ref.plane(PLANE).expect("plane available"),
-                offset..,
-            ));
+            refs.push(semisafe_get(plane_slice, offset..).as_ptr().cast());
             w_refs.push(degrain_weight(th_sad as i64, block.vector.sad));
         } else {
-            refs.push(semisafe_get(src_plane, (src_offset + xx)..));
+            refs.push(semisafe_get(src_plane, (src_offset + xx)..).as_ptr().cast());
             strides.push(src_stride_bytes);
             w_refs.push(0);
         }

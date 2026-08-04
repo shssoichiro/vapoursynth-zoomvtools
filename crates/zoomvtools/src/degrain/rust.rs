@@ -1,7 +1,7 @@
-#[cfg(test)]
 use std::mem::size_of;
 use std::num::NonZeroUsize;
 
+use crate::degrain::MAX_REFS_SIZE;
 use crate::util::Pixel;
 use semisafe::option::unwrap as semisafe_opt_unwrap;
 use semisafe::slice::get as semisafe_get;
@@ -19,7 +19,6 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
 ) {
     let dest: *mut T = dest.cast();
     let src: *const T = src.cast();
-    let refs: Box<[*const T]> = refs.iter().map(|ref_| ref_.cast()).collect();
 
     // SAFETY: size of T is non-zero and byte stride must be divisible by it
     let dest_stride_pixels =
@@ -27,29 +26,27 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
     // SAFETY: size of T is non-zero and byte stride must be divisible by it
     let src_stride_pixels =
         unsafe { NonZeroUsize::new_unchecked(src_stride_bytes.get() / size_of::<T>()) };
-    let ref_strides_pixels = refs_strides_bytes
-        .iter()
-        .map(|stride| {
-            // SAFETY: size of T is non-zero and byte stride must be divisible by it
-            unsafe { NonZeroUsize::new_unchecked(stride.get() / size_of::<T>()) }
-        })
-        .collect::<Box<[_]>>();
+    let mut ref_rows = [std::ptr::null::<T>(); MAX_REFS_SIZE];
+    let mut ref_strides = [0usize; MAX_REFS_SIZE];
+    for r in 0..(RADIUS * 2) {
+        *semisafe_get_mut(&mut ref_rows, r) = semisafe_get(refs, r).cast();
+        *semisafe_get_mut(&mut ref_strides, r) =
+            semisafe_get(refs_strides_bytes, r).get() / size_of::<T>();
+    }
 
-    let mut src_offset = 0;
-    let mut dest_offset = 0;
-    let mut ref_offsets = vec![0; refs.len()];
+    let mut src_row = src;
+    let mut dest_row = dest;
 
     for _y in 0..HEIGHT {
         for x in 0..WIDTH {
-            let src = src.add(src_offset + x);
-            let dest = dest.add(dest_offset + x);
+            let src = src_row.add(x);
+            let dest = dest_row.add(x);
 
             let src_i32: i32 = (*src).as_();
             let mut sum = 128 + src_i32 * w_src;
 
             for r in 0..(RADIUS * 2) {
-                let ref_ = semisafe_get(&refs, r);
-                let ref_ = ref_.add(semisafe_get(&ref_offsets, r) + x);
+                let ref_ = semisafe_get(&ref_rows, r).add(x);
                 let ref_i32: i32 = (*ref_).as_();
                 sum += ref_i32 * semisafe_get(w_refs, r);
             }
@@ -57,10 +54,11 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
             *dest = semisafe_opt_unwrap(T::from(sum >> 8));
         }
 
-        dest_offset += dest_stride_pixels.get();
-        src_offset += src_stride_pixels.get();
+        dest_row = dest_row.add(dest_stride_pixels.get());
+        src_row = src_row.add(src_stride_pixels.get());
         for r in 0..(RADIUS * 2) {
-            *semisafe_get_mut(&mut ref_offsets, r) += semisafe_get(&ref_strides_pixels, r).get();
+            let ref_row = semisafe_get(&ref_rows, r).add(*semisafe_get(&ref_strides, r));
+            *semisafe_get_mut(&mut ref_rows, r) = ref_row;
         }
     }
 }
