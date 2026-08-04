@@ -4,9 +4,9 @@ use std::{
     ptr::slice_from_raw_parts_mut,
 };
 
-use anyhow::Result;
 use bitflags::bitflags;
 use semisafe::option::unwrap as semisafe_opt_unwrap;
+use semisafe::result::unwrap as semisafe_res_unwrap;
 use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
@@ -14,7 +14,6 @@ use semisafe::slice::get_mut as semisafe_get_mut;
 use crate::{
     dct::DctHelper,
     fake::group_of_planes::FakeGroupOfPlanes,
-    frame::FramePlanes,
     mv::{CheckMVFlags, MotionVector},
     mv_frame::MVFrame,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
@@ -240,9 +239,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         &mut self,
         out_idx: usize,
         src_frame: &'a MVFrame,
-        src_frame_data: &'a FramePlanes<'a, T>,
+        src_planes: [&'a [T]; 3],
         ref_frame: &'a MVFrame,
-        ref_frame_data: &'a FramePlanes<'a, T>,
+        ref_planes: [&'a [T]; 3],
         search_type: SearchType,
         search_param: i32,
         lambda: u32,
@@ -260,13 +259,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         bad_range: i32,
         meander: bool,
         try_many: bool,
-    ) -> Result<()> {
+    ) {
         let args = SearchMvsArgs {
             out_idx,
             src_frame,
-            src_frame_data,
+            src_planes,
             ref_frame,
-            ref_frame_data,
+            ref_planes,
             search_type,
             search_param,
             lambda,
@@ -333,13 +332,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     fn search_mvs_internal<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         args: SearchMvsArgs<'_, T>,
-    ) -> Result<()> {
+    ) {
         let SearchMvsArgs {
             out_idx,
             src_frame,
-            src_frame_data,
+            src_planes,
             ref_frame,
-            ref_frame_data,
+            ref_planes,
             search_type,
             search_param,
             lambda,
@@ -365,7 +364,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.bits_per_sample,
             ));
         }
-        self.dct_mode = Some(DctMode::try_from(DCT_MODE as i64).expect("DCT_MODE must be valid"));
+        self.dct_mode = Some(semisafe_res_unwrap(DctMode::try_from(DCT_MODE as i64)));
         self.dct_weight_16 = min(
             16,
             mean_luma_change.unsigned_abs()
@@ -437,11 +436,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
 
         let ref_plane_y: &[T] = if self.smallest_plane {
-            ref_frame_data.plane(0)?
+            ref_planes[0]
         } else {
             &[]
         };
-        let src_plane_y = src_frame_data.plane(0)?;
+        let src_plane_y = src_planes[0];
 
         // Functions using float must not be used here
         for blk_y in 0..self.blk_y.get() {
@@ -532,11 +531,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.predictor = self.clip_mv(*semisafe_get(&self.vectors, self.blk_idx));
                 self.predictors[4] = self.clip_mv(MotionVector::zero());
 
-                self.pseudo_epz_search::<DCT_MODE, LOG_PEL>(
-                    src_frame_data,
-                    ref_frame,
-                    ref_frame_data,
-                )?;
+                self.pseudo_epz_search::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes);
 
                 // write the results
                 *semisafe_get_mut(blk_data, self.blk_idx) = self.best_mv;
@@ -590,8 +585,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if self.smallest_plane {
             *mean_luma_change = (self.sum_luma_change / self.blk_count.get() as i64) as i32;
         }
-
-        Ok(())
     }
 
     pub(crate) fn recalculate_mvs<'a>(
@@ -599,9 +592,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         out_idx: usize,
         fake_gop: &FakeGroupOfPlanes,
         src_frame: &'a MVFrame,
-        src_frame_data: &'a FramePlanes<'a, T>,
+        src_planes: [&'a [T]; 3],
         ref_frame: &'a MVFrame,
-        ref_frame_data: &'a FramePlanes<'a, T>,
+        ref_planes: [&'a [T]; 3],
         search_type: SearchType,
         search_param: i32,
         lambda: u32,
@@ -613,14 +606,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         dct_mode: DctMode,
         smooth: bool,
         meander: bool,
-    ) -> Result<()> {
+    ) {
         let args = RecalculateMvsArgs {
             out_idx,
             fake_gop,
             src_frame,
-            src_frame_data,
+            src_planes,
             ref_frame,
-            ref_frame_data,
+            ref_planes,
             search_type,
             search_param,
             lambda,
@@ -682,14 +675,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
     fn recalculate_mvs_internal<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
         args: RecalculateMvsArgs<'_, T>,
-    ) -> Result<()> {
+    ) {
         let RecalculateMvsArgs {
             out_idx,
             fake_gop,
             src_frame,
-            src_frame_data,
+            src_planes,
             ref_frame,
-            ref_frame_data,
+            ref_planes,
             search_type,
             search_param,
             lambda,
@@ -756,29 +749,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         self.search_param = search_param;
         let lambda_level = lambda / (1u32 << LOG_PEL).pow(2);
 
-        let src_plane_y = src_frame_data.plane(0)?;
-        let src_plane_u: &[T] = if self.chroma {
-            src_frame_data.plane(1)?
-        } else {
-            &[]
-        };
-        let src_plane_v: &[T] = if self.chroma {
-            src_frame_data.plane(2)?
-        } else {
-            &[]
-        };
-
-        let ref_plane_y: &[T] = ref_frame_data.plane(0)?;
-        let ref_plane_u: &[T] = if self.chroma {
-            ref_frame_data.plane(1)?
-        } else {
-            &[]
-        };
-        let ref_plane_v: &[T] = if self.chroma {
-            ref_frame_data.plane(2)?
-        } else {
-            &[]
-        };
+        let [src_plane_y, src_plane_u, src_plane_v] = src_planes;
+        let [ref_plane_y, ref_plane_u, ref_plane_v] = ref_planes;
 
         // get old vectors plane
         let plane = fake_gop.plane(0);
@@ -1046,7 +1018,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
                     let ref_planes = [ref_plane_y, ref_plane_u, ref_plane_v];
 
-                    self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
+                    self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes);
                 }
 
                 // store the result
@@ -1080,8 +1052,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     ((self.blk_size_y.get() - self.overlap_y) >> self.log_y_ratio_uv) as i32;
             }
         }
-
-        Ok(())
     }
 
     #[must_use]
@@ -1334,39 +1304,16 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
     fn pseudo_epz_search<const DCT_MODE: u8, const LOG_PEL: usize>(
         &mut self,
-        src_frame_data: &FramePlanes<'_, T>,
+        src_frame_planes: [&[T]; 3],
         ref_frame: &MVFrame,
-        ref_frame_data: &FramePlanes<'_, T>,
-    ) -> Result<()> {
-        let src_plane_y = src_frame_data.plane(0)?;
-        let src_plane_u = if self.chroma {
-            src_frame_data.plane(1)?
-        } else {
-            &[]
-        };
-        let src_plane_v = if self.chroma {
-            src_frame_data.plane(2)?
-        } else {
-            &[]
-        };
+        ref_planes: [&[T]; 3],
+    ) {
+        let [src_plane_y, src_plane_u, src_plane_v] = src_frame_planes;
         let src_planes = [
             semisafe_get(src_plane_y, self.src_offset[0]..),
             semisafe_get(src_plane_u, self.src_offset[1]..),
             semisafe_get(src_plane_v, self.src_offset[2]..),
         ];
-
-        let ref_plane_y: &[T] = ref_frame_data.plane(0)?;
-        let ref_plane_u: &[T] = if self.chroma {
-            ref_frame_data.plane(1)?
-        } else {
-            &[]
-        };
-        let ref_plane_v: &[T] = if self.chroma {
-            ref_frame_data.plane(2)?
-        } else {
-            &[]
-        };
-        let ref_planes = [ref_plane_y, ref_plane_u, ref_plane_v];
 
         self.fetch_predictors();
 
@@ -1426,7 +1373,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         let mut min_cost_many = [0; 8];
         if self.try_many {
             // refine around zero
-            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
+            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes);
             best_mv_many[0] = self.best_mv;
             min_cost_many[0] = self.min_cost;
         }
@@ -1478,7 +1425,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
         if self.try_many {
             // refine around global
-            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
+            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes);
             best_mv_many[1] = self.best_mv;
             min_cost_many[1] = self.min_cost;
         }
@@ -1529,7 +1476,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         }
         if self.try_many {
             // refine around predictor
-            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
+            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes);
             best_mv_many[2] = self.best_mv;
             min_cost_many[2] = self.min_cost;
         }
@@ -1547,11 +1494,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 ref_planes,
                 predictor.x,
                 predictor.y,
-            )?;
+            );
 
             if self.try_many {
                 // refine around predictor
-                self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
+                self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes);
                 *semisafe_get_mut(&mut best_mv_many, i + 3) = self.best_mv;
                 *semisafe_get_mut(&mut min_cost_many, i + 3) = self.min_cost;
             }
@@ -1566,7 +1513,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 }
             }
         } else {
-            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes)?;
+            self.refine::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes);
         }
 
         let found_sad = self.best_mv.sad;
@@ -1587,7 +1534,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     self.bad_range * (1 << LOG_PEL),
                     0,
                     0,
-                )?;
+                );
             } else if self.bad_range < 0 {
                 // ESA
                 for i in (1..(-self.bad_range * (1 << LOG_PEL))).step_by(1 << LOG_PEL) {
@@ -1600,7 +1547,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         1 << LOG_PEL,
                         0,
                         0,
-                    )?;
+                    );
                     if self.best_mv.sad < found_sad / 4 {
                         // stop search if good MV is found
                         break;
@@ -1618,13 +1565,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     1,
                     self.best_mv.x,
                     self.best_mv.y,
-                )?;
+                );
             }
         }
 
         // store the result
         *semisafe_get_mut(&mut self.vectors, self.blk_idx) = self.best_mv;
-        Ok(())
     }
 
     fn get_ref_block<'a, const LOG_PEL: usize>(
@@ -1790,7 +1736,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_plane: &[T],
         ref_pitch: NonZeroUsize,
     ) -> u64 {
-        let dct_mode = DctMode::try_from(DCT_MODE as i64).expect("invalid dct mode");
+        let dct_mode = semisafe_res_unwrap(DctMode::try_from(DCT_MODE as i64));
         match dct_mode {
             // SAFETY: dispatch decided via safe lookup table
             DctMode::Spatial => unsafe {
@@ -2045,14 +1991,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         src_planes: [&[T]; 3],
         ref_frame: &MVFrame,
         ref_planes: [&[T]; 3],
-    ) -> Result<()> {
+    ) {
         match self.search_type {
             SearchType::Onetime => {
                 let mut i = self.search_param;
                 while i > 0 {
-                    self.one_time_search::<DCT_MODE, LOG_PEL>(
-                        src_planes, ref_frame, ref_planes, i,
-                    )?;
+                    self.one_time_search::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, i);
                     i /= 2;
                 }
             }
@@ -2062,12 +2006,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     ref_frame,
                     ref_planes,
                     self.search_param,
-                )?;
+                );
             }
             SearchType::Logarithmic => {
                 let mut i = self.search_param;
                 while i > 0 {
-                    self.diamond_search::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, i)?;
+                    self.diamond_search::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, i);
                     i /= 2;
                 }
             }
@@ -2078,7 +2022,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     // region is same as enhausted, but ordered by radius (from near to far)
                     self.expanding_search::<DCT_MODE, LOG_PEL>(
                         src_planes, ref_frame, ref_planes, i, 1, mvx, mvy,
-                    )?;
+                    );
                 }
             }
             SearchType::Hex2 => {
@@ -2087,7 +2031,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     ref_frame,
                     ref_planes,
                     self.search_param,
-                )?;
+                );
             }
             SearchType::UnevenMultiHexagon => {
                 self.umh_search::<DCT_MODE, LOG_PEL>(
@@ -2097,7 +2041,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     self.search_param,
                     self.best_mv.x,
                     self.best_mv.y,
-                )?;
+                );
             }
             SearchType::Horizontal => {
                 let mvx = self.best_mv.x;
@@ -2109,14 +2053,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         ref_planes,
                         mvx - i,
                         mvy,
-                    )?;
+                    );
                     self.check_mv::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
                         ref_planes,
                         mvx + i,
                         mvy,
-                    )?;
+                    );
                 }
             }
             SearchType::Vertical => {
@@ -2129,19 +2073,17 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         ref_planes,
                         mvx,
                         mvy - i,
-                    )?;
+                    );
                     self.check_mv::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
                         ref_planes,
                         mvx,
                         mvy + i,
-                    )?;
+                    );
                 }
             }
         }
-
-        Ok(())
     }
 
     /// check if the vector (vx, vy) is better than the best vector found so far without penalty new
@@ -2152,12 +2094,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_planes: [&[T]; 3],
         vx: i32,
         vy: i32,
-    ) -> Result<()> {
+    ) {
         // here the chance for default values are high especially
         // for zeroMVfieldShifted (on left/top border)
         self.check_mv_impl::<DCT_MODE, LOG_PEL, { CheckMVFlags::UPDATE_BEST_MV.bits() }>(
             src_planes, ref_frame, ref_planes, vx, vy, &mut 0, 0,
-        )
+        );
     }
 
     /// check if the vector (vx, vy) is better than the best vector found so far
@@ -2168,12 +2110,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_planes: [&[T]; 3],
         vx: i32,
         vy: i32,
-    ) -> Result<()> {
+    ) {
         // here the chance for default values are high especially
         // for zeroMVfieldShifted (on left/top border)
         self.check_mv_impl::<DCT_MODE, LOG_PEL, { CheckMVFlags::PENALTY_NEW.bits() | CheckMVFlags::UPDATE_BEST_MV.bits() }>(
             src_planes, ref_frame, ref_planes, vx, vy, &mut 0, 0,
-        )
+        );
     }
 
     /// check if the vector (vx, vy) is better, and update dir accordingly
@@ -2186,12 +2128,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         vy: i32,
         direction: &mut i32,
         val: i32,
-    ) -> Result<()> {
+    ) {
         self.check_mv_impl::<DCT_MODE, LOG_PEL, {
             CheckMVFlags::PENALTY_NEW.bits()
                 | CheckMVFlags::UPDATE_DIR.bits()
                 | CheckMVFlags::UPDATE_BEST_MV.bits()
-        }>(src_planes, ref_frame, ref_planes, vx, vy, direction, val)
+        }>(src_planes, ref_frame, ref_planes, vx, vy, direction, val);
     }
 
     /// check if the vector (vx, vy) is better, and update dir accordingly, but not bestMV.x, y
@@ -2204,11 +2146,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         vy: i32,
         direction: &mut i32,
         val: i32,
-    ) -> Result<()> {
+    ) {
         self.check_mv_impl::<DCT_MODE, LOG_PEL, {
             CheckMVFlags::PENALTY_NEW.bits()
                 | CheckMVFlags::UPDATE_DIR.bits()
-        }>(src_planes, ref_frame, ref_planes, vx, vy, direction, val)
+        }>(src_planes, ref_frame, ref_planes, vx, vy, direction, val);
     }
 
     fn check_mv_impl<const DCT_MODE: u8, const LOG_PEL: usize, const CHECK_MV_FLAGS: u32>(
@@ -2220,17 +2162,17 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         vy: i32,
         direction: &mut i32,
         val: i32,
-    ) -> Result<()> {
+    ) {
         if !self.is_vector_ok(vx, vy) {
-            return Ok(());
+            return;
         }
 
         let mut cost = self.motion_distortion(vx, vy);
         if cost >= self.min_cost {
-            return Ok(());
+            return;
         }
 
-        let flags = CheckMVFlags::from_bits(CHECK_MV_FLAGS).expect("invalid check mv flags");
+        let flags = CheckMVFlags::from_bits_retain(CHECK_MV_FLAGS);
         let sad = self.luma_sad::<DCT_MODE>(
             src_planes[0],
             self.src_pitch[0],
@@ -2244,7 +2186,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 0
             };
         if cost >= self.min_cost {
-            return Ok(());
+            return;
         }
 
         let mut sad_uv = 0;
@@ -2268,7 +2210,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     0
                 };
             if cost >= self.min_cost {
-                return Ok(());
+                return;
             }
         }
 
@@ -2281,8 +2223,6 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if flags.contains(CheckMVFlags::UPDATE_DIR) {
             *direction = val;
         }
-
-        Ok(())
     }
 
     fn one_time_search<const DCT_MODE: u8, const LOG_PEL: usize>(
@@ -2291,7 +2231,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_frame: &MVFrame,
         ref_planes: [&[T]; 3],
         length: i32,
-    ) -> Result<()> {
+    ) {
         let mut direction = 0;
         let mut dx = self.best_mv.x;
         let mut dy = self.best_mv.y;
@@ -2304,7 +2244,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             dy,
             &mut direction,
             2,
-        )?;
+        );
         self.check_mv2::<DCT_MODE, LOG_PEL>(
             src_planes,
             ref_frame,
@@ -2313,7 +2253,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             dy,
             &mut direction,
             1,
-        )?;
+        );
 
         if direction == 1 {
             while direction > 0 {
@@ -2327,7 +2267,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy,
                     &mut direction,
                     1,
-                )?;
+                );
             }
         } else if direction == 2 {
             while direction > 0 {
@@ -2341,7 +2281,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy,
                     &mut direction,
                     1,
-                )?;
+                );
             }
         }
 
@@ -2353,7 +2293,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             dy - length,
             &mut direction,
             2,
-        )?;
+        );
         self.check_mv2::<DCT_MODE, LOG_PEL>(
             src_planes,
             ref_frame,
@@ -2362,7 +2302,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             dy + length,
             &mut direction,
             1,
-        )?;
+        );
 
         if direction == 1 {
             while direction > 0 {
@@ -2376,7 +2316,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy + length,
                     &mut direction,
                     1,
-                )?;
+                );
             }
         } else if direction == 2 {
             while direction > 0 {
@@ -2390,11 +2330,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy - length,
                     &mut direction,
                     1,
-                )?;
+                );
             }
         }
-
-        Ok(())
     }
 
     fn n_step_search<const DCT_MODE: u8, const LOG_PEL: usize>(
@@ -2403,7 +2341,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_frame: &MVFrame,
         ref_planes: [&[T]; 3],
         step: i32,
-    ) -> Result<()> {
+    ) {
         let mut dx;
         let mut dy;
         let mut length = step;
@@ -2417,37 +2355,35 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 ref_planes,
                 dx + length,
                 dy + length,
-            )?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx + length, dy)?;
+            );
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx + length, dy);
             self.check_mv::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
                 ref_planes,
                 dx + length,
                 dy - length,
-            )?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx, dy - length)?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx, dy + length)?;
+            );
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx, dy - length);
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx, dy + length);
             self.check_mv::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
                 ref_planes,
                 dx - length,
                 dy + length,
-            )?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx - length, dy)?;
+            );
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, dx - length, dy);
             self.check_mv::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
                 ref_planes,
                 dx - length,
                 dy - length,
-            )?;
+            );
 
             length -= 1;
         }
-
-        Ok(())
     }
 
     fn diamond_search<const DCT_MODE: u8, const LOG_PEL: usize>(
@@ -2456,7 +2392,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_frame: &MVFrame,
         ref_planes: [&[T]; 3],
         length: i32,
-    ) -> Result<()> {
+    ) {
         bitflags! {
             #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
             struct Direction: i32 {
@@ -2476,7 +2412,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         while direction > 0 {
             dx = self.best_mv.x;
             dy = self.best_mv.y;
-            last_direction = Direction::from_bits(direction).expect("valid direction");
+            last_direction = Direction::from_bits_retain(direction);
             direction = Direction::empty().bits();
 
             // First, we look the directions that were hinted by the previous step
@@ -2491,7 +2427,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy,
                     &mut direction,
                     Direction::RIGHT.bits(),
-                )?;
+                );
             }
             if last_direction.contains(Direction::LEFT) {
                 self.check_mv2::<DCT_MODE, LOG_PEL>(
@@ -2502,7 +2438,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy,
                     &mut direction,
                     Direction::LEFT.bits(),
-                )?;
+                );
             }
             if last_direction.contains(Direction::DOWN) {
                 self.check_mv2::<DCT_MODE, LOG_PEL>(
@@ -2513,7 +2449,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy + length,
                     &mut direction,
                     Direction::DOWN.bits(),
-                )?;
+                );
             }
             if last_direction.contains(Direction::UP) {
                 self.check_mv2::<DCT_MODE, LOG_PEL>(
@@ -2524,13 +2460,13 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     dy - length,
                     &mut direction,
                     Direction::UP.bits(),
-                )?;
+                );
             }
 
             // If one of the directions improves the SAD,
             // we make further tests on the diagonals
             if direction > 0 {
-                last_direction = Direction::from_bits(direction).expect("valid direction");
+                last_direction = Direction::from_bits_retain(direction);
                 dx = self.best_mv.x;
                 dy = self.best_mv.y;
 
@@ -2543,7 +2479,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2552,7 +2488,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::UP.bits(),
-                    )?;
+                    );
                 } else {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
@@ -2562,7 +2498,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy,
                         &mut direction,
                         Direction::RIGHT.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2571,7 +2507,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy,
                         &mut direction,
                         Direction::LEFT.bits(),
-                    )?;
+                    );
                 }
             } else {
                 // If not, we do not stop here. We infer from the last direction the
@@ -2585,7 +2521,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2594,7 +2530,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 } else if last_direction.bits() == Direction::LEFT.bits() {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
@@ -2604,7 +2540,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2613,7 +2549,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 } else if last_direction.bits() == Direction::DOWN.bits() {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
@@ -2623,7 +2559,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2632,7 +2568,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                 } else if last_direction.bits() == Direction::UP.bits() {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
@@ -2642,7 +2578,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2651,7 +2587,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 } else if last_direction.bits() == Direction::RIGHT.bits() + Direction::DOWN.bits()
                 {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
@@ -2662,7 +2598,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2671,7 +2607,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2680,7 +2616,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 } else if last_direction.bits() == Direction::LEFT.bits() + Direction::DOWN.bits() {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
@@ -2690,7 +2626,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2699,7 +2635,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2708,7 +2644,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 } else if last_direction.bits() == Direction::RIGHT.bits() + Direction::UP.bits() {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
@@ -2718,7 +2654,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2727,7 +2663,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2736,7 +2672,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 } else if last_direction.bits() == Direction::LEFT.bits() + Direction::UP.bits() {
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
@@ -2746,7 +2682,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2755,7 +2691,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2764,7 +2700,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 } else {
                     // Even the default case may happen, in the first step of the
                     // algorithm for example.
@@ -2776,7 +2712,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2785,7 +2721,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy + length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::DOWN.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2794,7 +2730,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::RIGHT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                     self.check_mv2::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2803,12 +2739,10 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         dy - length,
                         &mut direction,
                         Direction::LEFT.bits() + Direction::UP.bits(),
-                    )?;
+                    );
                 }
             }
         }
-
-        Ok(())
     }
 
     fn hex2_search<const DCT_MODE: u8, const LOG_PEL: usize>(
@@ -2817,7 +2751,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         ref_frame: &MVFrame,
         ref_planes: [&[T]; 3],
         i_me_range: i32,
-    ) -> Result<()> {
+    ) {
         const MOD6M1: [i32; 8] = [5, 0, 1, 2, 3, 4, 5, 0];
         const HEX2: [[i32; 2]; 8] = [
             [-1, -2],
@@ -2844,7 +2778,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 bmy,
                 &mut direction,
                 0,
-            )?;
+            );
             self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
@@ -2853,7 +2787,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 bmy + 2,
                 &mut direction,
                 1,
-            )?;
+            );
             self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
@@ -2862,7 +2796,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 bmy + 2,
                 &mut direction,
                 2,
-            )?;
+            );
             self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
@@ -2871,7 +2805,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 bmy,
                 &mut direction,
                 3,
-            )?;
+            );
             self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
@@ -2880,7 +2814,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 bmy - 2,
                 &mut direction,
                 4,
-            )?;
+            );
             self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                 src_planes,
                 ref_frame,
@@ -2889,7 +2823,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 bmy - 2,
                 &mut direction,
                 5,
-            )?;
+            );
 
             if direction != -2 {
                 bmx += semisafe_get(&HEX2, (direction + 1) as usize)[0];
@@ -2911,7 +2845,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         bmy + semisafe_get(&HEX2, odir as usize)[1],
                         &mut direction,
                         odir - 1,
-                    )?;
+                    );
                     self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2920,7 +2854,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         bmy + semisafe_get(&HEX2, odir as usize + 1)[1],
                         &mut direction,
                         odir,
-                    )?;
+                    );
                     self.check_mv_dir::<DCT_MODE, LOG_PEL>(
                         src_planes,
                         ref_frame,
@@ -2929,7 +2863,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         bmy + semisafe_get(&HEX2, odir as usize + 2)[1],
                         &mut direction,
                         odir + 1,
-                    )?;
+                    );
 
                     if direction == -2 {
                         break;
@@ -2946,8 +2880,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // square refine
         self.expanding_search::<DCT_MODE, LOG_PEL>(
             src_planes, ref_frame, ref_planes, 1, 1, bmx, bmy,
-        )?;
-        Ok(())
+        );
     }
 
     /// Uneven-cross Multi-Hexagon-grid Search (see x264)
@@ -2959,7 +2892,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         me_range: i32,
         omx: i32,
         omy: i32,
-    ) -> Result<()> {
+    ) {
         const HEX4: [[i32; 2]; 16] = [
             [-4, 2],
             [-4, 1],
@@ -2983,14 +2916,14 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         // C author's mod: do not shift the center after Cross
         self.cross_search::<DCT_MODE, LOG_PEL>(
             src_planes, ref_frame, ref_planes, 1, me_range, me_range, omx, omy,
-        )?;
+        );
 
         let mut i = 1;
         loop {
             for j in 0..16 {
                 let mx = omx + semisafe_get(&HEX4, j)[0] * i;
                 let my = omy + semisafe_get(&HEX4, j)[1] * i;
-                self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mx, my)?;
+                self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mx, my);
             }
 
             i += 1;
@@ -2999,9 +2932,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
             }
         }
 
-        self.hex2_search::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, me_range)?;
-
-        Ok(())
+        self.hex2_search::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, me_range);
     }
 
     fn cross_search<const DCT_MODE: u8, const LOG_PEL: usize>(
@@ -3014,18 +2945,16 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         y_max: i32,
         mvx: i32,
         mvy: i32,
-    ) -> Result<()> {
+    ) {
         for i in (start..x_max).step_by(2) {
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx - i, mvy)?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + i, mvy)?;
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx - i, mvy);
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + i, mvy);
         }
 
         for j in (start..y_max).step_by(2) {
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx, mvy - j)?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx, mvy + j)?;
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx, mvy - j);
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx, mvy + j);
         }
-
-        Ok(())
     }
 
     fn expanding_search<const DCT_MODE: u8, const LOG_PEL: usize>(
@@ -3037,52 +2966,26 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         s: usize,
         mvx: i32,
         mvy: i32,
-    ) -> Result<()> {
+    ) {
         // diameter = 2*r + 1, step=s
         // part of true enhaustive search (thin expanding square) around mvx, mvy
 
         // sides of square without corners
         for i in ((-r + s as i32)..r).step_by(s) {
-            self.check_mv::<DCT_MODE, LOG_PEL>(
-                src_planes,
-                ref_frame,
-                ref_planes,
-                mvx + i,
-                mvy - r,
-            )?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(
-                src_planes,
-                ref_frame,
-                ref_planes,
-                mvx + i,
-                mvy + r,
-            )?;
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + i, mvy - r);
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + i, mvy + r);
         }
 
         for j in ((-r + s as i32)..r).step_by(s) {
-            self.check_mv::<DCT_MODE, LOG_PEL>(
-                src_planes,
-                ref_frame,
-                ref_planes,
-                mvx - r,
-                mvy + j,
-            )?;
-            self.check_mv::<DCT_MODE, LOG_PEL>(
-                src_planes,
-                ref_frame,
-                ref_planes,
-                mvx + r,
-                mvy + j,
-            )?;
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx - r, mvy + j);
+            self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + r, mvy + j);
         }
 
         // then corners -- they are farther from center
-        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx - r, mvy - r)?;
-        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx - r, mvy + r)?;
-        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + r, mvy - r)?;
-        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + r, mvy + r)?;
-
-        Ok(())
+        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx - r, mvy - r);
+        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx - r, mvy + r);
+        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + r, mvy - r);
+        self.check_mv::<DCT_MODE, LOG_PEL>(src_planes, ref_frame, ref_planes, mvx + r, mvy + r);
     }
 
     #[must_use]
@@ -3153,9 +3056,9 @@ pub struct MvsOutput {
 struct SearchMvsArgs<'a, T> {
     pub out_idx: usize,
     pub src_frame: &'a MVFrame,
-    pub src_frame_data: &'a FramePlanes<'a, T>,
+    pub src_planes: [&'a [T]; 3],
     pub ref_frame: &'a MVFrame,
-    pub ref_frame_data: &'a FramePlanes<'a, T>,
+    pub ref_planes: [&'a [T]; 3],
     pub search_type: SearchType,
     pub search_param: i32,
     pub lambda: u32,
@@ -3178,9 +3081,9 @@ struct RecalculateMvsArgs<'a, T: Pixel> {
     out_idx: usize,
     fake_gop: &'a FakeGroupOfPlanes,
     src_frame: &'a MVFrame,
-    src_frame_data: &'a FramePlanes<'a, T>,
+    src_planes: [&'a [T]; 3],
     ref_frame: &'a MVFrame,
-    ref_frame_data: &'a FramePlanes<'a, T>,
+    ref_planes: [&'a [T]; 3],
     search_type: SearchType,
     search_param: i32,
     lambda: u32,

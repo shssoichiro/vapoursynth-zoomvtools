@@ -9,7 +9,7 @@ use crate::{
         recalculate::{Recalculate, RecalculateOptions},
     },
     frame::{Frame, FramePlane},
-    params::{DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
+    params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
     video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
 };
 
@@ -234,6 +234,56 @@ fn recalculate_frame_with_borrowed_views_returns_valid_vectors() {
         super_info,
         analyse.analysis_data(),
         RecalculateOptions::default(),
+    )
+    .unwrap();
+    let src = tiny_super_frame();
+    let reference = tiny_super_frame();
+    let src_view = src.as_view().unwrap();
+    let reference_view = reference.as_view().unwrap();
+    let analysed = analyse
+        .analyse_frame(
+            1,
+            &src_view,
+            Some(&reference_view),
+            Some(false),
+            Some(false),
+        )
+        .unwrap();
+
+    let output = recalculate
+        .recalculate_frame(
+            &src_view,
+            Some(&reference_view),
+            &analysed.vectors.block_data,
+            Some(false),
+            Some(false),
+        )
+        .unwrap();
+
+    assert_eq!(output.analysis_data, recalculate.analysis_data());
+    assert!(output.vectors.validity);
+}
+
+#[test]
+fn recalculate_frame_with_dct_returns_valid_vectors() {
+    let (info, super_info) = yuv420p8_super_info();
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            dct_mode: Some(DctMode::Dct),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    let recalculate = Recalculate::new(
+        info,
+        super_info,
+        analyse.analysis_data(),
+        RecalculateOptions {
+            dct_mode: Some(DctMode::Dct),
+            ..RecalculateOptions::default()
+        },
     )
     .unwrap();
     let src = tiny_super_frame();

@@ -32,6 +32,14 @@ pub struct GroupOfPlanes<T: Pixel> {
     planes: Vec<PlaneOfBlocks<T>>,
 }
 
+fn required_planes<'a, T>(frame: &FramePlanes<'a, T>, chroma: bool) -> Result<[&'a [T]; 3]> {
+    Ok([
+        frame.plane(0)?,
+        if chroma { frame.plane(1)? } else { &[] },
+        if chroma { frame.plane(2)? } else { &[] },
+    ])
+}
+
 impl<T: Pixel> GroupOfPlanes<T> {
     #[inline]
     pub fn new(
@@ -131,6 +139,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
         meander: bool,
         try_many: bool,
     ) -> Result<MvsOutput> {
+        let chroma = semisafe_get(&self.planes, 0).chroma;
+        let src_planes = required_planes(src_frame_data, chroma)?;
+        let ref_planes = required_planes(ref_frame_data, chroma)?;
         let mut out_idx = 0;
         let size = self.get_array_size();
         let mut vectors = MvsOutput {
@@ -186,9 +197,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
         semisafe_get_mut(&mut self.planes, self.level_count - 1).search_mvs(
             out_idx,
             semisafe_get(&src_gof.frames, self.level_count - 1),
-            src_frame_data,
+            src_planes,
             semisafe_get(&ref_gof.frames, self.level_count - 1),
-            ref_frame_data,
+            ref_planes,
             search_type_smallest,
             search_param_smallest,
             lambda,
@@ -206,7 +217,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
             bad_range,
             meander,
             try_many_level,
-        )?;
+        );
         out_idx += semisafe_get(&self.planes, self.level_count - 1)
             .get_array_size(self.divide_extra)
             .get();
@@ -243,9 +254,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
             plane_i.search_mvs(
                 out_idx,
                 semisafe_get(&src_gof.frames, i),
-                src_frame_data,
+                src_planes,
                 semisafe_get(&ref_gof.frames, i),
-                ref_frame_data,
+                ref_planes,
                 search_type_level,
                 search_param_level,
                 lambda,
@@ -263,7 +274,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
                 bad_range,
                 meander,
                 try_many_level,
-            )?;
+            );
             out_idx += semisafe_get(&self.planes, i)
                 .get_array_size(self.divide_extra)
                 .get();
@@ -295,6 +306,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
         smooth: bool,
         meander: bool,
     ) -> Result<MvsOutput> {
+        let chroma = semisafe_get(&self.planes, 0).chroma;
+        let src_planes = required_planes(src_frame_data, chroma)?;
+        let ref_planes = required_planes(ref_frame_data, chroma)?;
         let mut out_idx = 0;
         let size = self.get_array_size();
         let mut vectors = MvsOutput {
@@ -327,9 +341,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
             out_idx,
             fake_gop,
             semisafe_get(&src_gof.frames, 0),
-            src_frame_data,
+            src_planes,
             semisafe_get(&ref_gof.frames, 0),
-            ref_frame_data,
+            ref_planes,
             search_type,
             search_param,
             lambda,
@@ -341,7 +355,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
             dct_mode,
             smooth,
             meander,
-        )?;
+        );
         Ok(vectors)
     }
 
