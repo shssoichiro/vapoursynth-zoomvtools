@@ -200,3 +200,30 @@ macro_rules! degrain_tests {
 degrain_tests!(rust);
 #[cfg(all(target_arch = "x86_64", feature = "simd"))]
 degrain_tests!(avx2);
+
+#[test]
+fn degrain_horizontally_offset_block_preserves_source_values() {
+    let width = NonZeroUsize::new(2).unwrap();
+    let height = NonZeroUsize::new(2).unwrap();
+    let stride = NonZeroUsize::new(4).unwrap();
+    let mut dest = [0u8; 8];
+    let src = [37u8; 8];
+    let refs = [[0u8; 8], [0u8; 8]];
+    let ref_slices = refs.each_ref().map(|reference| &reference[1..]);
+    let ref_strides = [stride; 2];
+    let weights = [0; 2];
+
+    super::rust::degrain_test(
+        &mut dest[1..],
+        width,
+        height,
+        &src[1..],
+        stride,
+        &ref_slices,
+        &ref_strides,
+        256,
+        &weights,
+    );
+
+    assert_eq!([dest[1], dest[2], dest[5], dest[6]], [37; 4]);
+}

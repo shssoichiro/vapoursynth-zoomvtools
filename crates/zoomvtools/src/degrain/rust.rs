@@ -37,7 +37,7 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
     let mut src_row = src;
     let mut dest_row = dest;
 
-    for _y in 0..HEIGHT {
+    for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let src = src_row.add(x);
             let dest = dest_row.add(x);
@@ -54,18 +54,20 @@ pub unsafe fn degrain<T: Pixel, const RADIUS: usize, const WIDTH: usize, const H
             *dest = semisafe_opt_unwrap(T::from(sum >> 8));
         }
 
-        dest_row = dest_row.add(dest_stride_pixels.get());
-        src_row = src_row.add(src_stride_pixels.get());
-        for r in 0..(RADIUS * 2) {
-            let ref_row = semisafe_get(&ref_rows, r).add(*semisafe_get(&ref_strides, r));
-            *semisafe_get_mut(&mut ref_rows, r) = ref_row;
+        if y + 1 < HEIGHT {
+            dest_row = dest_row.add(dest_stride_pixels.get());
+            src_row = src_row.add(src_stride_pixels.get());
+            for r in 0..(RADIUS * 2) {
+                let ref_row = semisafe_get(&ref_rows, r).add(*semisafe_get(&ref_strides, r));
+                *semisafe_get_mut(&mut ref_rows, r) = ref_row;
+            }
         }
     }
 }
 
 #[cfg(test)]
 pub(super) fn degrain_test<T: Pixel>(
-    dest: &mut Vec<T>,
+    dest: &mut [T],
     width: NonZeroUsize,
     height: NonZeroUsize,
     src: &[T],
