@@ -53,9 +53,21 @@ vapoursynth-zoomvtools/
 - Top-level Rust modules use flat `foo.rs` files (`util.rs`, `filters.rs`), not `foo/mod.rs`. Nested module families use subdirectories.
 - Filter registration is centralized in `crates/vapoursynth-zoomvtools/src/lib.rs` via `make_filter_function!`; filter modules define behavior and constructors, not registration.
 - Runtime SIMD dispatch belongs in core and is selected once at the boundary. Do not recheck CPU features inside hot loops.
-- Use `semisafe_get()` / `semisafe_get_mut()` instead of direct indexing in hot-path code. Debug builds keep bounds checks; release builds go unchecked.
 - Every `unsafe` block requires a `// SAFETY:` comment.
 - E2E/plugin-loaded validation depends on installing the shared library into VapourSynth's plugin directory; plain rebuilds are not enough.
+
+## PERFORMANCE
+
+Filters are low-level functions that often perform intensive mathematical operations. They need to be as performant as possible. Follow these patterns in order to maximize their performance:
+
+- Perform validation ONCE at the top level of the filter.
+- Corollary to this, avoid Results, unwraps, checked arithmetic, etc. outside of the top-level validation. Use the following alternatives:
+  - Arithmetic: Use plain arithmetic, saturating arithmetic, or wrapping arithmetic as the situation requires. Plain arithmetic is checked in debug mode and unchecked in release mode. This provides safety while preserving performance in release builds.
+  - Slice indexing: Use the `semisafe` crate, which provides `get`, `get_mut`, and `copy` helpers in the `semisafe::slice` module. These are checked in debug mode and unchecked in release mode.
+  - Unwrap/Expect/`?`: Use the `semisafe` crate, which provides `semisafe::result::unwrap` and `semisafe::option::unwrap`. These are checked in debug mode and unchecked in release mode.
+  - Clamp: Use the `semisafe` crate, which provides `semisafe::cmp::clamp` to avoid a `const_assert!`, which invokes a performance penalty when the inputs are non-const.
+- Fused multiply-add: Prefer using fused multiplay-add in hot functions over separate multiply-and-add operators. Use the `safefma` crate for floating-point FMA operations. This uses the `mul_add` function on FMA-enabled platforms, and falls back to separate multiply and add operations on non-FMA-enabled platforms to avoid a syscall to libm.
+- `div_ceil`: The `div_ceil` standard library function safely handles negative and extreme values. However, it has considerably worse performance than the manual `(x + n - 1) / n` pattern, because it cannot be vectorized effectively. For locations where we are working with unsigned integers and a known non-zero divisor, prefer using the manual pattern.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 
