@@ -6,6 +6,7 @@ use std::{
 
 use anyhow::Result;
 use bitflags::bitflags;
+use semisafe::option::unwrap as semisafe_opt_unwrap;
 use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
@@ -62,7 +63,7 @@ pub(crate) struct PlaneOfBlocks<T: Pixel> {
     /// These avoid runtime block size dispatching on every function call.
     block_fns: BlockFunctions,
 
-    dct: Option<DctHelper>,
+    dct: Option<DctHelper<T>>,
     dct_src: Box<[T]>,
     dct_ref: Box<[T]>,
     src_pitch_temp: [NonZeroUsize; 3],
@@ -362,7 +363,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                 self.blk_size_x,
                 self.blk_size_y,
                 self.bits_per_sample,
-            )?);
+            ));
         }
         self.dct_mode = Some(DctMode::try_from(DCT_MODE as i64).expect("DCT_MODE must be valid"));
         self.dct_weight_16 = min(
@@ -608,7 +609,7 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         out: &'a mut MvsOutput,
         field_shift: i32,
         th_sad: u64,
-        dct_helper: Option<DctHelper>,
+        dct_helper: Option<DctHelper<T>>,
         dct_mode: DctMode,
         smooth: bool,
         meander: bool,
@@ -980,15 +981,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         // DCT method (luma only - currently use normal spatial SAD chroma)
                         // make dct of source block
                         // don't do the slow dct conversion if SATD used
-                        self.dct
-                            .as_mut()
-                            .expect("dct helper is initialized")
-                            .bytes_2d(
-                                src_block_y,
-                                self.src_pitch[0],
-                                &mut self.dct_src,
-                                self.dct_pitch,
-                            )?;
+                        semisafe_opt_unwrap(self.dct.as_mut()).bytes_2d(
+                            src_block_y,
+                            self.src_pitch[0],
+                            &mut self.dct_src,
+                            self.dct_pitch,
+                        );
                     }
                     if matches!(DCT_MODE, 3 | 4 | 7 | 8 | 10) {
                         // RATIONALE: Only adaptive luma-gated modes compare per-block source/ref sums.
@@ -1375,12 +1373,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
         if (1..=4).contains(&DCT_MODE) {
             // make dct of source block
             // don't do the slow dct conversion if SATD used
-            self.dct.as_mut().expect("dct should exist here").bytes_2d(
+            semisafe_opt_unwrap(self.dct.as_mut()).bytes_2d(
                 src_planes[0],
                 self.src_pitch[0],
                 &mut self.dct_src,
                 self.dct_pitch,
-            )?;
+            );
         }
 
         if matches!(DCT_MODE, 3 | 4 | 7 | 8 | 10) {
@@ -2000,11 +1998,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
     #[must_use]
     fn bsize_corrected_dct(&mut self, ref_plane: &[T], ref_pitch: NonZeroUsize) -> u64 {
-        self.dct
-            .as_mut()
-            .expect("dct helper should be defined")
-            .bytes_2d(ref_plane, ref_pitch, &mut self.dct_ref, self.dct_pitch)
-            .expect("dct should not fail with valid params");
+        semisafe_opt_unwrap(self.dct.as_mut()).bytes_2d(
+            ref_plane,
+            ref_pitch,
+            &mut self.dct_ref,
+            self.dct_pitch,
+        );
 
         // SAFETY: dispatch decided via safe lookup table
         unsafe {
@@ -2020,11 +2019,12 @@ impl<T: Pixel> PlaneOfBlocks<T> {
 
     #[must_use]
     fn reduction_corrected_dct(&mut self, ref_plane: &[T], ref_pitch: NonZeroUsize) -> u64 {
-        self.dct
-            .as_mut()
-            .expect("dct helper should be defined")
-            .bytes_2d(ref_plane, ref_pitch, &mut self.dct_ref, self.dct_pitch)
-            .expect("dct should not fail with valid params");
+        semisafe_opt_unwrap(self.dct.as_mut()).bytes_2d(
+            ref_plane,
+            ref_pitch,
+            &mut self.dct_ref,
+            self.dct_pitch,
+        );
 
         // correct reduced DC component
         let src0: i64 = semisafe_get(&self.dct_src, 0).as_();
@@ -3174,7 +3174,7 @@ struct SearchMvsArgs<'a, T> {
     pub try_many: bool,
 }
 
-struct RecalculateMvsArgs<'a, T> {
+struct RecalculateMvsArgs<'a, T: Pixel> {
     out_idx: usize,
     fake_gop: &'a FakeGroupOfPlanes,
     src_frame: &'a MVFrame,
@@ -3188,7 +3188,7 @@ struct RecalculateMvsArgs<'a, T> {
     out: &'a mut MvsOutput,
     field_shift: i32,
     th_sad: u64,
-    dct_helper: Option<DctHelper>,
+    dct_helper: Option<DctHelper<T>>,
     dct_mode: DctMode,
     smooth: bool,
     meander: bool,

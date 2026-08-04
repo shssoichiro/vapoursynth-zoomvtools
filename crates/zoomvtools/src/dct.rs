@@ -8,7 +8,6 @@ mod rust;
 use std::num::{NonZeroU8, NonZeroUsize};
 use std::sync::Arc;
 
-use anyhow::Result;
 use rustdct::{DctPlanner, TransformType2And3};
 use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
@@ -16,7 +15,10 @@ use semisafe::slice::get_mut as semisafe_get_mut;
 
 use crate::util::Pixel;
 
-pub struct DctHelper {
+type FloatSrcToPixelsFn<T> =
+    unsafe fn(&mut [T], NonZeroUsize, &[f32], NonZeroUsize, NonZeroUsize, NonZeroU8, usize, usize);
+
+pub struct DctHelper<T: Pixel> {
     size_x: NonZeroUsize,
     size_y: NonZeroUsize,
     bits_per_sample: NonZeroU8,
@@ -30,15 +32,12 @@ pub struct DctHelper {
     column: Box<[f32]>,
     src: Box<[f32]>,
     src_dct: Box<[f32]>,
+    float_src_to_pixels: FloatSrcToPixelsFn<T>,
 }
 
-impl DctHelper {
+impl<T: Pixel> DctHelper<T> {
     #[inline]
-    pub fn new(
-        size_x: NonZeroUsize,
-        size_y: NonZeroUsize,
-        bits_per_sample: NonZeroU8,
-    ) -> Result<Self> {
+    pub fn new(size_x: NonZeroUsize, size_y: NonZeroUsize, bits_per_sample: NonZeroU8) -> Self {
         let size_2d = size_y.saturating_mul(size_x);
         let mut cur_size = 1usize;
         let mut dct_shift = 0usize;
@@ -53,7 +52,17 @@ impl DctHelper {
         let col_dct = planner.plan_dct2(size_y.get());
         let src = vec![0.0; size_2d.get()].into_boxed_slice();
         let src_dct = vec![0.0; size_2d.get()].into_boxed_slice();
-        let this = DctHelper {
+        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
+        let float_src_to_pixels: FloatSrcToPixelsFn<T> =
+            if cpudetect::x86_64::is_x86_64_v3_compatible() {
+                avx2::float_src_to_pixels
+            } else {
+                rust::float_src_to_pixels
+            };
+        #[cfg(not(all(target_arch = "x86_64", feature = "simd")))]
+        let float_src_to_pixels: FloatSrcToPixelsFn<T> = rust::float_src_to_pixels;
+
+        DctHelper {
             size_x,
             size_y,
             bits_per_sample,
@@ -66,8 +75,8 @@ impl DctHelper {
             col_dct,
             src,
             src_dct,
-        };
-        Ok(this)
+            float_src_to_pixels,
+        }
     }
 
     #[cfg_attr(
@@ -75,18 +84,16 @@ impl DctHelper {
         tracing::instrument(skip_all, name = "dct::bytes_2d")
     )]
     #[inline]
-    pub fn bytes_2d<T: Pixel>(
+    pub fn bytes_2d(
         &mut self,
         src_plane: &[T],
         src_pitch: NonZeroUsize,
         dct_plane: &mut [T],
         dct_pitch: NonZeroUsize,
-    ) -> Result<()> {
+    ) {
         self.pixels_to_float_src(src_plane, src_pitch);
         self.transform_src_to_dct();
         self.float_src_to_pixels(dct_plane, dct_pitch);
-
-        Ok(())
     }
 
     #[inline]
@@ -134,7 +141,7 @@ impl DctHelper {
     }
 
     #[inline]
-    pub fn pixels_to_float_src<T: Pixel>(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
+    pub fn pixels_to_float_src(&mut self, src_plane: &[T], src_pitch: NonZeroUsize) {
         for j in 0..(self.size_y.get()) {
             let f_src = semisafe_get_mut(
                 semisafe_get_mut(&mut self.src, j * self.size_x.get()..),
@@ -145,42 +152,26 @@ impl DctHelper {
                 ..self.size_x.get(),
             );
             for (f, p) in f_src.iter_mut().zip(p_src.iter()) {
-                *f = p.to_f32().expect("fits in f32");
+                *f = (*p).as_();
             }
         }
     }
 
     #[inline]
-    pub fn float_src_to_pixels<T: Pixel>(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
-        #[cfg(all(target_arch = "x86_64", feature = "simd"))]
-        if cpudetect::x86_64::is_x86_64_v3_compatible() {
-            // PERF: 95% faster than scalar on width >= 8
-            // SAFETY: The cpudetect-backed runtime gate above guarantees AVX2 support.
-            unsafe {
-                avx2::float_src_to_pixels(
-                    dst,
-                    dst_pitch,
-                    &self.src_dct,
-                    self.size_x,
-                    self.size_y,
-                    self.bits_per_sample,
-                    self.dct_shift,
-                    self.dct_shift0,
-                );
-            }
-            return;
+    pub fn float_src_to_pixels(&self, dst: &mut [T], dst_pitch: NonZeroUsize) {
+        // SAFETY: Construction selected a conversion backend valid for this CPU and pixel type.
+        unsafe {
+            (self.float_src_to_pixels)(
+                dst,
+                dst_pitch,
+                &self.src_dct,
+                self.size_x,
+                self.size_y,
+                self.bits_per_sample,
+                self.dct_shift,
+                self.dct_shift0,
+            );
         }
-
-        rust::float_src_to_pixels(
-            dst,
-            dst_pitch,
-            &self.src_dct,
-            self.size_x,
-            self.size_y,
-            self.bits_per_sample,
-            self.dct_shift,
-            self.dct_shift0,
-        );
     }
 
     #[cfg(feature = "bench")]

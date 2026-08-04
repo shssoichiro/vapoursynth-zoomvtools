@@ -12,16 +12,31 @@ use semisafe::cmp::clamp;
 use super::DctHelper;
 use crate::util::round_ties_to_even;
 
-fn make_helper(size_x: usize, size_y: usize, bits_per_sample: u8) -> DctHelper {
+fn make_helper<T: crate::util::Pixel>(
+    size_x: usize,
+    size_y: usize,
+    bits_per_sample: u8,
+) -> DctHelper<T> {
     DctHelper::new(
         NonZeroUsize::new(size_x).unwrap(),
         NonZeroUsize::new(size_y).unwrap(),
         NonZeroU8::new(bits_per_sample).unwrap(),
     )
-    .unwrap()
 }
 
-fn expected_ac<T>(helper: &DctHelper, value: f32) -> T
+#[test]
+fn bytes_2d_u8_is_infallible_for_a_valid_block() {
+    let mut helper = make_helper::<u8>(4, 4, 8);
+    let src = [0u8; 16];
+    let mut dst = [0u8; 16];
+    let pitch = NonZeroUsize::new(4).unwrap();
+
+    helper.bytes_2d(&src, pitch, &mut dst, pitch);
+
+    assert_eq!(dst, [128u8; 16]);
+}
+
+fn expected_ac<T>(helper: &DctHelper<T>, value: f32) -> T
 where
     T: crate::util::Pixel,
 {
@@ -38,7 +53,7 @@ where
     .unwrap()
 }
 
-fn expected_dc<T>(helper: &DctHelper, value: f32) -> T
+fn expected_dc<T>(helper: &DctHelper<T>, value: f32) -> T
 where
     T: crate::util::Pixel,
 {
@@ -56,7 +71,7 @@ where
 
 #[test]
 fn pixels_to_float_src_u8_contiguous_pitch_copies_block() {
-    let mut helper = make_helper(4, 4, 8);
+    let mut helper = make_helper::<u8>(4, 4, 8);
     let src = (0u8..16).collect::<Vec<_>>();
 
     helper.pixels_to_float_src(&src, NonZeroUsize::new(4).unwrap());
@@ -67,7 +82,7 @@ fn pixels_to_float_src_u8_contiguous_pitch_copies_block() {
 
 #[test]
 fn pixels_to_float_src_u8_non_trivial_pitch_copies_only_active_region() {
-    let mut helper = make_helper(4, 4, 8);
+    let mut helper = make_helper::<u8>(4, 4, 8);
     let src_pitch = NonZeroUsize::new(6).unwrap();
     let src = vec![
         1u8, 2, 3, 4, 99, 99, 5, 6, 7, 8, 99, 99, 9, 10, 11, 12, 99, 99, 13, 14, 15, 16, 99, 99,
@@ -81,7 +96,7 @@ fn pixels_to_float_src_u8_non_trivial_pitch_copies_only_active_region() {
 
 #[test]
 fn pixels_to_float_src_u8_boundary_values_preserved() {
-    let mut helper = make_helper(4, 4, 8);
+    let mut helper = make_helper::<u8>(4, 4, 8);
     let src = vec![0u8, 1, 2, 255, 3, 4, 5, 6, 7, 8, 9, 10, 255, 11, 12, 0];
 
     helper.pixels_to_float_src(&src, NonZeroUsize::new(4).unwrap());
@@ -94,7 +109,7 @@ fn pixels_to_float_src_u8_boundary_values_preserved() {
 
 #[test]
 fn pixels_to_float_src_u16_full_range_preserved() {
-    let mut helper = make_helper(8, 8, 16);
+    let mut helper = make_helper::<u16>(8, 8, 16);
     let mut src = (0..64)
         .map(|i| u16::try_from(i * 1024).unwrap())
         .collect::<Vec<_>>();
@@ -111,7 +126,7 @@ fn pixels_to_float_src_u16_full_range_preserved() {
 
 #[test]
 fn pixels_to_float_src_rectangular_block_uses_row_stride() {
-    let mut helper = make_helper(8, 4, 8);
+    let mut helper = make_helper::<u8>(8, 4, 8);
     let src_pitch = NonZeroUsize::new(10).unwrap();
     let mut src = vec![255u8; src_pitch.get() * 4];
 
@@ -129,7 +144,7 @@ fn pixels_to_float_src_rectangular_block_uses_row_stride() {
 
 #[test]
 fn float_src_to_pixels_u8_zero_input_returns_half_range() {
-    let helper = make_helper(4, 4, 8);
+    let helper = make_helper::<u8>(4, 4, 8);
     let mut dst = vec![0u8; 16];
 
     helper.float_src_to_pixels(&mut dst, NonZeroUsize::new(4).unwrap());
@@ -139,7 +154,7 @@ fn float_src_to_pixels_u8_zero_input_returns_half_range() {
 
 #[test]
 fn float_src_to_pixels_u8_positive_ac_clamps_to_max() {
-    let mut helper = make_helper(4, 4, 8);
+    let mut helper = make_helper::<u8>(4, 4, 8);
     helper.src_dct[1] = 8192.0;
     let mut dst = vec![0u8; 16];
 
@@ -150,7 +165,7 @@ fn float_src_to_pixels_u8_positive_ac_clamps_to_max() {
 
 #[test]
 fn float_src_to_pixels_u8_negative_ac_clamps_to_zero() {
-    let mut helper = make_helper(4, 4, 8);
+    let mut helper = make_helper::<u8>(4, 4, 8);
     helper.src_dct[1] = -8192.0;
     let mut dst = vec![0u8; 16];
 
@@ -161,7 +176,7 @@ fn float_src_to_pixels_u8_negative_ac_clamps_to_zero() {
 
 #[test]
 fn float_src_to_pixels_u8_dc_uses_dct_shift0_override() {
-    let mut helper = make_helper(8, 8, 8);
+    let mut helper = make_helper::<u8>(8, 8, 8);
     helper.src_dct[0] = 256.0;
     helper.src_dct[1] = 256.0;
     let mut dst = vec![0u8; 64];
@@ -175,7 +190,7 @@ fn float_src_to_pixels_u8_dc_uses_dct_shift0_override() {
 
 #[test]
 fn float_src_to_pixels_u8_rounds_ties_to_even() {
-    let mut helper = make_helper(4, 4, 8);
+    let mut helper = make_helper::<u8>(4, 4, 8);
     let tie = 0.5 / ((2f32).sqrt() / 2.0);
     helper.src_dct[1] = 2.5 * tie;
     helper.src_dct[2] = 3.5 * tie;
@@ -191,7 +206,7 @@ fn float_src_to_pixels_u8_rounds_ties_to_even() {
 
 #[test]
 fn float_src_to_pixels_u16_10bit_clamps_range() {
-    let mut helper = make_helper(4, 4, 10);
+    let mut helper = make_helper::<u16>(4, 4, 10);
     helper.src_dct[1] = 16384.0;
     helper.src_dct[2] = -16384.0;
     let mut dst = vec![0u16; 16];
@@ -205,7 +220,7 @@ fn float_src_to_pixels_u16_10bit_clamps_range() {
 
 #[test]
 fn float_src_to_pixels_u16_16bit_clamps_range() {
-    let mut helper = make_helper(4, 4, 16);
+    let mut helper = make_helper::<u16>(4, 4, 16);
     helper.src_dct[1] = 1_048_576.0;
     helper.src_dct[2] = -1_048_576.0;
     let mut dst = vec![0u16; 16];
@@ -219,7 +234,7 @@ fn float_src_to_pixels_u16_16bit_clamps_range() {
 
 #[test]
 fn float_src_to_pixels_non_trivial_dst_pitch_preserves_padding() {
-    let mut helper = make_helper(4, 4, 8);
+    let mut helper = make_helper::<u8>(4, 4, 8);
     helper.src_dct[1] = 64.0;
     let dst_pitch = NonZeroUsize::new(6).unwrap();
     let mut dst = vec![77u8; dst_pitch.get() * 4];
@@ -234,7 +249,7 @@ fn float_src_to_pixels_non_trivial_dst_pitch_preserves_padding() {
 
 #[test]
 fn float_src_to_pixels_rectangular_block_writes_expected_values() {
-    let mut helper = make_helper(8, 4, 8);
+    let mut helper = make_helper::<u8>(8, 4, 8);
     helper.src_dct[8] = 32.0;
     helper.src_dct[31] = -32.0;
     let mut dst = vec![0u8; 32];
@@ -259,13 +274,17 @@ const DCT_FLOAT_SRC_TO_PIXELS_CASES: &[(usize, usize, u8)] = &[
     (32, 32, 8),
 ];
 
-fn prepare_helper_with_coeffs(size_x: usize, size_y: usize, bits: u8, coeffs: &[f32]) -> DctHelper {
+fn prepare_helper_with_coeffs<T: crate::util::Pixel>(
+    size_x: usize,
+    size_y: usize,
+    bits: u8,
+    coeffs: &[f32],
+) -> DctHelper<T> {
     let mut helper = super::DctHelper::new(
         NonZeroUsize::new(size_x).unwrap(),
         NonZeroUsize::new(size_y).unwrap(),
         NonZeroU8::new(bits).unwrap(),
-    )
-    .unwrap();
+    );
     assert_eq!(coeffs.len(), size_x * size_y);
     helper.src_dct.copy_from_slice(coeffs);
     helper
@@ -278,7 +297,7 @@ macro_rules! float_src_to_pixels_tests {
             fn [<float_src_to_pixels_zero_coeffs_u8_ $module>]() {
                 for &(w, h, bits) in DCT_FLOAT_SRC_TO_PIXELS_CASES.iter().filter(|&&(_, _, b)| b == 8) {
                     let coeffs = vec![0.0f32; w * h];
-                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let helper = prepare_helper_with_coeffs::<u8>(w, h, bits, &coeffs);
                     let mut dst = vec![0u8; w * h];
                     let dst_pitch = NonZeroUsize::new(w).unwrap();
 
@@ -301,7 +320,7 @@ macro_rules! float_src_to_pixels_tests {
             fn [<float_src_to_pixels_zero_coeffs_u16_ $module>]() {
                 for &(w, h, bits) in DCT_FLOAT_SRC_TO_PIXELS_CASES.iter().filter(|&&(_, _, b)| b != 8) {
                     let coeffs = vec![0.0f32; w * h];
-                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let helper = prepare_helper_with_coeffs::<u16>(w, h, bits, &coeffs);
                     let mut dst = vec![0u16; w * h];
                     let dst_pitch = NonZeroUsize::new(w).unwrap();
                     let expected_half = 1u16 << (bits - 1);
@@ -332,7 +351,7 @@ macro_rules! float_src_to_pixels_tests {
                         let v = (i as i32 - (w * h) as i32 / 2) as f32 * 12.5;
                         *c = v;
                     }
-                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let helper = prepare_helper_with_coeffs::<u8>(w, h, bits, &coeffs);
                     let mut dst = vec![0u8; w * h];
                     let dst_pitch = NonZeroUsize::new(w).unwrap();
 
@@ -357,7 +376,7 @@ macro_rules! float_src_to_pixels_tests {
                         let v = (i as i32 - (w * h) as i32 / 2) as f32 * 97.25;
                         *c = v;
                     }
-                    let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                    let helper = prepare_helper_with_coeffs::<u16>(w, h, bits, &coeffs);
                     let mut dst = vec![0u16; w * h];
                     let dst_pitch = NonZeroUsize::new(w).unwrap();
 
@@ -383,7 +402,7 @@ macro_rules! float_src_to_pixels_tests {
                 for (i, c) in coeffs.iter_mut().enumerate().skip(1) {
                     *c = if i % 2 == 0 { 8192.0 } else { -8192.0 };
                 }
-                let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                let helper = prepare_helper_with_coeffs::<u8>(w, h, bits, &coeffs);
                 let mut dst = vec![0u8; w * h];
                 let dst_pitch = NonZeroUsize::new(w).unwrap();
 
@@ -409,7 +428,7 @@ macro_rules! float_src_to_pixels_tests {
                 for (i, c) in coeffs.iter_mut().enumerate() {
                     *c = (i as f32).fma(3.5, -32.0);
                 }
-                let helper = prepare_helper_with_coeffs(w, h, bits, &coeffs);
+                let helper = prepare_helper_with_coeffs::<u8>(w, h, bits, &coeffs);
                 let mut dst = vec![0xaau8; pitch * h];
                 let dst_pitch = NonZeroUsize::new(pitch).unwrap();
 

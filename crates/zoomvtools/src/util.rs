@@ -35,6 +35,7 @@ pub trait Pixel:
     + AsPrimitive<u64>
     + AsPrimitive<i32>
     + AsPrimitive<i64>
+    + AsPrimitive<f32>
     + 'static
 {
     #[must_use]
@@ -56,6 +57,7 @@ where
         + AsPrimitive<u64>
         + AsPrimitive<i32>
         + AsPrimitive<i64>
+        + AsPrimitive<f32>
         + 'static,
 {
     #[inline(always)]

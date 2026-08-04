@@ -485,21 +485,20 @@ impl Recalculate {
                     self.plane_count,
                 )?;
 
-                let dct_helper = if matches!(
+                let dct_helper = matches!(
                     self.dct_mode,
                     DctMode::Dct
                         | DctMode::MixedSpatialDct
                         | DctMode::AdaptiveSpatialMixed
                         | DctMode::AdaptiveSpatialDct
-                ) {
-                    Some(DctHelper::new(
+                )
+                .then(|| {
+                    DctHelper::new(
                         self.analysis_data.blk_size_x,
                         self.analysis_data.blk_size_y,
                         self.analysis_data.bits_per_sample,
-                    )?)
-                } else {
-                    None
-                };
+                    )
+                });
 
                 let mut vectors = vector_fields.recalculate_mvs(
                     &fake_gop,

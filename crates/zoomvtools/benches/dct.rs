@@ -17,7 +17,7 @@ fn bench_pixels_to_float_src_u8(b: &mut Bencher, width: usize, height: usize) {
     let width = NonZeroUsize::new(width).unwrap();
     let height = NonZeroUsize::new(height).unwrap();
     let src_pitch = width;
-    let mut helper = DctHelper::new(width, height, NonZeroU8::new(8).unwrap()).unwrap();
+    let mut helper = DctHelper::new(width, height, NonZeroU8::new(8).unwrap());
     let mut src = vec![0u8; width.get() * height.get()];
 
     for p in &mut src {
@@ -34,7 +34,7 @@ fn bench_pixels_to_float_src_u16(b: &mut Bencher, width: usize, height: usize, b
     let src_pitch = width;
     let bits = NonZeroU8::new(bits).unwrap();
     let max_value = (1u32 << bits.get()) - 1;
-    let mut helper = DctHelper::new(width, height, bits).unwrap();
+    let mut helper = DctHelper::new(width, height, bits);
     let mut src = vec![0u16; width.get() * height.get()];
 
     for p in &mut src {
@@ -49,7 +49,7 @@ fn bench_float_src_to_pixels_u8(b: &mut Bencher, width: usize, height: usize) {
     let width = NonZeroUsize::new(width).unwrap();
     let height = NonZeroUsize::new(height).unwrap();
     let dst_pitch = width;
-    let mut helper = DctHelper::new(width, height, NonZeroU8::new(8).unwrap()).unwrap();
+    let mut helper = DctHelper::new(width, height, NonZeroU8::new(8).unwrap());
     let mut dst = vec![0u8; width.get() * height.get()];
 
     for value in helper.src_dct_mut().iter_mut() {
@@ -65,7 +65,7 @@ fn bench_float_src_to_pixels_u16(b: &mut Bencher, width: usize, height: usize, b
     let height = NonZeroUsize::new(height).unwrap();
     let dst_pitch = width;
     let bits = NonZeroU8::new(bits).unwrap();
-    let mut helper = DctHelper::new(width, height, bits).unwrap();
+    let mut helper = DctHelper::new(width, height, bits);
     let mut dst = vec![0u16; width.get() * height.get()];
 
     for value in helper.src_dct_mut().iter_mut() {
@@ -80,7 +80,7 @@ fn bench_bytes_2d_u8(b: &mut Bencher, width: usize, height: usize) {
     let width = NonZeroUsize::new(width).unwrap();
     let height = NonZeroUsize::new(height).unwrap();
     let pitch = width;
-    let mut helper = DctHelper::new(width, height, NonZeroU8::new(8).unwrap()).unwrap();
+    let mut helper = DctHelper::new(width, height, NonZeroU8::new(8).unwrap());
     let mut src = vec![0u8; width.get() * height.get()];
     let mut dst = vec![0u8; width.get() * height.get()];
 
@@ -89,14 +89,12 @@ fn bench_bytes_2d_u8(b: &mut Bencher, width: usize, height: usize) {
     }
 
     b.iter(|| {
-        helper
-            .bytes_2d(
-                black_box(&src),
-                black_box(pitch),
-                black_box(&mut dst),
-                black_box(pitch),
-            )
-            .unwrap();
+        helper.bytes_2d(
+            black_box(&src),
+            black_box(pitch),
+            black_box(&mut dst),
+            black_box(pitch),
+        );
     });
 }
 
@@ -107,7 +105,7 @@ fn bench_bytes_2d_u16(b: &mut Bencher, width: usize, height: usize, bits: u8) {
     let pitch = width;
     let bits = NonZeroU8::new(bits).unwrap();
     let max_value = (1u32 << bits.get()) - 1;
-    let mut helper = DctHelper::new(width, height, bits).unwrap();
+    let mut helper = DctHelper::new(width, height, bits);
     let mut src = vec![0u16; width.get() * height.get()];
     let mut dst = vec![0u16; width.get() * height.get()];
 
@@ -116,14 +114,12 @@ fn bench_bytes_2d_u16(b: &mut Bencher, width: usize, height: usize, bits: u8) {
     }
 
     b.iter(|| {
-        helper
-            .bytes_2d(
-                black_box(&src),
-                black_box(pitch),
-                black_box(&mut dst),
-                black_box(pitch),
-            )
-            .unwrap();
+        helper.bytes_2d(
+            black_box(&src),
+            black_box(pitch),
+            black_box(&mut dst),
+            black_box(pitch),
+        );
     });
 }
 

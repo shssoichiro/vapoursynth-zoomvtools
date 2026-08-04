@@ -290,7 +290,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
         penalty_new: u16,
         field_shift: i32,
         th_sad: u64,
-        dct_helper: Option<DctHelper>,
+        dct_helper: Option<DctHelper<T>>,
         dct_mode: DctMode,
         smooth: bool,
         meander: bool,
