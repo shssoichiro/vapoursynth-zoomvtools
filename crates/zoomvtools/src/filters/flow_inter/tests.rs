@@ -134,3 +134,37 @@ fn flow_inter_extra_uses_secondary_vectors_when_masks_keep_them_in_range() {
 
     assert_eq!(dst, vec![5]);
 }
+
+#[test]
+fn flow_inter_simple_reads_valid_negative_vectors_from_left_padding_u16() {
+    let mut dst = [0u16; 1];
+    let backward = [40u16, 20];
+    let forward = [80u16, 100];
+    let vx = [-2i16];
+    let vy = [0i16];
+    let mask = [128u8];
+
+    super::flow_inter_simple(
+        &mut dst,
+        1,
+        &backward,
+        2,
+        1,
+        &forward,
+        2,
+        1,
+        &vx,
+        &vx,
+        &vy,
+        &vy,
+        &mask,
+        &mask,
+        1,
+        1,
+        1,
+        128,
+        Subpel::Full,
+    );
+
+    assert_eq!(dst, [60]);
+}

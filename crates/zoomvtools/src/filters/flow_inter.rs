@@ -7,6 +7,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, bail, ensure};
+use semisafe::result::unwrap as semisafe_res_unwrap;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -899,7 +900,7 @@ fn sample_plane<T: Pixel>(
         + ((x << pel_log) as isize)
         + vy as isize * stride as isize
         + vx as isize;
-    let index = usize::try_from(index).expect("flow sample index must stay in padded plane");
+    let index = semisafe_res_unwrap(usize::try_from(index));
     <T as num_traits::AsPrimitive<i32>>::as_(*semisafe_get(plane, index))
 }
 

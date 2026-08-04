@@ -804,10 +804,17 @@ impl BlockFPS {
             self.backward_data.overlap_y / self.backward_data.y_ratio_uv.get() as usize
         };
         let blk_size_x = if PLANE == 0 {
-            self.backward_data.blk_size_x.get()
+            self.backward_data.blk_size_x
         } else {
-            self.backward_data.blk_size_x.get() / self.backward_data.x_ratio_uv.get() as usize
+            // SAFETY: `BlockFPS::new` rejects a zero chroma block width.
+            unsafe {
+                NonZeroUsize::new_unchecked(
+                    self.backward_data.blk_size_x.get()
+                        / self.backward_data.x_ratio_uv.get() as usize,
+                )
+            }
         };
+        let blk_size_x_value = blk_size_x.get();
         let blk_size_y = if PLANE == 0 {
             self.backward_data.blk_size_y.get()
         } else {
@@ -889,7 +896,7 @@ impl BlockFPS {
                     mask_pitch,
                     semisafe_get(mask_f, mask_offset + xx..),
                     semisafe_get(mask_occ, mask_offset + xx..),
-                    blk_size_x,
+                    blk_size_x_value,
                     blk_size_y,
                     time256,
                     self.mode,
@@ -909,11 +916,11 @@ impl BlockFPS {
                         tmp_block.as_ptr().cast(),
                         self.blk_pitch_bytes,
                         win_over.as_ptr(),
-                        NonZeroUsize::new(blk_size_x).expect("non-zero block width"),
+                        blk_size_x,
                     );
                 }
 
-                xx += blk_size_x - overlap_x;
+                xx += blk_size_x_value - overlap_x;
                 wbx = 1;
             }
 

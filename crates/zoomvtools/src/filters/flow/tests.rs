@@ -151,3 +151,28 @@ fn flow_vectors_are_not_usable_when_scene_change_marks_vectors_invalid() {
 
     assert!(!flow.vectors_are_usable(&vectors, 400, 130));
 }
+
+#[test]
+fn flow_fetch_reads_valid_negative_vector_from_left_padding_u16() {
+    let mut dst = [0u16; 2];
+    let reference = [10u16, 20, 30, 40];
+    let vx = [-1i16, -1];
+    let vy = [0i16, 0];
+
+    super::flow_fetch(
+        &mut dst,
+        2,
+        &reference,
+        4,
+        1,
+        &vx,
+        &vy,
+        2,
+        2,
+        1,
+        256,
+        Subpel::Full,
+    );
+
+    assert_eq!(dst, [10, 20]);
+}

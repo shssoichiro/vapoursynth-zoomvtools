@@ -4,6 +4,7 @@ mod tests;
 use std::num::NonZeroUsize;
 
 use anyhow::{Result, anyhow, bail, ensure};
+use semisafe::result::unwrap as semisafe_res_unwrap;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -333,8 +334,7 @@ fn flow_blur_plane<T: Pixel>(
             let ref_index = ref_origin_offset
                 + ((y * ref_stride) << pel_log) as isize
                 + (x << pel_log) as isize;
-            let center_index =
-                usize::try_from(ref_index).expect("flow blur reference index must be in range");
+            let center_index = semisafe_res_unwrap(usize::try_from(ref_index));
             let mut blurred_sum: u64 =
                 <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(reference, center_index));
 
@@ -349,8 +349,7 @@ fn flow_blur_plane<T: Pixel>(
                 for _ in 0..m_f {
                     let sample_index =
                         ref_index + (vy >> 8) as isize * ref_stride as isize + (vx >> 8) as isize;
-                    let sample_index = usize::try_from(sample_index)
-                        .expect("flow blur forward sample index must be in range");
+                    let sample_index = semisafe_res_unwrap(usize::try_from(sample_index));
                     blurred_sum += <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(
                         reference,
                         sample_index,
@@ -371,8 +370,7 @@ fn flow_blur_plane<T: Pixel>(
                 for _ in 0..m_b {
                     let sample_index =
                         ref_index + (vy >> 8) as isize * ref_stride as isize + (vx >> 8) as isize;
-                    let sample_index = usize::try_from(sample_index)
-                        .expect("flow blur backward sample index must be in range");
+                    let sample_index = semisafe_res_unwrap(usize::try_from(sample_index));
                     blurred_sum += <T as num_traits::AsPrimitive<u64>>::as_(*semisafe_get(
                         reference,
                         sample_index,

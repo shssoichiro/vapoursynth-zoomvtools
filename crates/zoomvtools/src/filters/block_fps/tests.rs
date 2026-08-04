@@ -63,6 +63,16 @@ fn analysis_data() -> MVAnalysisData {
     }
 }
 
+fn overlap_analysis_data() -> MVAnalysisData {
+    MVAnalysisData {
+        overlap_x: 2,
+        overlap_y: 2,
+        blk_x: NonZeroUsize::new(3).unwrap(),
+        blk_y: NonZeroUsize::new(3).unwrap(),
+        ..analysis_data()
+    }
+}
+
 fn gray_view<'a>(plane: &'a [u8]) -> FrameView<'a, u8> {
     FrameView::new(
         FramePlanes::new([Some(PlaneRef::new(plane)), None, None]),
@@ -70,8 +80,18 @@ fn gray_view<'a>(plane: &'a [u8]) -> FrameView<'a, u8> {
     )
 }
 
-fn fake_vectors(vectors: [MotionVector; 4], is_backward: bool) -> FakeGroupOfPlanes {
-    let mut data = analysis_data();
+fn fake_vectors<const N: usize>(
+    vectors: [MotionVector; N],
+    is_backward: bool,
+) -> FakeGroupOfPlanes {
+    fake_vectors_with_data(analysis_data(), vectors, is_backward)
+}
+
+fn fake_vectors_with_data<const N: usize>(
+    mut data: MVAnalysisData,
+    vectors: [MotionVector; N],
+    is_backward: bool,
+) -> FakeGroupOfPlanes {
     data.is_backward = is_backward;
     let mut fake = FakeGroupOfPlanes::new(&data);
     let plane = fake.plane_mut(0);
@@ -142,6 +162,46 @@ fn block_fps_render_frame_averages_zero_motion_gray_super_frames() {
         ],
         false,
     );
+    let mut output_plane = [0u8; 64];
+    let mut output = FramePlanesMut::new([Some(&mut output_plane), None, None]);
+
+    block_fps
+        .render_frame(
+            &current,
+            &reference,
+            &mut output,
+            (NonZeroUsize::new(8).unwrap(), None, None),
+            &backward_vectors,
+            &forward_vectors,
+            128,
+        )
+        .unwrap();
+
+    assert_eq!(output_plane, [30; 64]);
+}
+
+#[test]
+fn block_fps_render_frame_averages_zero_motion_with_overlap() {
+    let backward_data = overlap_analysis_data();
+    let mut forward_data = backward_data;
+    forward_data.is_backward = false;
+    let block_fps = BlockFPS::new(
+        gray8_info(8, 8),
+        Resolution {
+            width: 8,
+            height: 8,
+        },
+        super_info(8),
+        backward_data,
+        forward_data,
+        BlockFPSOptions { mode: 0, ml: 100.0 },
+    )
+    .unwrap();
+    let current = gray_view(&[10; 64]);
+    let reference = gray_view(&[50; 64]);
+    let zero_vectors = [MotionVector { x: 0, y: 0, sad: 0 }; 9];
+    let backward_vectors = fake_vectors_with_data(backward_data, zero_vectors, true);
+    let forward_vectors = fake_vectors_with_data(forward_data, zero_vectors, false);
     let mut output_plane = [0u8; 64];
     let mut output = FramePlanesMut::new([Some(&mut output_plane), None, None]);
 

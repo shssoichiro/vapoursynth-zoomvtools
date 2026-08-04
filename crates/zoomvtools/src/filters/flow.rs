@@ -4,6 +4,7 @@ mod tests;
 use std::num::NonZeroUsize;
 
 use anyhow::{Result, anyhow, bail, ensure};
+use semisafe::result::unwrap as semisafe_res_unwrap;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
 
@@ -413,8 +414,7 @@ fn flow_fetch<T: Pixel>(
                 + vy as isize * ref_stride as isize
                 + vx as isize
                 + (x << pel_log) as isize;
-            let src_index =
-                usize::try_from(src_index).expect("flow fetch index must stay within padded plane");
+            let src_index = semisafe_res_unwrap(usize::try_from(src_index));
             *semisafe_get_mut(dst, y * dst_stride + x) = *semisafe_get(reference, src_index);
         }
     }
@@ -451,8 +451,7 @@ fn flow_shift<T: Pixel>(
                 let src_index = ref_origin_offset
                     + ((y * ref_stride) << pel_log) as isize
                     + (x << pel_log) as isize;
-                let src_index = usize::try_from(src_index)
-                    .expect("flow shift source index must stay within padded plane");
+                let src_index = semisafe_res_unwrap(usize::try_from(src_index));
                 *semisafe_get_mut(dst, dst_index) = *semisafe_get(reference, src_index);
             }
         }

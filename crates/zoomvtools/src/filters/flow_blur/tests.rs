@@ -222,3 +222,32 @@ fn flow_blur_new_rejects_subsampling_mismatch() {
         "FlowBlur: input clip subsampling does not match vector metadata."
     );
 }
+
+#[test]
+fn flow_blur_plane_reads_valid_negative_vector_from_left_padding_u16() {
+    let mut dst = [0u16; 1];
+    let reference = [10u16, 20];
+    let backward_vx = [0i16];
+    let forward_vx = [-1i16];
+    let vy = [0i16];
+
+    super::flow_blur_plane(
+        &mut dst,
+        1,
+        &reference,
+        2,
+        1,
+        &backward_vx,
+        &forward_vx,
+        &vy,
+        &vy,
+        1,
+        1,
+        1,
+        256,
+        1,
+        Subpel::Full,
+    );
+
+    assert_eq!(dst, [15]);
+}
