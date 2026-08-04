@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 2.0.2
+
+- perf: various minor performance cleanups
+
 ## Version 2.0.1
 
 - perf: mark error helpers as cold
