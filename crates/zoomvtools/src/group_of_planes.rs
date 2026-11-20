@@ -223,7 +223,7 @@ impl<T: Pixel> GroupOfPlanes<T> {
             .get();
 
         // Refining the search until we reach the highest detail interpolation.
-        for i in (0..=(self.level_count - 2)).rev() {
+        for i in (0..self.level_count - 1).rev() {
             // full search for coarse planes
             let search_type_level = if i == 0
                 || search_type == SearchType::Horizontal

@@ -339,28 +339,31 @@ impl Analyse {
         let super_pel = super_info.pel;
         let super_mode_yuv = super_info.mode_yuv;
         let super_levels = super_info.levels;
-        if super_hpad >= super_height.get() / 2 {
-            bail!("Analyse: parameters from super clip appear to be wrong.");
-        }
-
         if mode_yuv & super_mode_yuv != mode_yuv {
             bail!("Analyse: super clip does not contain needed colour data.");
         }
 
-        let super_width =
-            NonZeroUsize::new(width.get().checked_sub(super_hpad * 2).ok_or_else(|| {
-                anyhow!("Analyse: parameters from super clip appear to be wrong.")
-            })?)
-            .ok_or_else(|| anyhow!("Analyse: parameters from super clip appear to be wrong."))?;
+        let super_width = NonZeroUsize::new(
+            width
+                .get()
+                .checked_sub(super_hpad.checked_mul(2).ok_or_else(|| {
+                    anyhow!("Analyse: parameters from super clip appear to be wrong.")
+                })?)
+                .ok_or_else(|| {
+                    anyhow!("Analyse: parameters from super clip appear to be wrong.")
+                })?,
+        )
+        .ok_or_else(|| anyhow!("Analyse: parameters from super clip appear to be wrong."))?;
+        if super_width.get() < blk_size_x || super_height.get() < blk_size_y {
+            bail!("Analyse: block size exceeds super clip dimensions.");
+        }
         let blk_x = (super_width.get() - overlap_x) / (blk_size_x - overlap_x);
         let blk_y = (super_height.get() - overlap_y) / (blk_size_y - overlap_y);
         let width_b = (blk_size_x - overlap_x) * blk_x + overlap_x;
         let height_b = (blk_size_y - overlap_y) * blk_y + overlap_y;
 
         let mut levels_max = 0;
-        while ((width_b >> levels_max) - overlap_x) / (blk_size_x - overlap_x) > 0
-            && ((height_b >> levels_max) - overlap_y) / (blk_size_y - overlap_y) > 0
-        {
+        while (width_b >> levels_max) >= blk_size_x && (height_b >> levels_max) >= blk_size_y {
             levels_max += 1;
         }
         let level_count = options

@@ -138,6 +138,90 @@ fn tiny_super_frame() -> Frame<u8> {
 }
 
 #[test]
+fn single_level_analysis_renders_and_decodes_with_large_padding() {
+    let (mut info, mut super_info) = yuv420p8_super_info();
+    info.format.color_family = ColorFamily::Gray;
+    info.format.sub_sampling_w = 0;
+    info.format.sub_sampling_h = 0;
+    info.resolution = Resolution {
+        width: 48,
+        height: 48,
+    };
+    super_info.height = NonZeroUsize::new(16).unwrap();
+    super_info.pel = Subpel::Full;
+    super_info.mode_yuv = MVPlaneSet::YPLANE;
+    super_info.levels = 1;
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            blk_size_x: Some(16),
+            levels: Some(1),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    let plane = FramePlane::new(
+        (0..48 * 48)
+            .map(|i| (i % 251) as u8)
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+        NonZeroUsize::new(48).unwrap(),
+        NonZeroUsize::new(48).unwrap(),
+        NonZeroUsize::new(48).unwrap(),
+    )
+    .unwrap();
+    let frame = Frame::new([Some(plane), None, None]);
+    let view = frame.as_view().unwrap();
+    let output = analyse
+        .analyse_frame(1, &view, Some(&view), None, None)
+        .unwrap();
+    let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+    decoded.update(&output.vectors.block_data).unwrap();
+    assert!(decoded.is_usable(0, 0));
+    assert_eq!(output.analysis_data.level_count, 1);
+    assert_eq!(decoded.get_block(0, 0).vector.sad, 0);
+}
+
+#[test]
+fn analyse_rejects_a_raster_smaller_than_the_initial_block() {
+    let (mut info, mut super_info) = yuv420p8_super_info();
+    info.resolution.width = 39;
+    super_info.height = NonZeroUsize::new(64).unwrap();
+    let options = AnalyseOptions {
+        overlap_x: Some(4),
+        ..AnalyseOptions::default()
+    };
+    assert!(Analyse::new(info, super_info, options).is_err());
+    info.resolution.width = 96;
+    super_info.height = NonZeroUsize::new(3).unwrap();
+    assert!(Analyse::new(info, super_info, options).is_err());
+}
+
+#[test]
+fn single_level_analysis_with_reference_does_not_underflow() {
+    let (info, super_info) = yuv420p8_super_info();
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            levels: Some(1),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    let frame = tiny_super_frame();
+    let view = frame.as_view().unwrap();
+    assert!(
+        analyse
+            .analyse_frame(1, &view, Some(&view), None, None)
+            .unwrap()
+            .vectors
+            .validity
+    );
+}
+
+#[test]
 fn reference_frame_number_matches_forward_and_backward_modes() {
     let (info, super_info) = yuv420p8_super_info();
     let forward = Analyse::new(info, super_info, AnalyseOptions::default()).unwrap();

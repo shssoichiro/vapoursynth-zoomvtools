@@ -27,6 +27,7 @@ crates/zoomvtools/
 - Public filter consumers should import from `zoomvtools::{Super, Analyse, MVAnalysisData, FrameView, ...}` rather than `zoomvtools::filters::*` or other internal modules.
 - `frame::FramePlanes` and `frame::FramePlanesMut` are the boundary for host-owned pixel buffers.
 - `analysis::MVAnalysisData` owns the serialized vector metadata format; wrapper crates handle clip/property IO.
+- `Recalculate::new_with_visible_resolution` is opt-in for the same unscaled image at the same origin with different right/bottom block-grid padding; its caller must guarantee image identity because rounded extents cannot establish it.
 - Root wrapper-only helpers such as `with_trace(...)` stay in the plugin crate.
 
 ## WHERE TO LOOK

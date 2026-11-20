@@ -13,7 +13,7 @@ use crate::{
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
     plane_of_blocks::MvsOutput,
     util::Pixel,
-    video::{ColorFamily, SampleType, VideoInfo},
+    video::{ColorFamily, Resolution, SampleType, VideoInfo},
 };
 
 #[cfg(test)]
@@ -113,6 +113,22 @@ pub struct RecalculateResult {
 }
 
 impl Recalculate {
+    /// Refines vectors using another right/bottom padded extent of the same visible image.
+    ///
+    /// The caller guarantees both rasters contain the same unscaled image at the
+    /// same origin. Each extent and the old vector grid must match its block grid.
+    ///
+    /// # Errors
+    /// Returns an error if either extent or its block grid is inconsistent.
+    pub fn new_with_visible_resolution(
+        info: VideoInfo,
+        super_info: SuperClipInfo,
+        vectors_data: MVAnalysisData,
+        options: RecalculateOptions,
+        visible: Resolution,
+    ) -> Result<Self> {
+        Self::new_internal(info, super_info, vectors_data, options, Some(visible))
+    }
     /// Builds a recalculation filter from clip, super, and vector metadata.
     ///
     /// # Errors
@@ -124,6 +140,16 @@ impl Recalculate {
         super_info: SuperClipInfo,
         vectors_data: MVAnalysisData,
         options: RecalculateOptions,
+    ) -> Result<Self> {
+        Self::new_internal(info, super_info, vectors_data, options, None)
+    }
+
+    fn new_internal(
+        info: VideoInfo,
+        super_info: SuperClipInfo,
+        vectors_data: MVAnalysisData,
+        options: RecalculateOptions,
+        visible: Option<Resolution>,
     ) -> Result<Self> {
         let blk_size_x = options.blk_size_x.unwrap_or(8);
         let blk_size_y = options.blk_size_y.unwrap_or(blk_size_x);
@@ -234,9 +260,53 @@ impl Recalculate {
             .ok_or_else(|| anyhow!("Recalculate: variable resolution clips are not supported."))?;
         let expected_width = width
             .get()
-            .checked_sub(super_info.hpad * 2)
+            .checked_sub(
+                super_info
+                    .hpad
+                    .checked_mul(2)
+                    .ok_or_else(|| anyhow!("Recalculate: wrong frame size."))?,
+            )
             .ok_or_else(|| anyhow!("Recalculate: wrong frame size."))?;
-        if super_info.height != vectors_data.height || expected_width != vectors_data.width.get() {
+        if let Some(visible) = visible {
+            fn grid(visible: usize, block: usize, overlap: usize) -> Option<(usize, usize)> {
+                let step = block.checked_sub(overlap).filter(|&s| s > 0)?;
+                let count = visible.checked_sub(overlap)?.checked_add(step - 1)? / step;
+                if count == 0 {
+                    return None;
+                }
+                Some((count.checked_mul(step)?.checked_add(overlap)?, count))
+            }
+            let old_x = grid(
+                visible.width,
+                vectors_data.blk_size_x.get(),
+                vectors_data.overlap_x,
+            );
+            let old_y = grid(
+                visible.height,
+                vectors_data.blk_size_y.get(),
+                vectors_data.overlap_y,
+            );
+            let new_x = grid(visible.width, blk_size_x, overlap_x);
+            let new_y = grid(visible.height, blk_size_y, overlap_y);
+            if old_x != Some((vectors_data.width.get(), vectors_data.blk_x.get()))
+                || old_y != Some((vectors_data.height.get(), vectors_data.blk_y.get()))
+                || new_x.map(|v| v.0) != Some(expected_width)
+                || new_y.map(|v| v.0) != Some(super_info.height.get())
+                || vectors_data.level_count == 0
+                || vectors_data.level_count > usize::BITS as usize
+                || vectors_data.overlap_x > vectors_data.blk_size_x.get() / 2
+                || vectors_data.overlap_y > vectors_data.blk_size_y.get() / 2
+                || super_info.levels == 0
+                || vectors_data.bits_per_sample != format.bits_per_sample
+                || usize::from(vectors_data.x_ratio_uv.get()) != 1 << format.sub_sampling_w
+                || usize::from(vectors_data.y_ratio_uv.get()) != 1 << format.sub_sampling_h
+                || vectors_data.pel != super_info.pel
+            {
+                bail!("Recalculate: inconsistent visible extent or vector metadata.");
+            }
+        } else if super_info.height != vectors_data.height
+            || expected_width != vectors_data.width.get()
+        {
             bail!("Recalculate: wrong frame size.");
         }
 
@@ -261,8 +331,18 @@ impl Recalculate {
             motion_flags |= MotionFlags::USE_CHROMA_MOTION;
         }
 
-        let blk_x = (vectors_data.width.get() - overlap_x) / (blk_size_x - overlap_x);
-        let blk_y = (vectors_data.height.get() - overlap_y) / (blk_size_y - overlap_y);
+        let output_width = if visible.is_some() {
+            expected_width
+        } else {
+            vectors_data.width.get()
+        };
+        let output_height = if visible.is_some() {
+            super_info.height.get()
+        } else {
+            vectors_data.height.get()
+        };
+        let blk_x = (output_width - overlap_x) / (blk_size_x - overlap_x);
+        let blk_y = (output_height - overlap_y) / (blk_size_y - overlap_y);
         let analysis_data = MVAnalysisData {
             blk_size_x: NonZeroUsize::new(blk_size_x)
                 .ok_or_else(|| anyhow!("Recalculate: blksize must be greater than 0"))?,
@@ -273,8 +353,10 @@ impl Recalculate {
             delta_frame: vectors_data.delta_frame,
             is_backward: vectors_data.is_backward,
             motion_flags,
-            width: vectors_data.width,
-            height: vectors_data.height,
+            width: NonZeroUsize::new(output_width)
+                .ok_or_else(|| anyhow!("Recalculate: wrong frame size."))?,
+            height: NonZeroUsize::new(output_height)
+                .ok_or_else(|| anyhow!("Recalculate: wrong frame size."))?,
             overlap_x,
             overlap_y,
             blk_x: NonZeroUsize::new(blk_x).expect("block count should not be zero"),

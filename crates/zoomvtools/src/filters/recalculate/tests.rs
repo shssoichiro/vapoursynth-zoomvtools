@@ -4,6 +4,7 @@ use std::num::{NonZeroU8, NonZeroUsize};
 
 use crate::{
     analysis::MVAnalysisData,
+    fake::group_of_planes::FakeGroupOfPlanes,
     filters::{
         analyse::{Analyse, AnalyseOptions, SuperClipInfo},
         recalculate::{Recalculate, RecalculateOptions},
@@ -12,6 +13,171 @@ use crate::{
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
     video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
 };
+
+fn gray_frame(width: usize, height: usize, value: u8) -> Frame<u8> {
+    let plane = FramePlane::new(
+        vec![value; width * height].into_boxed_slice(),
+        NonZeroUsize::new(width).unwrap(),
+        NonZeroUsize::new(height).unwrap(),
+        NonZeroUsize::new(width).unwrap(),
+    )
+    .unwrap();
+    Frame::new([Some(plane), None, None])
+}
+
+#[test]
+fn recalculate_same_visible_raster_uses_new_extent_and_old_predictors() {
+    let (mut info, mut super_info) = gray8_super_info();
+    info.resolution = Resolution {
+        width: 96,
+        height: 96,
+    };
+    super_info.height = NonZeroUsize::new(64).unwrap();
+    super_info.pel = Subpel::Full;
+    super_info.levels = 1;
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            blk_size_x: Some(16),
+            overlap_x: Some(8),
+            levels: Some(1),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    let old_src = gray_frame(96, 96, 100);
+    let old_ref = gray_frame(96, 96, 90);
+    let analysed = analyse
+        .analyse_frame(
+            1,
+            &old_src.as_view().unwrap(),
+            Some(&old_ref.as_view().unwrap()),
+            None,
+            None,
+        )
+        .unwrap();
+    let mut refined_info = info;
+    refined_info.resolution = Resolution {
+        width: 92,
+        height: 92,
+    };
+    let mut refined_super = super_info;
+    refined_super.height = NonZeroUsize::new(60).unwrap();
+    let options = RecalculateOptions {
+        blk_size_x: Some(8),
+        overlap_x: Some(4),
+        chroma: Some(false),
+        th_sad: Some(0),
+        ..RecalculateOptions::default()
+    };
+    assert!(
+        Recalculate::new(refined_info, refined_super, analysed.analysis_data, options).is_err()
+    );
+    let visible = Resolution {
+        width: 60,
+        height: 60,
+    };
+    let recalculate = Recalculate::new_with_visible_resolution(
+        refined_info,
+        refined_super,
+        analysed.analysis_data,
+        options,
+        visible,
+    )
+    .unwrap();
+    let src = gray_frame(92, 92, 100);
+    let reference = gray_frame(92, 92, 90);
+    let output = recalculate
+        .recalculate_frame(
+            &src.as_view().unwrap(),
+            Some(&reference.as_view().unwrap()),
+            &analysed.vectors.block_data,
+            None,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        (
+            output.analysis_data.width.get(),
+            output.analysis_data.height.get()
+        ),
+        (60, 60)
+    );
+    assert_eq!(
+        (
+            output.analysis_data.blk_x.get(),
+            output.analysis_data.blk_y.get()
+        ),
+        (14, 14)
+    );
+    let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+    decoded.update(&output.vectors.block_data).unwrap();
+    assert!(decoded.is_valid());
+    assert_eq!(decoded.get_block(0, 0).vector.sad, 640);
+    let mut wider_info = refined_info;
+    wider_info.resolution.width = 96;
+    let wider = Recalculate::new_with_visible_resolution(
+        wider_info,
+        refined_super,
+        analysed.analysis_data,
+        options,
+        Resolution {
+            width: 62,
+            height: 60,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            wider.analysis_data().blk_x.get(),
+            wider.analysis_data().blk_y.get()
+        ),
+        (15, 14)
+    );
+    for invalid in [
+        Resolution {
+            width: 56,
+            height: 60,
+        },
+        Resolution {
+            width: 60,
+            height: 56,
+        },
+        Resolution {
+            width: 0,
+            height: 60,
+        },
+        Resolution {
+            width: 61,
+            height: 60,
+        },
+    ] {
+        assert!(
+            Recalculate::new_with_visible_resolution(
+                refined_info,
+                refined_super,
+                analysed.analysis_data,
+                options,
+                invalid
+            )
+            .is_err(),
+            "{invalid:?}"
+        );
+    }
+    let mut bad = analysed.analysis_data;
+    bad.blk_x = NonZeroUsize::new(6).unwrap();
+    assert!(
+        Recalculate::new_with_visible_resolution(
+            refined_info,
+            refined_super,
+            bad,
+            options,
+            visible
+        )
+        .is_err()
+    );
+}
 
 fn yuv420p8_super_info() -> (VideoInfo, SuperClipInfo) {
     let format = VideoFormat {
