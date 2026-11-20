@@ -38,6 +38,8 @@ pub struct BlockFunctions {
 ///
 /// # Panics
 /// Panics if any of the block sizes are not supported by the respective functions.
+/// For 16x2 luma blocks, the SATD pointer instead panics when called; this size
+/// supports spatial SAD but not SATD.
 #[must_use]
 #[inline]
 pub fn select_block_functions<T: Pixel>(
@@ -50,6 +52,15 @@ pub fn select_block_functions<T: Pixel>(
         luma_sum: select_luma_sum::<T>(blk_size_x, blk_size_y),
         luma_sad: select_sad::<T>(blk_size_x, blk_size_y),
         chroma_sad: select_sad::<T>(chroma_blk_x, chroma_blk_y),
-        satd: select_satd::<T>(blk_size_x, blk_size_y),
+        // The filter constructors reject SATD for 16x2 before this pointer is used.
+        satd: if (blk_size_x.get(), blk_size_y.get()) == (16, 2) {
+            unavailable_16x2_satd
+        } else {
+            select_satd::<T>(blk_size_x, blk_size_y)
+        },
     }
+}
+
+fn unavailable_16x2_satd(_: *const u8, _: NonZeroUsize, _: *const u8, _: NonZeroUsize) -> u64 {
+    panic!("unsupported block size for SATD: 16x2")
 }

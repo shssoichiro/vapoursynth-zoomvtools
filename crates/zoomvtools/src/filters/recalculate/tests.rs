@@ -11,8 +11,167 @@ use crate::{
     },
     frame::{Frame, FramePlane},
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, SearchType, Subpel},
+    util::Pixel,
     video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
 };
+
+fn thin_block_frames<T: Pixel>(value: T, chroma: bool) -> Frame<T> {
+    let plane = |width, height| {
+        FramePlane::new(
+            vec![value; width * height].into_boxed_slice(),
+            NonZeroUsize::new(width).unwrap(),
+            NonZeroUsize::new(height).unwrap(),
+            NonZeroUsize::new(width).unwrap(),
+        )
+        .unwrap()
+    };
+    Frame::new([
+        Some(plane(48, 32)),
+        chroma.then(|| plane(24, 16)),
+        chroma.then(|| plane(24, 16)),
+    ])
+}
+
+fn check_thin_block_render<T: Pixel>(
+    info: VideoInfo,
+    super_info: SuperClipInfo,
+    src: &Frame<T>,
+    reference: &Frame<T>,
+    expected_sad: i64,
+) {
+    let options = AnalyseOptions {
+        blk_size_x: Some(16),
+        blk_size_y: Some(2),
+        levels: Some(1),
+        is_backward: true,
+        ..AnalyseOptions::default()
+    };
+    let analyse = Analyse::new(info, super_info, options).unwrap();
+    assert_eq!(analyse.reference_frame_number(2), Some(3));
+    let src = src.as_view().unwrap();
+    let reference = reference.as_view().unwrap();
+    let analysed = analyse
+        .analyse_frame(2, &src, Some(&reference), None, None)
+        .unwrap();
+    let mut decoded = FakeGroupOfPlanes::new(&analysed.analysis_data);
+    decoded.update(&analysed.vectors.block_data).unwrap();
+    assert!(decoded.is_valid());
+    assert_eq!(
+        (
+            analysed.analysis_data.blk_x.get(),
+            analysed.analysis_data.blk_y.get()
+        ),
+        (2, 8)
+    );
+    for i in 0..16 {
+        assert_eq!(decoded.get_block(0, i).vector.sad, expected_sad);
+    }
+
+    let recalculate = Recalculate::new(
+        info,
+        super_info,
+        analysed.analysis_data,
+        RecalculateOptions {
+            blk_size_x: Some(16),
+            blk_size_y: Some(2),
+            chroma: Some(info.format.color_family == ColorFamily::Yuv),
+            th_sad: Some(0),
+            ..RecalculateOptions::default()
+        },
+    )
+    .unwrap();
+    let output = recalculate
+        .recalculate_frame(
+            &src,
+            Some(&reference),
+            &analysed.vectors.block_data,
+            None,
+            None,
+        )
+        .unwrap();
+    let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+    decoded.update(&output.vectors.block_data).unwrap();
+    assert!(decoded.is_valid());
+    assert_eq!(
+        (
+            output.analysis_data.blk_x.get(),
+            output.analysis_data.blk_y.get()
+        ),
+        (2, 8)
+    );
+    for i in 0..16 {
+        assert_eq!(decoded.get_block(0, i).vector.sad, expected_sad);
+    }
+
+    for mode in [
+        DctMode::Satd,
+        DctMode::MixedSatdDct,
+        DctMode::AdaptiveSatdMixed,
+        DctMode::AdaptiveSatdDct,
+        DctMode::MixedSadEqSatdDct,
+        DctMode::AdaptiveSatdLuma,
+    ] {
+        let err = Analyse::new(
+            info,
+            super_info,
+            AnalyseOptions {
+                dct_mode: Some(mode),
+                ..options
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("16x2"));
+        let err = Recalculate::new(
+            info,
+            super_info,
+            analysed.analysis_data,
+            RecalculateOptions {
+                blk_size_x: Some(16),
+                blk_size_y: Some(2),
+                dct_mode: Some(mode),
+                ..RecalculateOptions::default()
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("16x2"));
+    }
+}
+
+#[test]
+fn thin_spatial_blocks_render_gray8_and_yuv420p10_and_reject_satd() {
+    let (mut info, mut super_info) = gray8_super_info();
+    info.resolution = Resolution {
+        width: 48,
+        height: 32,
+    };
+    info.num_frames = 5;
+    super_info.height = NonZeroUsize::new(16).unwrap();
+    super_info.hpad = 8;
+    super_info.vpad = 8;
+    super_info.pel = Subpel::Full;
+    super_info.levels = 1;
+    check_thin_block_render(
+        info,
+        super_info,
+        &thin_block_frames(100u8, false),
+        &thin_block_frames(90u8, false),
+        320,
+    );
+
+    info.format.color_family = ColorFamily::Yuv;
+    info.format.bits_per_sample = NonZeroU8::new(10).unwrap();
+    info.format.bytes_per_sample = NonZeroU8::new(2).unwrap();
+    info.format.sub_sampling_w = 1;
+    info.format.sub_sampling_h = 1;
+    super_info.mode_yuv = MVPlaneSet::YUVPLANES;
+    check_thin_block_render(
+        info,
+        super_info,
+        &thin_block_frames(400u16, true),
+        &thin_block_frames(360u16, true),
+        1920,
+    );
+}
 
 fn gray_frame(width: usize, height: usize, value: u8) -> Frame<u8> {
     let plane = FramePlane::new(
