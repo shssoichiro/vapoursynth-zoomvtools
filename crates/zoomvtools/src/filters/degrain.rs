@@ -893,7 +893,13 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         let mut dest_temp = vec![0u8; self.dest_temp_stride_bytes.get() * height_b.get()];
 
         for by in 0..blk_y {
-            let wby = ((by + blk_y - 3) / (blk_y - 2)) * 3;
+            let wby = if by == 0 {
+                0
+            } else if by == blk_y - 1 {
+                6
+            } else {
+                3
+            };
             let mut wbx = 0;
             let mut xx = 0;
             for bx in 0..blk_x {

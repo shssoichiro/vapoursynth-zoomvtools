@@ -372,6 +372,63 @@ fn compensate_render_frame_overlap_preserves_current_chroma_when_super_clip_is_y
     assert_eq!(v, [21u8; 64]);
 }
 
+fn assert_thin_overlap(width: usize, height: usize, expected: [u8; 6]) {
+    let data =
+        analysis_data_with_geometry(width, height, 8, 8, 4, 4, (width - 4) / 4, (height - 4) / 4);
+    let filter = Compensate::new(
+        gray8_info(width, height),
+        width + 2,
+        super_info_with_geometry(width, height, MVPlaneSet::YPLANE),
+        data,
+        compensate_options(SceneChangeBehavior::ReferenceFrame),
+    )
+    .unwrap();
+    let reference = vec![128u8; (width + 2) * (height + 2)];
+    let view = FrameView::new(
+        FramePlanes::new([Some(PlaneRef::new(&reference)), None, None]),
+        (NonZeroUsize::new(width + 2).unwrap(), None, None),
+    );
+    let mut output = vec![0u8; width * height];
+    filter
+        .render_frame(
+            &view,
+            Some(&view),
+            &mut FramePlanesMut::new([Some(&mut output), None, None]),
+            (NonZeroUsize::new(width).unwrap(), None, None),
+            &fake_vectors_for(&data, true, 0),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        [
+            0,
+            width - 1,
+            (height - 1) * width,
+            height * width - 1,
+            3 * width + 4,
+            4 * width + 3,
+        ]
+        .map(|index| *output.get(index).unwrap()),
+        expected,
+        "{width}x{height}"
+    );
+    if width == 12 && height == 12 {
+        assert!(output.iter().all(|&pixel| pixel == 128));
+    }
+}
+
+#[test]
+fn compensate_single_overlap_row_matches_r82() {
+    assert_thin_overlap(8, 8, [5, 128, 0, 5, 128, 118]);
+    assert_thin_overlap(12, 8, [128, 128, 5, 5, 128, 123]);
+}
+
+#[test]
+fn compensate_two_overlap_rows_match_r82() {
+    assert_thin_overlap(8, 12, [5, 128, 5, 128, 128, 123]);
+    assert_thin_overlap(12, 12, [128; 6]);
+}
+
 #[test]
 fn compensate_new_rejects_wrong_actual_super_width() {
     let Err(err) = Compensate::new(

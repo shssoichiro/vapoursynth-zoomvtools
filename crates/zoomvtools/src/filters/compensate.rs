@@ -793,7 +793,13 @@ impl Compensate {
         .expect("overlap windows must exist when overlap is active");
 
         for by in 0..blk_y.get() {
-            let wby = ((by + blk_y.get() - 3) / (blk_y.get() - 2)) * 3;
+            let wby = if by == 0 {
+                0
+            } else if by == blk_y.get() - 1 {
+                6
+            } else {
+                3
+            };
             let mut wbx = 0;
             let mut xx = 0;
 

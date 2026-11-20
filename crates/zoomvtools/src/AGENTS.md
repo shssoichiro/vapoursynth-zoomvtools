@@ -39,6 +39,9 @@
   vector inputs remain interleaved backward/forward pairs from nearest to furthest.
   `MVAnalysisData::scale_thscd_percent` provides opt-in native-SAD and percentage
   scene thresholds; `scale_thscd` preserves the legacy 0–256 convention.
+- Degrain and Compensate overlap rendering matches R82 on thin grids: a singleton
+  row uses the first vertical window, and a singleton column uses the last
+  horizontal window. Its tapered edges are intentional.
 - Finest level keeps requested `pel`; coarser levels are forced to full-pel. Preserve that assumption across real and fake hierarchies.
 - Geometry formulas are shared invariants. Width/height from block size plus overlap must stay consistent between `GroupOfPlanes::new` and `FakeGroupOfPlanes::new`.
 - Serialized vectors are cross-module ABI, not an internal cache. Header fields, validity flag, per-plane chunk sizes, and plane ordering must remain in lockstep.
