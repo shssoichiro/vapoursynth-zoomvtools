@@ -1,10 +1,13 @@
 #![allow(clippy::unwrap_used, reason = "allow in test files")]
+#![allow(clippy::indexing_slicing, reason = "allow in test files")]
 
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use crate::{
+    fake::group_of_planes::FakeGroupOfPlanes,
     filters::analyse::{Analyse, AnalyseOptions, SuperClipInfo},
     frame::{Frame, FramePlane},
+    mv::MotionVector,
     params::{DctMode, DivideMode, MVPlaneSet, MotionFlags, PenaltyScaling, SearchType, Subpel},
     video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
 };
@@ -188,6 +191,123 @@ fn analyse_frame_with_reference_returns_valid_vectors() {
 
     assert_eq!(output.analysis_data, analyse.analysis_data());
     assert!(output.vectors.validity);
+}
+
+#[test]
+fn generated_multilevel_vectors_decode_with_divided_and_normal_metadata() {
+    for divide in [DivideMode::None, DivideMode::Original] {
+        let (info, super_info) = yuv420p8_super_info();
+        let analyse = Analyse::new(
+            info,
+            super_info,
+            AnalyseOptions {
+                divide_extra: Some(divide),
+                ..AnalyseOptions::default()
+            },
+        )
+        .unwrap();
+        let frame = tiny_super_frame();
+        let view = frame.as_view().unwrap();
+        let output = analyse
+            .analyse_frame(1, &view, Some(&view), Some(false), Some(false))
+            .unwrap();
+        assert!(output.analysis_data.level_count > 1);
+        for data in [analyse.analysis_data(), output.analysis_data] {
+            let mut decoded = FakeGroupOfPlanes::new(&data);
+            decoded.update(&output.vectors.block_data).unwrap();
+            assert!(decoded.is_usable(0, 0));
+            for level in 0..data.level_count {
+                let vector = decoded.get_block(level, 0).vector;
+                assert_eq!((vector.x, vector.y, vector.sad), (0, 0, 0));
+            }
+        }
+    }
+}
+
+#[test]
+fn generated_boundary_fallback_decodes_for_both_divided_metadata_views() {
+    let (info, super_info) = yuv420p8_super_info();
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            divide_extra: Some(DivideMode::Original),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    let frame = tiny_super_frame();
+    let view = frame.as_view().unwrap();
+    let output = analyse.analyse_frame(0, &view, None, None, None).unwrap();
+    for data in [analyse.analysis_data(), output.analysis_data] {
+        let mut decoded = FakeGroupOfPlanes::new(&data);
+        decoded.update(&output.vectors.block_data).unwrap();
+        assert!(!decoded.is_usable(u64::MAX, u64::MAX));
+        for level in 0..data.level_count {
+            let vector = decoded.get_block(level, 0).vector;
+            assert_eq!((vector.x, vector.y), (0, 0));
+            assert!(vector.sad > 0);
+        }
+    }
+}
+
+#[test]
+fn incomplete_generated_vectors_invalidate_previously_decoded_data() {
+    let (info, super_info) = yuv420p8_super_info();
+    let analyse = Analyse::new(info, super_info, AnalyseOptions::default()).unwrap();
+    let frame = tiny_super_frame();
+    let view = frame.as_view().unwrap();
+    let output = analyse
+        .analyse_frame(1, &view, Some(&view), Some(false), Some(false))
+        .unwrap();
+    let data = &output.vectors.block_data;
+    let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+    for len in [0, 4, 7, 8, 9, 11, 12, data.len() - 1] {
+        decoded.update(data).unwrap();
+        assert!(decoded.is_usable(0, 0));
+        let mut incomplete = data[..len].to_vec();
+        if len >= 8 {
+            incomplete[..4].copy_from_slice(&(len as i32).to_le_bytes());
+        }
+        assert!(decoded.update(&incomplete).is_err(), "length {len}");
+        assert!(!decoded.is_usable(0, 0), "length {len}");
+    }
+    for size in [0i32, -1, 4] {
+        decoded.update(data).unwrap();
+        let mut invalid = data.to_vec();
+        invalid[8..12].copy_from_slice(&size.to_le_bytes());
+        assert!(decoded.update(&invalid).is_err(), "level size {size}");
+        assert!(!decoded.is_usable(0, 0), "level size {size}");
+    }
+}
+
+#[test]
+fn decoder_reads_signed_native_vector_fields_from_unaligned_levels() {
+    let (info, super_info) = yuv420p8_super_info();
+    let analyse = Analyse::new(info, super_info, AnalyseOptions::default()).unwrap();
+    let frame = tiny_super_frame();
+    let view = frame.as_view().unwrap();
+    let output = analyse
+        .analyse_frame(1, &view, Some(&view), Some(false), Some(false))
+        .unwrap();
+    let mut data = output.vectors.block_data.to_vec();
+    let expected = MotionVector {
+        x: -7,
+        y: 11,
+        sad: 123_456_789,
+    };
+    let mut offset = 8;
+    for _ in 0..output.analysis_data.level_count {
+        let size = i32::from_le_bytes(data[offset..offset + 4].try_into().unwrap()) as usize;
+        data[offset + 4..offset + 4 + size_of::<MotionVector>()].copy_from_slice(expected.bytes());
+        offset += size;
+    }
+    let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+    decoded.update(&data).unwrap();
+    for level in 0..output.analysis_data.level_count {
+        let vector = decoded.get_block(level, 0).vector;
+        assert_eq!((vector.x, vector.y, vector.sad), (-7, 11, 123_456_789));
+    }
 }
 
 #[test]

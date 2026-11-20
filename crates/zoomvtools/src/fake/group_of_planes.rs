@@ -1,18 +1,22 @@
+#[cfg(test)]
+mod tests;
+
 use std::num::NonZeroUsize;
 
-use anyhow::Result;
+use anyhow::{Context, Result, ensure};
 
 use crate::{
     analysis::MVAnalysisData,
     fake::{block_data::FakeBlockData, plane_of_blocks::FakePlaneOfBlocks},
+    mv::MotionVector,
     params::Subpel,
 };
 use semisafe::slice::get as semisafe_get;
+#[cfg(test)]
 use semisafe::slice::get_mut as semisafe_get_mut;
 
 /// Decoded motion-vector pyramid reconstructed from serialized analysis data.
 pub struct FakeGroupOfPlanes {
-    level_count: usize,
     validity: bool,
     planes: Vec<FakePlaneOfBlocks>,
 }
@@ -75,29 +79,54 @@ impl FakeGroupOfPlanes {
         }
 
         Self {
-            level_count: analysis_data.level_count,
             validity: false,
             planes,
         }
     }
 
     /// Updates the stored block vectors from a packed `MVTools_vectors` payload.
+    ///
+    /// Returns an error and invalidates the stored vectors if the payload is incomplete
+    /// or its declared sizes do not match the expected hierarchy.
     #[inline]
     pub fn update(&mut self, vectors_data: &[u8]) -> Result<()> {
-        self.validity = Self::get_validity(vectors_data)?;
+        self.validity = false;
+        let group_size = Self::read_size(vectors_data)?;
+        let data = vectors_data
+            .get(..group_size)
+            .context("truncated motion-vector group")?;
+        let validity = Self::get_validity(data)?;
 
-        let mut offset = 2 * size_of::<i32>();
-        for i in (0..self.level_count).rev() {
-            semisafe_get_mut(&mut self.planes, i)
-                .update(semisafe_get(vectors_data, (offset + size_of::<i32>())..));
-
-            let size = i32::from_le_bytes(
-                semisafe_get(semisafe_get(vectors_data, offset..), ..size_of::<i32>())
-                    .try_into()?,
+        // Validate the whole expected hierarchy before modifying any stored blocks.
+        let mut remaining = data
+            .get(2 * size_of::<i32>()..)
+            .context("truncated motion-vector group header")?;
+        for (level, plane) in self.planes.iter().enumerate().rev() {
+            let size = Self::read_size(remaining)?;
+            let expected = plane
+                .blk_count
+                .get()
+                .checked_mul(size_of::<MotionVector>())
+                .and_then(|n| n.checked_add(size_of::<i32>()))
+                .context("motion-vector level size overflow")?;
+            // Successful divide-extra output leaves the final level header zero.
+            // Accept it only when the complete expected level ends the group.
+            ensure!(
+                size == expected || (level == 0 && size == 0 && remaining.len() == expected),
+                "incorrect motion-vector level size"
             );
-            offset += size as usize;
+            remaining = remaining
+                .get(expected..)
+                .context("truncated motion-vector level")?;
         }
 
+        let mut remaining = semisafe_get(data, 2 * size_of::<i32>()..);
+        for plane in self.planes.iter_mut().rev() {
+            let size = size_of::<i32>() + plane.blk_count.get() * size_of::<MotionVector>();
+            plane.update(semisafe_get(remaining, size_of::<i32>()..size));
+            remaining = semisafe_get(remaining, size..);
+        }
+        self.validity = validity;
         Ok(())
     }
 
@@ -124,13 +153,20 @@ impl FakeGroupOfPlanes {
 
     fn get_validity(vectors_data: &[u8]) -> Result<bool> {
         let validity = i32::from_le_bytes(
-            semisafe_get(
-                semisafe_get(vectors_data, size_of::<i32>()..),
-                ..size_of::<i32>(),
-            )
-            .try_into()?,
+            vectors_data
+                .get(size_of::<i32>()..2 * size_of::<i32>())
+                .context("truncated motion-vector group header")?
+                .try_into()?,
         );
         Ok(validity > 0)
+    }
+
+    fn read_size(data: &[u8]) -> Result<usize> {
+        let bytes = data
+            .get(..size_of::<i32>())
+            .context("truncated motion-vector size")?;
+        let size = i32::from_le_bytes(bytes.try_into()?);
+        usize::try_from(size).context("negative motion-vector size")
     }
 
     /// Returns whether the stored vectors are valid and below the scene-change thresholds.

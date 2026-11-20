@@ -2,7 +2,6 @@ use std::num::NonZeroUsize;
 
 use crate::{fake::block_data::FakeBlockData, mv::MotionVector, params::Subpel};
 use semisafe::slice::get as semisafe_get;
-use semisafe::slice::get_mut as semisafe_get_mut;
 
 pub(crate) struct FakePlaneOfBlocks {
     /// width in number of blocks
@@ -62,18 +61,19 @@ impl FakePlaneOfBlocks {
     }
 
     pub(crate) fn update(&mut self, data: &[u8]) {
-        // SAFETY: we know the size and layout of the data
-        let blocks: &[MotionVector] = unsafe {
-            core::ptr::slice_from_raw_parts(
-                data as *const [u8] as *const MotionVector,
-                self.blk_count.get(),
-            )
-            .as_ref()
-        }
-        .expect("reference should be valid");
-
-        for i in 0..self.blk_count.get() {
-            semisafe_get_mut(&mut self.blocks, i).update(*semisafe_get(blocks, i));
+        // The writer stores repr(C) fields in native byte order, with no alignment guarantee.
+        for (block, bytes) in self
+            .blocks
+            .iter_mut()
+            .zip(data.chunks_exact(size_of::<MotionVector>()))
+        {
+            let (x, rest) = bytes.split_at(size_of::<i32>());
+            let (y, sad) = rest.split_at(size_of::<i32>());
+            block.update(MotionVector {
+                x: i32::from_ne_bytes(x.try_into().expect("validated vector width")),
+                y: i32::from_ne_bytes(y.try_into().expect("validated vector width")),
+                sad: i64::from_ne_bytes(sad.try_into().expect("validated vector width")),
+            });
         }
     }
 

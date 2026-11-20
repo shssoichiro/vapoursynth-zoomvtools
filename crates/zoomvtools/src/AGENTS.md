@@ -42,6 +42,10 @@
 - Finest level keeps requested `pel`; coarser levels are forced to full-pel. Preserve that assumption across real and fake hierarchies.
 - Geometry formulas are shared invariants. Width/height from block size plus overlap must stay consistent between `GroupOfPlanes::new` and `FakeGroupOfPlanes::new`.
 - Serialized vectors are cross-module ABI, not an internal cache. Header fields, validity flag, per-plane chunk sizes, and plane ordering must remain in lockstep.
+- Packed vector groups contain little-endian size/validity headers and native-endian
+  `repr(C)` vector records, which can be unaligned. Divide-extra appends a level;
+  successful search currently leaves that final level's size header zero, whereas
+  fallback writes its size. Decode that zero only for a complete final level.
 - Subsampling and padding propagate through multiple layers. If `x_ratio_uv`, `y_ratio_uv`, `hpad`, or `vpad` rules change, audit `analysis.rs`, `mv_*`, `group_of_planes.rs`, and `fake/` together.
 - Runtime kernel dispatch belongs in leaf modules. Source-root code should select/configure once via cpudetect, then reuse; do not add CPU-feature checks inside search loops.
 - Use `semisafe_get()` / `semisafe_get_mut()` in hot coordination code; keep `unsafe` local and justified.
