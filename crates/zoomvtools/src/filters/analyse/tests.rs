@@ -138,6 +138,69 @@ fn tiny_super_frame() -> Frame<u8> {
 }
 
 #[test]
+fn analyse_divides_single_block_row() {
+    let (mut info, mut super_info) = yuv420p8_super_info();
+    info.format.color_family = ColorFamily::Gray;
+    info.format.sub_sampling_w = 0;
+    info.format.sub_sampling_h = 0;
+    info.resolution = Resolution {
+        width: 64,
+        height: 40,
+    };
+    super_info.height = NonZeroUsize::new(8).unwrap();
+    super_info.pel = Subpel::Full;
+    super_info.mode_yuv = MVPlaneSet::YPLANE;
+    super_info.levels = 1;
+    let frame = |value: u8| {
+        let plane = FramePlane::new(
+            vec![value; 64 * 40].into_boxed_slice(),
+            NonZeroUsize::new(64).unwrap(),
+            NonZeroUsize::new(40).unwrap(),
+            NonZeroUsize::new(64).unwrap(),
+        )
+        .unwrap();
+        Frame::new([Some(plane), None, None])
+    };
+    let src = frame(100);
+    let reference = frame(90);
+    for divide in [DivideMode::Original, DivideMode::Median] {
+        let analyse = Analyse::new(
+            info,
+            super_info,
+            AnalyseOptions {
+                levels: Some(1),
+                divide_extra: Some(divide),
+                ..AnalyseOptions::default()
+            },
+        )
+        .unwrap();
+        let output = analyse
+            .analyse_frame(
+                1,
+                &src.as_view().unwrap(),
+                Some(&reference.as_view().unwrap()),
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                output.analysis_data.blk_x.get(),
+                output.analysis_data.blk_y.get()
+            ),
+            (8, 2)
+        );
+        let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+        decoded.update(&output.vectors.block_data).unwrap();
+        assert!(decoded.is_valid());
+        for i in 0..16 {
+            let vector = decoded.get_block(0, i).vector;
+            assert_eq!((vector.x, vector.y, vector.sad), (0, 0, 160));
+        }
+    }
+}
+
+#[test]
 fn single_level_analysis_renders_and_decodes_with_large_padding() {
     let (mut info, mut super_info) = yuv420p8_super_info();
     info.format.color_family = ColorFamily::Gray;

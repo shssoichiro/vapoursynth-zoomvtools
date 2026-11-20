@@ -26,6 +26,75 @@ fn gray_frame(width: usize, height: usize, value: u8) -> Frame<u8> {
 }
 
 #[test]
+fn recalculate_divides_single_block_row() {
+    let (mut info, mut super_info) = gray8_super_info();
+    info.resolution = Resolution {
+        width: 64,
+        height: 40,
+    };
+    super_info.height = NonZeroUsize::new(8).unwrap();
+    super_info.pel = Subpel::Full;
+    super_info.levels = 1;
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            levels: Some(1),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    let src = gray_frame(64, 40, 100);
+    let reference = gray_frame(64, 40, 90);
+    let analysed = analyse
+        .analyse_frame(
+            1,
+            &src.as_view().unwrap(),
+            Some(&reference.as_view().unwrap()),
+            None,
+            None,
+        )
+        .unwrap();
+    for divide in [DivideMode::Original, DivideMode::Median] {
+        let recalculate = Recalculate::new(
+            info,
+            super_info,
+            analysed.analysis_data,
+            RecalculateOptions {
+                chroma: Some(false),
+                divide_extra: Some(divide),
+                th_sad: Some(0),
+                ..RecalculateOptions::default()
+            },
+        )
+        .unwrap();
+        let output = recalculate
+            .recalculate_frame(
+                &src.as_view().unwrap(),
+                Some(&reference.as_view().unwrap()),
+                &analysed.vectors.block_data,
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                output.analysis_data.blk_x.get(),
+                output.analysis_data.blk_y.get()
+            ),
+            (8, 2)
+        );
+        let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+        decoded.update(&output.vectors.block_data).unwrap();
+        assert!(decoded.is_valid());
+        for i in 0..16 {
+            let vector = decoded.get_block(0, i).vector;
+            assert_eq!((vector.x, vector.y, vector.sad), (0, 0, 160));
+        }
+    }
+}
+
+#[test]
 fn recalculate_same_visible_raster_uses_new_extent_and_old_predictors() {
     let (mut info, mut super_info) = gray8_super_info();
     info.resolution = Resolution {

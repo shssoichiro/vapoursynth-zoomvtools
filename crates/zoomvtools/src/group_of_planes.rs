@@ -388,6 +388,9 @@ impl<T: Pixel> GroupOfPlanes<T> {
         for bx in 0..blk_x {
             extra_divide_block_data(out, in_idx, out_idx, bx, blk_x);
         }
+        if blk_y == 1 {
+            return;
+        }
 
         out_idx += blk_x * 4 * MV_SIZE;
         in_idx += blk_x * MV_SIZE;
@@ -448,6 +451,8 @@ impl<T: Pixel> GroupOfPlanes<T> {
         }
 
         // bottom blocks
+        #[cfg(test)]
+        debug_assert!(blk_y > 1, "single block row already produced both subrows");
         for bx in 0..blk_x {
             extra_divide_block_data(out, in_idx, out_idx, bx, blk_x);
         }
