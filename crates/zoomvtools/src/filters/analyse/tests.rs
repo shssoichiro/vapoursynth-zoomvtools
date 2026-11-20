@@ -225,6 +225,109 @@ fn generated_multilevel_vectors_decode_with_divided_and_normal_metadata() {
 }
 
 #[test]
+fn overlapping_divided_vectors_decode_using_declared_level_sizes() {
+    let (info, super_info) = yuv420p8_super_info();
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            overlap_x: Some(4),
+            overlap_y: Some(4),
+            divide_extra: Some(DivideMode::Original),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    let frame = tiny_super_frame();
+    let view = frame.as_view().unwrap();
+    let output = analyse
+        .analyse_frame(1, &view, Some(&view), Some(false), Some(false))
+        .unwrap();
+    let normal = analyse.analysis_data();
+    assert_eq!((normal.blk_x.get(), normal.blk_y.get()), (159, 119));
+
+    // Distinct valid records ensure a too-short skip cannot silently read the wrong level.
+    let mut payload = output.vectors.block_data.to_vec();
+    let mut offset = 8;
+    for _ in 0..normal.level_count {
+        offset += i32::from_le_bytes(payload[offset..offset + 4].try_into().unwrap()) as usize;
+    }
+    let marker = MotionVector {
+        x: -3,
+        y: 5,
+        sad: 123,
+    };
+    payload[offset + 4..offset + 4 + size_of::<MotionVector>()].copy_from_slice(marker.bytes());
+
+    let mut nondivided = FakeGroupOfPlanes::new(&normal);
+    nondivided.update(&payload).unwrap();
+    assert!(nondivided.is_usable(0, 0));
+    let normal_vector = nondivided.get_block(0, 0).vector;
+    assert_eq!(
+        (normal_vector.x, normal_vector.y, normal_vector.sad),
+        (0, 0, 0)
+    );
+
+    let mut divided = FakeGroupOfPlanes::new(&output.analysis_data);
+    divided.update(&payload).unwrap();
+    assert!(divided.is_valid());
+    let first = divided.get_block(0, 0).vector;
+    let second = divided.get_block(0, 1).vector;
+    assert_eq!((first.x, first.y, first.sad), (-3, 5, 123));
+    assert_eq!((second.x, second.y, second.sad), (0, 0, 0));
+}
+
+#[test]
+fn small_overlapping_divided_vectors_decode_when_coarse_grid_rounds_to_zero() {
+    let (mut info, mut super_info) = yuv420p8_super_info();
+    info.format.color_family = ColorFamily::Gray;
+    info.format.sub_sampling_w = 0;
+    info.format.sub_sampling_h = 0;
+    info.resolution = Resolution {
+        width: 96,
+        height: 512,
+    };
+    super_info.height = NonZeroUsize::new(64).unwrap();
+    super_info.pel = Subpel::Full;
+    super_info.mode_yuv = MVPlaneSet::YPLANE;
+    super_info.levels = 3;
+    let analyse = Analyse::new(
+        info,
+        super_info,
+        AnalyseOptions {
+            blk_size_x: Some(16),
+            blk_size_y: Some(16),
+            overlap_x: Some(8),
+            overlap_y: Some(8),
+            levels: Some(3),
+            divide_extra: Some(DivideMode::Original),
+            ..AnalyseOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(analyse.analysis_data().blk_x.get(), 7);
+    assert_eq!(analyse.analysis_data().level_count, 3);
+    let plane = FramePlane::new(
+        vec![0u8; 96 * 512].into_boxed_slice(),
+        NonZeroUsize::new(96).unwrap(),
+        NonZeroUsize::new(512).unwrap(),
+        NonZeroUsize::new(96).unwrap(),
+    )
+    .unwrap();
+    let frame = Frame::new([Some(plane), None, None]);
+    let view = frame.as_view().unwrap();
+    let output = analyse
+        .analyse_frame(1, &view, Some(&view), Some(false), Some(false))
+        .unwrap();
+    let mut decoded = FakeGroupOfPlanes::new(&output.analysis_data);
+    decoded.update(&output.vectors.block_data).unwrap();
+    assert!(decoded.is_usable(0, 0));
+    assert_eq!(decoded.plane(3).blk_x.get(), 1);
+    let vector = decoded.get_block(0, 0).vector;
+    assert_eq!((vector.x, vector.y, vector.sad), (0, 0, 0));
+}
+
+#[test]
 fn generated_boundary_fallback_decodes_for_both_divided_metadata_views() {
     let (info, super_info) = yuv420p8_super_info();
     let analyse = Analyse::new(
@@ -272,7 +375,10 @@ fn incomplete_generated_vectors_invalidate_previously_decoded_data() {
         assert!(decoded.update(&incomplete).is_err(), "length {len}");
         assert!(!decoded.is_usable(0, 0), "length {len}");
     }
-    for size in [0i32, -1, 4] {
+    let first_size = i32::from_le_bytes(data[8..12].try_into().unwrap());
+    let oversized =
+        ((data.len() / size_of::<MotionVector>() + 1) * size_of::<MotionVector>() + 4) as i32;
+    for size in [0i32, -1, 4, first_size + 1, oversized] {
         decoded.update(data).unwrap();
         let mut invalid = data.to_vec();
         invalid[8..12].copy_from_slice(&size.to_le_bytes());

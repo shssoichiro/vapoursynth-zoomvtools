@@ -46,6 +46,8 @@
   `repr(C)` vector records, which can be unaligned. Divide-extra appends a level;
   successful search currently leaves that final level's size header zero, whereas
   fallback writes its size. Decode that zero only for a complete final level.
+  With overlap, divided metadata may describe fewer coarse blocks than the writer;
+  decode its expected prefix but advance by the validated declared chunk size.
 - Subsampling and padding propagate through multiple layers. If `x_ratio_uv`, `y_ratio_uv`, `hpad`, or `vpad` rules change, audit `analysis.rs`, `mv_*`, `group_of_planes.rs`, and `fake/` together.
 - Runtime kernel dispatch belongs in leaf modules. Source-root code should select/configure once via cpudetect, then reuse; do not add CPU-feature checks inside search loops.
 - Use `semisafe_get()` / `semisafe_get_mut()` in hot coordination code; keep `unsafe` local and justified.

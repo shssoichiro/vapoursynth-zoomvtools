@@ -28,18 +28,26 @@ impl FakeGroupOfPlanes {
     pub fn new(analysis_data: &MVAnalysisData) -> Self {
         let blk_x1 = analysis_data.blk_x;
         let blk_y1 = analysis_data.blk_y;
-        // SAFETY: overlap cannot be gte block size
-        let width_b = unsafe {
-            NonZeroUsize::new_unchecked(analysis_data.blk_size_x.get() - analysis_data.overlap_x)
-                .saturating_mul(blk_x1)
-                .saturating_add(analysis_data.overlap_x)
-        };
-        // SAFETY: overlap cannot be gte block size
-        let height_b = unsafe {
-            NonZeroUsize::new_unchecked(analysis_data.blk_size_y.get() - analysis_data.overlap_y)
-                .saturating_mul(blk_y1)
-                .saturating_add(analysis_data.overlap_y)
-        };
+        let step_x = NonZeroUsize::new(
+            analysis_data
+                .blk_size_x
+                .get()
+                .saturating_sub(analysis_data.overlap_x),
+        )
+        .unwrap_or(NonZeroUsize::MIN);
+        let step_y = NonZeroUsize::new(
+            analysis_data
+                .blk_size_y
+                .get()
+                .saturating_sub(analysis_data.overlap_y),
+        )
+        .unwrap_or(NonZeroUsize::MIN);
+        let width_b = step_x
+            .saturating_mul(blk_x1)
+            .saturating_add(analysis_data.overlap_x);
+        let height_b = step_y
+            .saturating_mul(blk_y1)
+            .saturating_add(analysis_data.overlap_y);
 
         let mut planes = Vec::with_capacity(analysis_data.level_count);
         planes.push(FakePlaneOfBlocks::new(
@@ -53,20 +61,25 @@ impl FakeGroupOfPlanes {
         ));
 
         for i in 1..analysis_data.level_count {
-            // SAFETY: overlap cannot be gte scaled block size
-            let blk_x1 = unsafe {
-                NonZeroUsize::new_unchecked(
-                    ((width_b.get() >> i) - analysis_data.overlap_x)
-                        / (analysis_data.blk_size_x.get() - analysis_data.overlap_x),
-                )
-            };
-            // SAFETY: overlap cannot be gte scaled block size
-            let blk_y1 = unsafe {
-                NonZeroUsize::new_unchecked(
-                    ((height_b.get() >> i) - analysis_data.overlap_y)
-                        / (analysis_data.blk_size_y.get() - analysis_data.overlap_y),
-                )
-            };
+            // Divided metadata can round a valid producer's coarsest grid to zero.
+            let blk_x1 = NonZeroUsize::new(
+                width_b
+                    .get()
+                    .checked_shr(i as u32)
+                    .unwrap_or(0)
+                    .saturating_sub(analysis_data.overlap_x)
+                    / step_x.get(),
+            )
+            .unwrap_or(NonZeroUsize::MIN);
+            let blk_y1 = NonZeroUsize::new(
+                height_b
+                    .get()
+                    .checked_shr(i as u32)
+                    .unwrap_or(0)
+                    .saturating_sub(analysis_data.overlap_y)
+                    / step_y.get(),
+            )
+            .unwrap_or(NonZeroUsize::MIN);
             planes.push(FakePlaneOfBlocks::new(
                 analysis_data.blk_size_x,
                 analysis_data.blk_size_y,
@@ -101,8 +114,9 @@ impl FakeGroupOfPlanes {
         let mut remaining = data
             .get(2 * size_of::<i32>()..)
             .context("truncated motion-vector group header")?;
+        let mut chunks = Vec::with_capacity(self.planes.len());
         for (level, plane) in self.planes.iter().enumerate().rev() {
-            let size = Self::read_size(remaining)?;
+            let declared = Self::read_size(remaining)?;
             let expected = plane
                 .blk_count
                 .get()
@@ -111,20 +125,31 @@ impl FakeGroupOfPlanes {
                 .context("motion-vector level size overflow")?;
             // Successful divide-extra output leaves the final level header zero.
             // Accept it only when the complete expected level ends the group.
+            let size = if level == 0 && declared == 0 && remaining.len() == expected {
+                expected
+            } else {
+                declared
+            };
+            ensure!(size >= expected, "incorrect motion-vector level size");
             ensure!(
-                size == expected || (level == 0 && size == 0 && remaining.len() == expected),
-                "incorrect motion-vector level size"
+                (size - size_of::<i32>()).is_multiple_of(size_of::<MotionVector>()),
+                "misaligned motion-vector level size"
+            );
+            let chunk = remaining
+                .get(..size)
+                .context("truncated motion-vector level")?;
+            chunks.push(
+                chunk
+                    .get(size_of::<i32>()..expected)
+                    .context("truncated motion-vector level")?,
             );
             remaining = remaining
-                .get(expected..)
+                .get(size..)
                 .context("truncated motion-vector level")?;
         }
 
-        let mut remaining = semisafe_get(data, 2 * size_of::<i32>()..);
-        for plane in self.planes.iter_mut().rev() {
-            let size = size_of::<i32>() + plane.blk_count.get() * size_of::<MotionVector>();
-            plane.update(semisafe_get(remaining, size_of::<i32>()..size));
-            remaining = semisafe_get(remaining, size..);
+        for (plane, chunk) in self.planes.iter_mut().rev().zip(chunks) {
+            plane.update(chunk);
         }
         self.validity = validity;
         Ok(())
