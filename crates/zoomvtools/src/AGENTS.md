@@ -39,6 +39,9 @@
   vector inputs remain interleaved backward/forward pairs from nearest to furthest.
   `MVAnalysisData::scale_thscd_percent` provides opt-in native-SAD and percentage
   scene thresholds; `scale_thscd` preserves the legacy 0–256 convention.
+- `FlowBlur::new_with_padded_vectors` uses extent-aware Q14 signed expansion and
+  requires complete padded pel rasters; `FlowBlur::new` keeps legacy resizing and
+  rejects singleton block axes instead of entering its two-tap resizer.
 - Degrain and Compensate overlap rendering matches R82 on thin grids: a singleton
   row uses the first vertical window, and a singleton column uses the last
   horizontal window. Its tapered edges are intentional.

@@ -39,8 +39,24 @@ pub struct FlowBlur {
     v_padding_uv: usize,
     vector_pitch_y: NonZeroUsize,
     vector_pitch_uv: Option<NonZeroUsize>,
-    upsizer: SimpleResize,
-    upsizer_uv: Option<SimpleResize>,
+    upsizer: VectorResize,
+    upsizer_uv: Option<VectorResize>,
+}
+
+enum VectorResize {
+    Legacy(SimpleResize),
+    Padded(Q14Resize),
+}
+
+struct Q14Resize {
+    bx: usize,
+    by: usize,
+    x: Vec<(usize, usize, i32)>,
+    y: Vec<(usize, usize, i32)>,
+    horizontal_first: bool,
+    hpad: usize,
+    vpad: usize,
+    pel: usize,
 }
 
 #[derive(Debug)]
@@ -60,6 +76,31 @@ impl FlowBlur {
         backward_data: MVAnalysisData,
         forward_data: MVAnalysisData,
         options: FlowBlurOptions,
+    ) -> Result<Self> {
+        Self::build(info, backward_data, forward_data, options, false)
+    }
+
+    /// Builds a flow blur using Q14 vector expansion and padded-reference bounds.
+    ///
+    /// The reference must contain the full padded pel raster for each plane.
+    ///
+    /// # Errors
+    /// Returns an error for incompatible metadata, invalid geometry or options.
+    pub fn new_with_padded_vectors(
+        info: VideoInfo,
+        backward_data: MVAnalysisData,
+        forward_data: MVAnalysisData,
+        options: FlowBlurOptions,
+    ) -> Result<Self> {
+        Self::build(info, backward_data, forward_data, options, true)
+    }
+
+    fn build(
+        info: VideoInfo,
+        backward_data: MVAnalysisData,
+        forward_data: MVAnalysisData,
+        options: FlowBlurOptions,
+        padded: bool,
     ) -> Result<Self> {
         ensure!(
             (0.0..=200.0).contains(&options.blur),
@@ -106,23 +147,103 @@ impl FlowBlur {
             "FlowBlur: input clip subsampling does not match vector metadata."
         );
 
+        if !padded {
+            ensure!(
+                backward_data.blk_x.get() > 1 && backward_data.blk_y.get() > 1,
+                "FlowBlur: legacy resize requires at least two blocks per axis."
+            );
+        }
         let include_chroma = format.color_family == ColorFamily::Yuv;
         let x_ratio_uv = NonZeroUsize::from(backward_data.x_ratio_uv);
         let y_ratio_uv = NonZeroUsize::from(backward_data.y_ratio_uv);
+        let extent = if padded {
+            ensure!(
+                backward_data.blk_size_x == forward_data.blk_size_x
+                    && backward_data.blk_size_y == forward_data.blk_size_y
+                    && backward_data.overlap_x == forward_data.overlap_x
+                    && backward_data.overlap_y == forward_data.overlap_y,
+                "FlowBlur: mvbw and mvfw must use matching block geometry."
+            );
+            let extent =
+                |size: usize, overlap: usize, blocks: usize, visible: usize| -> Result<usize> {
+                    let step = size
+                        .checked_sub(overlap)
+                        .filter(|&n| n > 0)
+                        .ok_or_else(|| anyhow!("FlowBlur: invalid block overlap"))?;
+                    let extent = blocks
+                        .checked_mul(step)
+                        .and_then(|n| n.checked_add(overlap))
+                        .filter(|&n| i32::try_from(n).is_ok())
+                        .ok_or_else(|| anyhow!("FlowBlur: block extent overflow"))?;
+                    ensure!(
+                        blocks <= visible
+                            && visible.saturating_sub(extent) < step.saturating_add(size),
+                        "FlowBlur: invalid block extent"
+                    );
+                    Ok(extent)
+                };
+            let ex = extent(
+                backward_data.blk_size_x.get(),
+                backward_data.overlap_x,
+                backward_data.blk_x.get(),
+                backward_data.width.get(),
+            )?;
+            let ey = extent(
+                backward_data.blk_size_y.get(),
+                backward_data.overlap_y,
+                backward_data.blk_y.get(),
+                backward_data.height.get(),
+            )?;
+            if include_chroma {
+                ensure!(
+                    [backward_data.width.get(), backward_data.h_padding, ex]
+                        .iter()
+                        .all(|n| n % x_ratio_uv.get() == 0)
+                        && [backward_data.height.get(), backward_data.v_padding, ey]
+                            .iter()
+                            .all(|n| n % y_ratio_uv.get() == 0),
+                    "FlowBlur: chroma geometry is not aligned."
+                );
+            }
+            Some((ex, ey))
+        } else {
+            None
+        };
+        let make_resize = |width: NonZeroUsize,
+                           height: NonZeroUsize,
+                           xr: usize,
+                           yr: usize|
+         -> Result<VectorResize> {
+            if let Some((ex, ey)) = extent {
+                Ok(VectorResize::Padded(Q14Resize::new(
+                    backward_data.blk_x.get(),
+                    backward_data.blk_y.get(),
+                    width.get(),
+                    height.get(),
+                    ex / xr,
+                    ey / yr,
+                    backward_data.h_padding / xr,
+                    backward_data.v_padding / yr,
+                    backward_data.pel as usize,
+                )?))
+            } else {
+                Ok(VectorResize::Legacy(SimpleResize::new(
+                    width,
+                    height,
+                    backward_data.blk_x,
+                    backward_data.blk_y,
+                    width,
+                    height,
+                    backward_data.pel,
+                )))
+            }
+        };
         let (width_uv, height_uv, vector_pitch_uv, upsizer_uv) = if include_chroma {
             let width_uv = NonZeroUsize::new(backward_data.width.get() / x_ratio_uv.get())
                 .ok_or_else(|| anyhow!("FlowBlur: wrong source or super clip frame size."))?;
             let height_uv = NonZeroUsize::new(backward_data.height.get() / y_ratio_uv.get())
                 .ok_or_else(|| anyhow!("FlowBlur: wrong source or super clip frame size."))?;
-            let upsizer_uv = SimpleResize::new(
-                width_uv,
-                height_uv,
-                backward_data.blk_x,
-                backward_data.blk_y,
-                width_uv,
-                height_uv,
-                backward_data.pel,
-            );
+            let upsizer_uv = make_resize(width_uv, height_uv, x_ratio_uv.get(), y_ratio_uv.get())?;
             (
                 Some(width_uv),
                 Some(height_uv),
@@ -133,15 +254,7 @@ impl FlowBlur {
             (None, None, None, None)
         };
 
-        let upsizer = SimpleResize::new(
-            backward_data.width,
-            backward_data.height,
-            backward_data.blk_x,
-            backward_data.blk_y,
-            backward_data.width,
-            backward_data.height,
-            backward_data.pel,
-        );
+        let upsizer = make_resize(backward_data.width, backward_data.height, 1, 1)?;
         Ok(Self {
             backward_data,
             forward_data,
@@ -185,15 +298,75 @@ impl FlowBlur {
         backward: &FakeGroupOfPlanes,
         forward: &FakeGroupOfPlanes,
     ) -> Result<()> {
+        let padded = matches!(self.upsizer, VectorResize::Padded(_));
+        if padded {
+            for fake in [backward, forward] {
+                let plane = fake.plane(0);
+                ensure!(
+                    plane.blk_x == self.backward_data.blk_x
+                        && plane.blk_y == self.backward_data.blk_y
+                        && plane.blk_size_x == self.backward_data.blk_size_x
+                        && plane.blk_size_y == self.backward_data.blk_size_y
+                        && plane.overlap_x == self.backward_data.overlap_x
+                        && plane.overlap_y == self.backward_data.overlap_y
+                        && plane.pel == self.backward_data.pel
+                        && plane.blocks.len()
+                            >= self.backward_data.blk_x.get() * self.backward_data.blk_y.get(),
+                    "FlowBlur: vector grid does not match configuration"
+                );
+            }
+            for plane in 0..if self.width_uv.is_some() { 3 } else { 1 } {
+                let (width, height, hpad, vpad) = if plane == 0 {
+                    (
+                        self.backward_data.width.get(),
+                        self.backward_data.height.get(),
+                        self.backward_data.h_padding,
+                        self.backward_data.v_padding,
+                    )
+                } else {
+                    (
+                        self.width_uv.expect("chroma width").get(),
+                        self.height_uv.expect("chroma height").get(),
+                        self.h_padding_uv,
+                        self.v_padding_uv,
+                    )
+                };
+                let pel = self.backward_data.pel as usize;
+                let row = (width + 2 * hpad) * pel;
+                let rows = (height + 2 * vpad) * pel;
+                let ref_stride = reference.pitch_for_plane(plane)?.get();
+                let dst_stride = pitch_for_plane(output_pitch, plane)?.get();
+                let span = |stride: usize, height: usize, width: usize| {
+                    stride
+                        .checked_mul(height - 1)
+                        .and_then(|n| n.checked_add(width))
+                        .filter(|&n| isize::try_from(n).is_ok())
+                };
+                ensure!(
+                    ref_stride >= row
+                        && span(ref_stride, rows, row)
+                            .is_some_and(|n| n <= reference.plane(plane).map_or(0, |p| p.len())),
+                    "FlowBlur: invalid padded reference span"
+                );
+                ensure!(
+                    dst_stride >= width
+                        && span(dst_stride, height, width)
+                            .is_some_and(|n| n <= output.plane(plane).map_or(0, |p| p.len())),
+                    "FlowBlur: invalid output span"
+                );
+            }
+        }
         let (vx_small_y_b, vy_small_y_b) = make_vector_small_masks(
             backward,
             self.backward_data.blk_x.get(),
             self.backward_data.blk_y.get(),
+            padded,
         );
         let (vx_small_y_f, vy_small_y_f) = make_vector_small_masks(
             forward,
             self.forward_data.blk_x.get(),
             self.forward_data.blk_y.get(),
+            padded,
         );
         let vectors_y_b = resize_vector_pair(
             &self.upsizer,
@@ -391,6 +564,7 @@ fn make_vector_small_masks(
     fake_gop: &FakeGroupOfPlanes,
     blk_x: usize,
     blk_y: usize,
+    padded: bool,
 ) -> (Vec<i16>, Vec<i16>) {
     let mut vx = vec![0; blk_x * blk_y];
     let mut vy = vec![0; blk_x * blk_y];
@@ -398,8 +572,15 @@ fn make_vector_small_masks(
     for by in 0..blk_y {
         for bx in 0..blk_x {
             let block = fake_gop.get_block(0, bx + by * blk_x);
-            *semisafe_get_mut(&mut vx, bx + by * blk_x) = block.vector.x as i16;
-            *semisafe_get_mut(&mut vy, bx + by * blk_x) = block.vector.y as i16;
+            let convert = |v: i32| {
+                if padded {
+                    v.clamp(i16::MIN as i32, i16::MAX as i32) as i16
+                } else {
+                    v as i16
+                }
+            };
+            *semisafe_get_mut(&mut vx, bx + by * blk_x) = convert(block.vector.x);
+            *semisafe_get_mut(&mut vy, bx + by * blk_x) = convert(block.vector.y);
         }
     }
 
@@ -414,15 +595,158 @@ fn vector_small_mask_y_to_uv(v_small_y: &[i16], ratio_uv: usize) -> Vec<i16> {
 }
 
 fn resize_vector_pair(
-    upsizer: &SimpleResize,
+    upsizer: &VectorResize,
     blk_stride: NonZeroUsize,
     vec_pitch: NonZeroUsize,
     vx_small: &[i16],
     vy_small: &[i16],
 ) -> ResizedVectorPair {
-    let vx_full = upsizer.resize_i16_to_vec(vec_pitch, vx_small, blk_stride, true);
-    let vy_full = upsizer.resize_i16_to_vec(vec_pitch, vy_small, blk_stride, false);
+    let (vx_full, vy_full) = match upsizer {
+        VectorResize::Legacy(resize) => (
+            resize.resize_i16_to_vec(vec_pitch, vx_small, blk_stride, true),
+            resize.resize_i16_to_vec(vec_pitch, vy_small, blk_stride, false),
+        ),
+        VectorResize::Padded(resize) => {
+            let mut vx = resize.resize(vx_small);
+            let mut vy = resize.resize(vy_small);
+            let width = resize.x.len();
+            let height = resize.y.len();
+            for y in 0..height {
+                for x in 0..width {
+                    let idx = y * width + x;
+                    let min_x = -(((x + resize.hpad) * resize.pel) as i32);
+                    let max_x = ((width + resize.hpad - x) * resize.pel - 1) as i32;
+                    let min_y = -(((y + resize.vpad) * resize.pel) as i32);
+                    let max_y = ((height + resize.vpad - y) * resize.pel - 1) as i32;
+                    let a = semisafe_get_mut(&mut vx, idx);
+                    *a = i32::from(*a).clamp(min_x, max_x) as i16;
+                    let b = semisafe_get_mut(&mut vy, idx);
+                    *b = i32::from(*b).clamp(min_y, max_y) as i16;
+                }
+            }
+            (vx, vy)
+        }
+    };
     ResizedVectorPair { vx_full, vy_full }
+}
+
+impl Q14Resize {
+    fn new(
+        bx: usize,
+        by: usize,
+        width: usize,
+        height: usize,
+        extent_x: usize,
+        extent_y: usize,
+        hpad: usize,
+        vpad: usize,
+        pel: usize,
+    ) -> Result<Self> {
+        ensure!(
+            extent_x > 0
+                && extent_y > 0
+                && width
+                    .checked_mul(height)
+                    .is_some_and(|n| n <= isize::MAX as usize / 8)
+                && width.checked_mul(by).is_some()
+                && bx.checked_mul(height).is_some()
+                && bx.checked_mul(by).is_some()
+                && width
+                    .checked_add(hpad)
+                    .and_then(|n| n.checked_add(hpad))
+                    .and_then(|n| n.checked_mul(pel))
+                    .is_some_and(|n| i32::try_from(n).is_ok())
+                && height
+                    .checked_add(vpad)
+                    .and_then(|n| n.checked_add(vpad))
+                    .and_then(|n| n.checked_mul(pel))
+                    .is_some_and(|n| i32::try_from(n).is_ok()),
+            "FlowBlur: invalid padded geometry"
+        );
+        let xs = extent_x as f64 / bx as f64;
+        let ys = extent_y as f64 / by as f64;
+        // COMPAT: Keep resize2's cost expression unfused for pass-order decisions.
+        #[allow(clippy::suboptimal_flops)]
+        let horizontal_first =
+            2.0 * xs.max(1.0) + xs * ys.max(1.0) < ys.max(1.0) + 2.0 * ys * xs.max(1.0);
+        Ok(Self {
+            bx,
+            by,
+            x: Self::axis(width, extent_x, bx),
+            y: Self::axis(height, extent_y, by),
+            horizontal_first,
+            hpad,
+            vpad,
+            pel,
+        })
+    }
+
+    fn axis(size: usize, extent: usize, blocks: usize) -> Vec<(usize, usize, i32)> {
+        (0..size)
+            .map(|p| {
+                let pos = ((p.min(extent - 1) as f64 + 0.5) * blocks as f64 / extent as f64 - 0.5)
+                    .clamp(0.0, (blocks - 1) as f64);
+                let lo = pos.floor() as usize;
+                (
+                    lo,
+                    (lo + 1).min(blocks - 1),
+                    ((pos - lo as f64) * 16384.0).round_ties_even() as i32,
+                )
+            })
+            .collect()
+    }
+    const fn blend(a: i32, b: i32, weight: i32) -> i32 {
+        (a * (16384 - weight) + b * weight + 8192) >> 14
+    }
+    fn resize(&self, src: &[i16]) -> Vec<i16> {
+        let (bx, by) = (self.bx, self.by);
+        let (x, y) = (&self.x, &self.y);
+        let (width, height) = (x.len(), y.len());
+        let blend = Self::blend;
+        let mut out = vec![0; width * height];
+        if self.horizontal_first {
+            let mut tmp = vec![0; width * by];
+            for row in 0..by {
+                for (col, &(lo, hi, weight)) in x.iter().enumerate() {
+                    *semisafe_get_mut(&mut tmp, row * width + col) = blend(
+                        i32::from(*semisafe_get(src, row * bx + lo)),
+                        i32::from(*semisafe_get(src, row * bx + hi)),
+                        weight,
+                    );
+                }
+            }
+            for (row, &(lo, hi, weight)) in y.iter().enumerate() {
+                for col in 0..width {
+                    *semisafe_get_mut(&mut out, row * width + col) = blend(
+                        *semisafe_get(&tmp, lo * width + col),
+                        *semisafe_get(&tmp, hi * width + col),
+                        weight,
+                    ) as i16;
+                }
+            }
+        } else {
+            let mut tmp = vec![0; bx * height];
+            for (row, &(lo, hi, weight)) in y.iter().enumerate() {
+                for col in 0..bx {
+                    *semisafe_get_mut(&mut tmp, row * bx + col) = blend(
+                        i32::from(*semisafe_get(src, lo * bx + col)),
+                        i32::from(*semisafe_get(src, hi * bx + col)),
+                        weight,
+                    );
+                }
+            }
+            for row in 0..height {
+                for (col, &(lo, hi, weight)) in x.iter().enumerate() {
+                    *semisafe_get_mut(&mut out, row * width + col) = blend(
+                        *semisafe_get(&tmp, row * bx + lo),
+                        *semisafe_get(&tmp, row * bx + hi),
+                        weight,
+                    ) as i16;
+                }
+            }
+        }
+        out
+    }
 }
 
 fn pitch_for_plane(pitch: PlaneSizeTuple, plane: usize) -> Result<NonZeroUsize> {
