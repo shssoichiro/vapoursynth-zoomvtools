@@ -419,38 +419,30 @@ fn padded_render_saturates_and_clamps_large_signed_vectors() {
         },
     )
     .unwrap();
-    let backward = fake_vectors(
-        MotionVector {
-            x: -100_000,
-            y: -100_000,
-            sad: 0,
-        },
-        true,
-    );
-    let forward = fake_vectors(
-        MotionVector {
-            x: 100_000,
-            y: 100_000,
-            sad: 0,
-        },
-        true,
-    );
-    let mut y = [0u8; 2];
-    let mut u = [0u8; 2];
-    let mut v = [0u8; 2];
-    let mut out = FramePlanesMut::new([Some(&mut y), Some(&mut u), Some(&mut v)]);
-    filter
-        .render_frame(
-            &padded_reference_view(),
-            &mut out,
-            plane_sizes(2),
-            &backward,
-            &forward,
-        )
-        .unwrap();
-    assert_eq!(y, [37, 37]);
-    assert_eq!(u, [12, 12]);
-    assert_eq!(v, [16, 16]);
+    let backward = fake_vectors(MotionVector { x: 0, y: 0, sad: 0 }, true);
+    // -31072 is the result of wrapping 100000 to i16 rather than saturating.
+    for (x, expected_y, expected_u, expected_v) in [
+        (100_000, [46, 60], [15, 21], [20, 26]),
+        (-31_072, [15, 23], [3, 6], [6, 10]),
+    ] {
+        let forward = fake_vectors(MotionVector { x, y: 0, sad: 0 }, true);
+        let mut y = [0u8; 2];
+        let mut u = [0u8; 2];
+        let mut v = [0u8; 2];
+        let mut out = FramePlanesMut::new([Some(&mut y), Some(&mut u), Some(&mut v)]);
+        filter
+            .render_frame(
+                &padded_reference_view(),
+                &mut out,
+                plane_sizes(2),
+                &backward,
+                &forward,
+            )
+            .unwrap();
+        assert_eq!(y, expected_y);
+        assert_eq!(u, expected_u);
+        assert_eq!(v, expected_v);
+    }
 }
 
 #[test]
