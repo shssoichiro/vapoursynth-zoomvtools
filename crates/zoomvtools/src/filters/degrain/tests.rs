@@ -13,7 +13,7 @@ use crate::{
     video::{ColorFamily, Resolution, SampleType, VideoFormat, VideoInfo},
 };
 
-use super::{Degrain, DegrainOptions, MAX_RADIUS};
+use super::{Degrain, DegrainOptions, DegrainTuning, MAX_RADIUS};
 use crate::filters::analyse::SuperClipInfo;
 
 fn gray8_info(width: usize, height: usize) -> VideoInfo {
@@ -261,4 +261,232 @@ fn degrain_new_rejects_radius_above_maximum() {
     };
 
     assert_eq!(err.to_string(), "Degrain: radius must be between 1 and 6");
+}
+
+#[test]
+fn tuned_temporal_weights_render_in_temporal_order() {
+    for overlap in [0, 2] {
+        let (width, blocks) = if overlap == 0 { (12, 3) } else { (8, 3) };
+        let mut data = Vec::new();
+        for distance in 1..=2 {
+            for backward in [true, false] {
+                let mut entry = analysis_data(
+                    width, width, 4, 4, overlap, overlap, blocks, blocks, backward,
+                );
+                entry.delta_frame = distance;
+                data.push(entry);
+            }
+        }
+        let source = vec![100u8; width * width];
+        let refs: Vec<Vec<u8>> = [40, 80, 20, 240]
+            .into_iter()
+            .map(|v| vec![v; (width + 2) * (width + 2)])
+            .collect();
+        let source_view = frame_view(&source, width);
+        let views: Vec<_> = refs.iter().map(|r| frame_view(r, width + 2)).collect();
+        let ref_views: Vec<_> = views.iter().map(Some).collect();
+        let vectors: Vec<_> = data.iter().map(|d| fake_vectors(d, 0)).collect();
+        for (weights, expected) in [
+            (None, 96),
+            (Some([1, 1, 1, 1, 1]), 96),
+            (Some([1, 4, 6, 4, 1]), 84),
+            (Some([1, 0, 1, 0, 0]), 60),
+            (Some([0, 0, 0, 0, 0]), 100),
+        ] {
+            let filter = Degrain::<2>::new_with_tuning(
+                gray8_info(width, width),
+                width + 2,
+                super_info(width, 1, 1),
+                SmallVec::from_vec(data.clone()),
+                degrain_options(255),
+                DegrainTuning {
+                    weights: weights.as_ref().map(|w| &w[..]),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let mut output = vec![0u8; width * width];
+            let mut planes = FramePlanesMut::new([Some(&mut output), None, None]);
+            filter
+                .render_frame(
+                    &source_view,
+                    &mut planes,
+                    (NonZeroUsize::new(width).unwrap(), None, None),
+                    &vectors,
+                    &ref_views,
+                )
+                .unwrap();
+            assert!(
+                output.iter().all(|&pixel| pixel == expected),
+                "overlap={overlap} weights={weights:?} output={output:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn tuned_weights_reject_bad_length_negative_and_overflow() {
+    let backward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, true);
+    let forward = analysis_data(2, 2, 2, 2, 0, 0, 1, 1, false);
+    for weights in [&[1, 1][..], &[1, -1, 1], &[i64::MAX, 1, 1]] {
+        assert!(
+            Degrain::<1>::new_with_tuning(
+                gray8_info(2, 2),
+                4,
+                super_info(2, 1, 1),
+                SmallVec::from_vec(vec![backward, forward]),
+                degrain_options(255),
+                DegrainTuning {
+                    weights: Some(weights),
+                    ..Default::default()
+                },
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn tuned_sad_endpoints_use_raised_cosine_and_reject_overflow() {
+    let mut data = Vec::new();
+    for distance in 1..=3 {
+        for backward in [true, false] {
+            let mut entry = analysis_data(8, 8, 8, 8, 0, 0, 1, 1, backward);
+            entry.delta_frame = distance;
+            data.push(entry);
+        }
+    }
+    let mut options = degrain_options(255);
+    options.thsad = 100;
+    options.thsad_chroma = 200;
+    options.thscd1 = 0;
+    let filter = Degrain::<3>::new_with_tuning(
+        gray8_info(8, 8),
+        10,
+        super_info(8, 1, 1),
+        SmallVec::from_vec(data.clone()),
+        options,
+        DegrainTuning {
+            thsad2: Some(500),
+            thsadc2: Some(800),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        &filter.thresholds[..],
+        &[(100, 200), (300, 500), (500, 800)]
+    );
+    assert!(
+        Degrain::<3>::new_with_tuning(
+            gray8_info(8, 8),
+            10,
+            super_info(8, 1, 1),
+            SmallVec::from_vec(data),
+            options,
+            DegrainTuning {
+                thsad2: Some(1_000_000_000_000_000_000),
+                ..Default::default()
+            },
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn weighted_chroma_borders_and_unusable_or_high_sad_references() {
+    let backward = analysis_data(10, 10, 4, 4, 0, 0, 2, 2, true);
+    let forward = analysis_data(10, 10, 4, 4, 0, 0, 2, 2, false);
+    let mut info = gray8_info(10, 10);
+    info.format.color_family = ColorFamily::Yuv;
+    let mut super_info = super_info(10, 1, 1);
+    super_info.mode_yuv = MVPlaneSet::YPLANE | MVPlaneSet::UVPLANES;
+    let filter = Degrain::<1>::new_with_tuning(
+        info,
+        12,
+        super_info,
+        SmallVec::from_vec(vec![backward, forward]),
+        degrain_options(255),
+        DegrainTuning {
+            weights: Some(&[1, 2, 0]),
+            thscd2_percent: Some(100.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let source = [40u8; 100];
+    let reference = [100u8; 144];
+    let source_view = FrameView::new(
+        FramePlanes::new([
+            Some(PlaneRef::new(&source)),
+            Some(PlaneRef::new(&source)),
+            Some(PlaneRef::new(&source)),
+        ]),
+        (
+            NonZeroUsize::new(10).unwrap(),
+            Some(NonZeroUsize::new(10).unwrap()),
+            Some(NonZeroUsize::new(10).unwrap()),
+        ),
+    );
+    let ref_view = FrameView::new(
+        FramePlanes::new([
+            Some(PlaneRef::new(&reference)),
+            Some(PlaneRef::new(&reference)),
+            Some(PlaneRef::new(&reference)),
+        ]),
+        (
+            NonZeroUsize::new(12).unwrap(),
+            Some(NonZeroUsize::new(12).unwrap()),
+            Some(NonZeroUsize::new(12).unwrap()),
+        ),
+    );
+    for (sad, expected) in [(0, 60), (50, 54), (101, 40)] {
+        let vectors = [
+            fake_vectors(&backward, sad),
+            fake_vectors_with_validity(&forward, 0, false),
+        ];
+        let mut y = [0u8; 100];
+        let mut u = [0u8; 100];
+        let mut v = [0u8; 100];
+        let mut planes = FramePlanesMut::new([Some(&mut y), Some(&mut u), Some(&mut v)]);
+        filter
+            .render_frame(
+                &source_view,
+                &mut planes,
+                (
+                    NonZeroUsize::new(10).unwrap(),
+                    Some(NonZeroUsize::new(10).unwrap()),
+                    Some(NonZeroUsize::new(10).unwrap()),
+                ),
+                &vectors,
+                &[Some(&ref_view), None],
+            )
+            .unwrap();
+        for plane in [&y, &u, &v] {
+            assert_eq!(plane.first(), Some(&expected));
+            assert_eq!(plane.last(), Some(&40));
+        }
+    }
+}
+
+#[test]
+fn nonuniform_weights_scale_sad_without_rounded_scene_threshold() {
+    let backward = analysis_data(4, 4, 4, 4, 0, 0, 1, 1, true);
+    let forward = analysis_data(4, 4, 4, 4, 0, 0, 1, 1, false);
+    let mut options = degrain_options(255);
+    options.thscd1 = 399;
+    options.thsad = 100;
+    let filter = Degrain::<1>::new_with_tuning(
+        gray8_info(4, 4),
+        6,
+        super_info(4, 1, 1),
+        SmallVec::from_vec(vec![backward, forward]),
+        options,
+        DegrainTuning {
+            weights: Some(&[1, 2, 1]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(filter.thresholds.first().unwrap().0, 25);
 }

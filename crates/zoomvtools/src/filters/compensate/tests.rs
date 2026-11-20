@@ -176,6 +176,51 @@ fn fake_vectors_for(data: &MVAnalysisData, validity: bool, sad: i64) -> FakeGrou
 }
 
 #[test]
+fn percent_scene_threshold_selects_fallback_at_six_of_thirteen_blocks() {
+    let data = analysis_data_with_geometry(26, 2, 2, 2, 0, 0, 13, 1);
+    let mut options = compensate_options(SceneChangeBehavior::CurrentFrame);
+    options.thscd1 = 0;
+    let filter = Compensate::new_with_scene_percent(
+        gray8_info(26, 2),
+        28,
+        super_info_with_geometry(26, 2, MVPlaneSet::YPLANE),
+        data,
+        options,
+        38.5,
+    )
+    .unwrap();
+    let current = vec![3u8; 28 * 4];
+    let reference = vec![7u8; 28 * 4];
+    let current_view = FrameView::new(
+        FramePlanes::new([Some(PlaneRef::new(&current)), None, None]),
+        (NonZeroUsize::new(28).unwrap(), None, None),
+    );
+    let reference_view = FrameView::new(
+        FramePlanes::new([Some(PlaneRef::new(&reference)), None, None]),
+        (NonZeroUsize::new(28).unwrap(), None, None),
+    );
+    for (bad, expected) in [(5, 7), (6, 3)] {
+        let mut vectors = fake_vectors_for(&data, true, 0);
+        for block in vectors.plane_mut(0).blocks.iter_mut().take(bad) {
+            block.vector.sad = 1;
+        }
+        let mut output = vec![0u8; 52];
+        let mut planes = FramePlanesMut::new([Some(&mut output), None, None]);
+        filter
+            .render_frame(
+                &current_view,
+                Some(&reference_view),
+                &mut planes,
+                (NonZeroUsize::new(26).unwrap(), None, None),
+                &vectors,
+                0,
+            )
+            .unwrap();
+        assert_eq!(output.get(20), Some(&expected));
+    }
+}
+
+#[test]
 fn compensate_render_frame_copies_reference_when_vectors_are_usable_no_overlap() {
     let compensate = Compensate::new(
         gray8_info(2, 2),

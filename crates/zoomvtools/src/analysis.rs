@@ -53,6 +53,56 @@ pub struct MVAnalysisData {
 }
 
 impl MVAnalysisData {
+    /// Converts an 8-bit 8x8 SAD threshold and percentage to native vector-grid thresholds.
+    ///
+    /// # Errors
+    /// Rejects non-finite or out-of-range percentages, invalid bit depths and overflowing values.
+    pub fn scale_thscd_percent(
+        &self,
+        thscd1: u64,
+        percent: f64,
+        filter_name: &str,
+    ) -> Result<(u64, u64)> {
+        ensure!(
+            thscd1 <= 8 * 8 * 255,
+            "{filter_name}: thscd1 can be at most 16320"
+        );
+        ensure!(
+            (0.0..=100.0).contains(&percent),
+            "{filter_name}: scene percentage must be between 0 and 100"
+        );
+        let sad = self.scale_native_sad(thscd1, filter_name)?;
+        let blocks = self
+            .blk_x
+            .get()
+            .checked_mul(self.blk_y.get())
+            .ok_or_else(|| anyhow::anyhow!("{filter_name}: block count overflow"))?;
+        Ok((sad, (percent * blocks as f64 / 100.0).floor() as u64))
+    }
+
+    pub(crate) fn scale_native_sad(&self, sad: u64, filter_name: &str) -> Result<u64> {
+        ensure!(
+            self.bits_per_sample.get() <= 16,
+            "{filter_name}: invalid bit depth"
+        );
+        let area = self
+            .blk_size_x
+            .get()
+            .checked_mul(self.blk_size_y.get())
+            .ok_or_else(|| anyhow::anyhow!("{filter_name}: block area overflow"))?;
+        let chroma = if self.motion_flags.contains(MotionFlags::USE_CHROMA_MOTION) {
+            1.0 + 2.0 / (f64::from(self.x_ratio_uv.get()) * f64::from(self.y_ratio_uv.get()))
+        } else {
+            1.0
+        };
+        let peak = (1u64 << self.bits_per_sample.get()) - 1;
+        let scaled = sad as f64 * area as f64 / 64.0 * chroma * peak as f64 / 255.0;
+        ensure!(
+            scaled < i64::MAX as f64,
+            "{filter_name}: SAD threshold overflow"
+        );
+        Ok(scaled.round() as u64)
+    }
     /// Serializes this metadata into the stable property-byte layout.
     #[must_use]
     #[inline]
@@ -92,17 +142,42 @@ impl MVAnalysisData {
         if *thscd1 > MAX_SAD {
             bail!("{filter_name}: thscd1 can be at most {MAX_SAD}");
         }
+        ensure!(
+            self.bits_per_sample.get() <= 16,
+            "{filter_name}: invalid bit depth"
+        );
 
         const REFERENCE_BLOCK_SIZE: u64 = 8 * 8;
-        *thscd1 =
-            *thscd1 * (self.blk_size_x.get() * self.blk_size_y.get()) as u64 / REFERENCE_BLOCK_SIZE;
+        let area = self
+            .blk_size_x
+            .get()
+            .checked_mul(self.blk_size_y.get())
+            .ok_or_else(|| anyhow::anyhow!("{filter_name}: block area overflow"))?;
+        let mut sad = thscd1
+            .checked_mul(area as u64)
+            .ok_or_else(|| anyhow::anyhow!("{filter_name}: SAD threshold overflow"))?
+            / REFERENCE_BLOCK_SIZE;
         if self.motion_flags.contains(MotionFlags::USE_CHROMA_MOTION) {
-            *thscd1 += *thscd1 / (self.x_ratio_uv.get() * self.y_ratio_uv.get()) as u64 * 2;
+            let ratio = u64::from(self.x_ratio_uv.get()) * u64::from(self.y_ratio_uv.get());
+            sad = (sad / ratio)
+                .checked_mul(2)
+                .and_then(|chroma| sad.checked_add(chroma))
+                .ok_or_else(|| anyhow::anyhow!("{filter_name}: SAD threshold overflow"))?;
         }
 
         let pixel_max = (1u64 << self.bits_per_sample.get()) - 1;
-        *thscd1 = ((*thscd1 as f64) * pixel_max as f64 / 255.0 + 0.5) as u64;
-        *thscd2 = *thscd2 * self.blk_x.get() as u64 * self.blk_y.get() as u64 / 256;
+        let scaled = (sad as f64) * pixel_max as f64 / 255.0 + 0.5;
+        ensure!(
+            scaled < i64::MAX as f64,
+            "{filter_name}: SAD threshold overflow"
+        );
+        let count = thscd2
+            .checked_mul(self.blk_x.get() as u64)
+            .and_then(|v| v.checked_mul(self.blk_y.get() as u64))
+            .ok_or_else(|| anyhow::anyhow!("{filter_name}: scene threshold overflow"))?
+            / 256;
+        *thscd1 = scaled as u64;
+        *thscd2 = count;
 
         Ok(())
     }

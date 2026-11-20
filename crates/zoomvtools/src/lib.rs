@@ -111,7 +111,7 @@ pub use filters::{
     analyse::{Analyse, AnalyseOptions, AnalyseResult, SuperClipInfo},
     block_fps::{BlockFPS, BlockFPSOptions},
     compensate::{Compensate, CompensateOptions},
-    degrain::{Degrain, DegrainOptions, MAX_RADIUS, MAX_REFS_SIZE},
+    degrain::{Degrain, DegrainOptions, DegrainTuning, MAX_RADIUS, MAX_REFS_SIZE},
     finest::Finest,
     flow::{Flow, FlowMode, FlowOptions},
     flow_blur::{FlowBlur, FlowBlurOptions},

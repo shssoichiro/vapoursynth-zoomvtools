@@ -82,6 +82,46 @@ impl Compensate {
         vectors_data: MVAnalysisData,
         options: CompensateOptions,
     ) -> Result<Self> {
+        Self::new_with_optional_scene_percent(
+            info,
+            actual_super_width,
+            super_info,
+            vectors_data,
+            options,
+            None,
+        )
+    }
+
+    /// Builds a compensation filter with a percentage-based scene threshold.
+    ///
+    /// # Errors
+    /// Returns an error for invalid options, geometry, metadata or percentage.
+    pub fn new_with_scene_percent(
+        info: VideoInfo,
+        actual_super_width: usize,
+        super_info: SuperClipInfo,
+        vectors_data: MVAnalysisData,
+        options: CompensateOptions,
+        percent: f64,
+    ) -> Result<Self> {
+        Self::new_with_optional_scene_percent(
+            info,
+            actual_super_width,
+            super_info,
+            vectors_data,
+            options,
+            Some(percent),
+        )
+    }
+
+    fn new_with_optional_scene_percent(
+        info: VideoInfo,
+        actual_super_width: usize,
+        super_info: SuperClipInfo,
+        vectors_data: MVAnalysisData,
+        options: CompensateOptions,
+        percent: Option<f64>,
+    ) -> Result<Self> {
         ensure!(
             (0.0..=100.0).contains(&options.time_percent),
             "Compensate: time must be between 0.0 and 100.0 (inclusive)."
@@ -98,14 +138,30 @@ impl Compensate {
         let mut thscd1 = options.thscd1;
         let mut thscd2 = options.thscd2;
         let thscd1_before_scale = thscd1;
-        vectors_data.scale_thscd(&mut thscd1, &mut thscd2, "Compensate")?;
+        if let Some(percent) = percent {
+            (thscd1, thscd2) = vectors_data.scale_thscd_percent(thscd1, percent, "Compensate")?;
+        } else {
+            vectors_data.scale_thscd(&mut thscd1, &mut thscd2, "Compensate")?;
+        }
 
         ensure!(
             !options.fields || vectors_data.pel != Subpel::Full,
             "Compensate: fields option requires pel > 1."
         );
 
-        let thsad = options.thsad * thscd1 / thscd1_before_scale;
+        let thsad = if percent.is_some() || thscd1_before_scale == 0 {
+            vectors_data.scale_native_sad(options.thsad, "Compensate")?
+        } else {
+            options
+                .thsad
+                .checked_mul(thscd1)
+                .map(|sad| sad / thscd1_before_scale)
+                .ok_or_else(|| anyhow!("Compensate: SAD threshold overflow"))?
+        };
+        ensure!(
+            i64::try_from(thsad).is_ok(),
+            "Compensate: SAD threshold overflow"
+        );
         let bytes_per_sample = info.format.bytes_per_sample.get() as usize;
         let dest_temp_stride_bytes =
             NonZeroUsize::new(((vectors_data.width.get() + 15) / 16) * 16 * bytes_per_sample * 2)

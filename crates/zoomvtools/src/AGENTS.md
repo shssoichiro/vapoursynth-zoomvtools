@@ -35,6 +35,10 @@
 ## CONVENTIONS
 
 - Dataflow: host slices in `frame.rs` -> plane/frame pyramid in `mv_{plane,frame,gof}.rs` -> block search in `group_of_planes.rs`/`plane_of_blocks.rs` -> packed vectors/metadata in `analysis.rs` and `MvsOutput`.
+- `Degrain::new_with_tuning` accepts temporal weights ordered past-to-future, while
+  vector inputs remain interleaved backward/forward pairs from nearest to furthest.
+  `MVAnalysisData::scale_thscd_percent` provides opt-in native-SAD and percentage
+  scene thresholds; `scale_thscd` preserves the legacy 0–256 convention.
 - Finest level keeps requested `pel`; coarser levels are forced to full-pel. Preserve that assumption across real and fake hierarchies.
 - Geometry formulas are shared invariants. Width/height from block size plus overlap must stay consistent between `GroupOfPlanes::new` and `FakeGroupOfPlanes::new`.
 - Serialized vectors are cross-module ABI, not an internal cache. Header fields, validity flag, per-plane chunk sizes, and plane ordering must remain in lockstep.

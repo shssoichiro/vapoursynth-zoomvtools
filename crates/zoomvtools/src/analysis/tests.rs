@@ -61,3 +61,28 @@ fn from_bytes_rejects_wrong_size() {
 
     assert!(err.to_string().contains("has wrong size"));
 }
+
+#[test]
+fn percent_scene_threshold_uses_actual_grid_and_independent_sad_scale() {
+    let mut data = sample_analysis_data();
+    data.blk_x = NonZeroUsize::new(13).unwrap();
+    data.blk_y = NonZeroUsize::new(1).unwrap();
+    assert_eq!(data.scale_thscd_percent(0, 38.5, "test").unwrap(), (0, 5));
+    assert_eq!(
+        data.scale_thscd_percent(400, 0.0, "test").unwrap(),
+        (2407, 0)
+    );
+    assert_eq!(
+        data.scale_thscd_percent(400, 100.0, "test").unwrap(),
+        (2407, 13)
+    );
+    assert!(data.scale_thscd_percent(400, f64::NAN, "test").is_err());
+}
+
+#[test]
+fn legacy_scene_scaling_rejects_overflow() {
+    let data = sample_analysis_data();
+    let mut sad = 400;
+    let mut count = u64::MAX;
+    assert!(data.scale_thscd(&mut sad, &mut count, "test").is_err());
+}

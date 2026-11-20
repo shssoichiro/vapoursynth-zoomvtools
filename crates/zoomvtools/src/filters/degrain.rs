@@ -7,6 +7,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, ensure};
+use safefma::Fma;
 use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
@@ -55,6 +56,19 @@ pub struct DegrainOptions {
     pub thscd2: u64,
 }
 
+/// Optional temporal weighting and percentage-based scene detection.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DegrainTuning<'a> {
+    /// Temporal weights ordered `[bw_r, ..., bw_1, center, fw_1, ..., fw_r]`.
+    pub weights: Option<&'a [i64]>,
+    /// Furthest luma SAD threshold, in 8-bit 8x8 units.
+    pub thsad2: Option<u64>,
+    /// Furthest chroma SAD threshold, in 8-bit 8x8 units.
+    pub thsadc2: Option<u64>,
+    /// Scene-change block percentage, in `0..=100`.
+    pub thscd2_percent: Option<f64>,
+}
+
 struct DegrainFunctions {
     overlaps: OverlapsFn,
     limit_changes: LimitChangesFn,
@@ -71,6 +85,9 @@ pub struct Degrain<const RADIUS: usize> {
     vectors_data: SmallVec<[MVAnalysisData; MAX_REFS_SIZE]>,
     thsad: u64,
     thsad_chroma: u64,
+    thresholds: SmallVec<[(u64, u64); MAX_RADIUS]>,
+    biases: Option<SmallVec<[i32; MAX_REFS_SIZE]>>,
+    center_bias: i32,
     thscd1: u64,
     thscd2: u64,
     limit: u16,
@@ -96,6 +113,28 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         vectors_data: SmallVec<[MVAnalysisData; MAX_REFS_SIZE]>,
         options: DegrainOptions,
     ) -> Result<Self> {
+        Self::new_with_tuning(
+            info,
+            actual_super_width,
+            super_info,
+            vectors_data,
+            options,
+            DegrainTuning::default(),
+        )
+    }
+
+    /// Builds a degrain filter with optional temporal tuning.
+    ///
+    /// # Errors
+    /// Returns an error for invalid options, weights, thresholds, or metadata.
+    pub fn new_with_tuning(
+        info: VideoInfo,
+        actual_super_width: usize,
+        super_info: SuperClipInfo,
+        vectors_data: SmallVec<[MVAnalysisData; MAX_REFS_SIZE]>,
+        options: DegrainOptions,
+        tuning: DegrainTuning<'_>,
+    ) -> Result<Self> {
         ensure!(
             RADIUS > 0 && RADIUS <= MAX_RADIUS,
             "Degrain: radius must be between 1 and {MAX_RADIUS}"
@@ -114,7 +153,11 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         let mut thscd1 = options.thscd1;
         let mut thscd2 = options.thscd2;
         let thscd1_before_scale = thscd1;
-        first.scale_thscd(&mut thscd1, &mut thscd2, "Degrain")?;
+        if let Some(percent) = tuning.thscd2_percent {
+            (thscd1, thscd2) = first.scale_thscd_percent(thscd1, percent, "Degrain")?;
+        } else {
+            first.scale_thscd(&mut thscd1, &mut thscd2, "Degrain")?;
+        }
 
         for r in 1..vectors_data.len() {
             first.check_similarity(semisafe_get(&vectors_data, r), "Degrain", "mvbw", "mvfw")?;
@@ -138,8 +181,70 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             Self::check_vectors(thr, &vectors_data)?;
         }
 
-        let thsad = options.thsad * thscd1 / thscd1_before_scale;
-        let thsad_chroma = options.thsad_chroma * thscd1 / thscd1_before_scale;
+        let native = tuning.thscd2_percent.is_some()
+            || tuning.thsad2.is_some()
+            || tuning.thsadc2.is_some()
+            || tuning
+                .weights
+                .is_some_and(|weights| weights.iter().any(|&weight| weight != 1))
+            || thscd1_before_scale == 0;
+        let scale = |sad: u64| -> Result<u64> {
+            if native {
+                first.scale_native_sad(sad, "Degrain")
+            } else {
+                sad.checked_mul(thscd1)
+                    .map(|v| v / thscd1_before_scale)
+                    .ok_or_else(|| anyhow!("Degrain: SAD threshold overflow"))
+            }
+        };
+        let thsad = scale(options.thsad)?;
+        let thsad_chroma = scale(options.thsad_chroma)?;
+        let far_y = scale(tuning.thsad2.unwrap_or(options.thsad))?;
+        let far_uv = scale(tuning.thsadc2.unwrap_or(options.thsad_chroma))?;
+        // Keep the squared SAD numerator within i128 even for forged thresholds.
+        ensure!(
+            [thsad, thsad_chroma, far_y, far_uv]
+                .iter()
+                .all(|&sad| sad <= 1_000_000_000_000),
+            "Degrain: SAD threshold overflow"
+        );
+        let mut thresholds = SmallVec::new();
+        for distance in 0..RADIUS {
+            let t = if RADIUS == 1 {
+                0.0
+            } else {
+                (1.0 - (std::f64::consts::PI * distance as f64 / (RADIUS - 1) as f64).cos()) / 2.0
+            };
+            let interpolate = |near: u64, far: u64| {
+                if near == far {
+                    near
+                } else {
+                    (near as f64).fma(1.0 - t, far as f64 * t).round() as u64
+                }
+            };
+            thresholds.push((interpolate(thsad, far_y), interpolate(thsad_chroma, far_uv)));
+        }
+        let mut biases = None;
+        let mut center_bias = 1;
+        if let Some(weights) = tuning.weights {
+            ensure!(
+                weights.len() == RADIUS * 2 + 1,
+                "Degrain: incorrect temporal weight count"
+            );
+            ensure!(
+                weights.iter().all(|&w| (0..=1_000_000).contains(&w)),
+                "Degrain: temporal weight out of range"
+            );
+            if !weights.iter().all(|&w| w == 1) {
+                center_bias = *semisafe_get(weights, RADIUS) as i32;
+                let mut mapped = SmallVec::new();
+                for distance in 1..=RADIUS {
+                    mapped.push(*semisafe_get(weights, RADIUS - distance) as i32);
+                    mapped.push(*semisafe_get(weights, RADIUS + distance) as i32);
+                }
+                biases = Some(mapped);
+            }
+        }
         let pixel_max = ((1u32 << info.format.bits_per_sample.get()) - 1) as u16;
         ensure!(
             options.limit <= pixel_max,
@@ -212,6 +317,9 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             vectors_data,
             thsad,
             thsad_chroma,
+            thresholds,
+            biases,
+            center_bias,
             thscd1,
             thscd2,
             limit: options.limit,
@@ -615,7 +723,7 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         log_pel: usize,
         x_sub_uv: NonZeroU8,
         y_sub_uv: NonZeroU8,
-        th_sad: u64,
+        _th_sad: u64,
         width: NonZeroUsize,
         width_b: NonZeroUsize,
         height: NonZeroUsize,
@@ -658,12 +766,16 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         log_pel,
                         x_sub_uv,
                         y_sub_uv,
-                        th_sad,
+                        if PLANE == 0 {
+                            semisafe_get(&self.thresholds, r / 2).0
+                        } else {
+                            semisafe_get(&self.thresholds, r / 2).1
+                        },
                         src_plane,
                     );
                 }
 
-                normalize_weights::<RADIUS>(&mut w_src, &mut w_refs);
+                self.normalize(&mut w_src, &mut w_refs);
                 // SAFETY: `refs` points into source and prevalidated reference planes that live
                 // through this immediate call; every pointer covers one full block.
                 unsafe {
@@ -741,7 +853,7 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         log_pel: usize,
         x_sub_uv: NonZeroU8,
         y_sub_uv: NonZeroU8,
-        th_sad: u64,
+        _th_sad: u64,
         width: NonZeroUsize,
         width_b: NonZeroUsize,
         height: NonZeroUsize,
@@ -794,12 +906,16 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
                         log_pel,
                         x_sub_uv,
                         y_sub_uv,
-                        th_sad,
+                        if PLANE == 0 {
+                            semisafe_get(&self.thresholds, r / 2).0
+                        } else {
+                            semisafe_get(&self.thresholds, r / 2).1
+                        },
                         src_plane,
                     );
                 }
 
-                normalize_weights::<RADIUS>(&mut w_src, &mut w_refs);
+                self.normalize(&mut w_src, &mut w_refs);
 
                 // SAFETY: `refs` points into source and prevalidated reference planes that live
                 // through this immediate call; output buffers and kernels match this plane.
@@ -947,15 +1063,33 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
             w_refs.push(0);
         }
     }
+
+    fn normalize(&self, w_src: &mut i32, w_refs: &mut [i32]) {
+        if let Some(biases) = &self.biases {
+            let mut sum = i64::from(self.center_bias) * 256 + 1;
+            for (weight, bias) in w_refs.iter_mut().zip(biases) {
+                *weight *= *bias;
+                sum += i64::from(*weight);
+            }
+            *w_src = 256;
+            for weight in w_refs {
+                *weight = (i64::from(*weight) * 256 / sum) as i32;
+                *w_src -= *weight;
+            }
+        } else {
+            normalize_weights::<RADIUS>(w_src, w_refs);
+        }
+    }
 }
 
 fn degrain_weight(th_sad: i64, block_sad: i64) -> i32 {
-    if block_sad > th_sad {
+    if th_sad <= 0 || block_sad < 0 || block_sad > th_sad {
         return 0;
     }
 
-    (((th_sad - block_sad) * (th_sad + block_sad) * 256) as f64
-        / (th_sad * th_sad + block_sad * block_sad) as f64) as i32
+    let t = i128::from(th_sad);
+    let s = i128::from(block_sad);
+    (((t - s) * (t + s) * 256) as f64 / (t * t + s * s) as f64) as i32
 }
 
 fn normalize_weights<const RADIUS: usize>(w_src: &mut i32, w_refs: &mut [i32]) {
