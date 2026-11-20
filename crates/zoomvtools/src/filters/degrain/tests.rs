@@ -394,6 +394,38 @@ fn tuned_sad_endpoints_use_raised_cosine_and_reject_overflow() {
 }
 
 #[test]
+fn tuned_sad_quarter_points_round_half_up_with_fma() {
+    let mut data = Vec::new();
+    for distance in 1..=4 {
+        for backward in [true, false] {
+            let mut entry = analysis_data(8, 8, 8, 8, 0, 0, 1, 1, backward);
+            entry.delta_frame = distance;
+            data.push(entry);
+        }
+    }
+    let mut options = degrain_options(255);
+    options.thsad = 14;
+    options.thsad_chroma = 28;
+    let filter = Degrain::<4>::new_with_tuning(
+        gray8_info(8, 8),
+        10,
+        super_info(8, 1, 1),
+        SmallVec::from_vec(data),
+        options,
+        DegrainTuning {
+            thsad2: Some(28),
+            thsadc2: Some(14),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        &filter.thresholds[..],
+        &[(14, 28), (18, 25), (25, 18), (28, 14)]
+    );
+}
+
+#[test]
 fn weighted_chroma_borders_and_unusable_or_high_sad_references() {
     let backward = analysis_data(10, 10, 4, 4, 0, 0, 2, 2, true);
     let forward = analysis_data(10, 10, 4, 4, 0, 0, 2, 2, false);

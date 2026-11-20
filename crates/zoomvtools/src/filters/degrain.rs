@@ -7,7 +7,6 @@ use std::{
 };
 
 use anyhow::{Result, anyhow, ensure};
-use safefma::Fma;
 use semisafe::slice::copy as semisafe_copy;
 use semisafe::slice::get as semisafe_get;
 use semisafe::slice::get_mut as semisafe_get_mut;
@@ -210,17 +209,35 @@ impl<const RADIUS: usize> Degrain<RADIUS> {
         );
         let mut thresholds = SmallVec::new();
         for distance in 0..RADIUS {
+            // RATIONALE: These cosine positions are exact fractions; avoid target-dependent
+            // floating-point rounding at half-integer SAD thresholds.
+            let quarters = if distance == 0 {
+                Some(0)
+            } else if distance == RADIUS - 1 {
+                Some(4)
+            } else if 3 * distance == RADIUS - 1 {
+                Some(1)
+            } else if 2 * distance == RADIUS - 1 {
+                Some(2)
+            } else if 3 * distance == 2 * (RADIUS - 1) {
+                Some(3)
+            } else {
+                None
+            };
             let t = if RADIUS == 1 {
                 0.0
             } else {
                 (1.0 - (std::f64::consts::PI * distance as f64 / (RADIUS - 1) as f64).cos()) / 2.0
             };
+            #[allow(
+                clippy::suboptimal_flops,
+                reason = "avoid target-dependent fused rounding"
+            )]
             let interpolate = |near: u64, far: u64| {
-                if near == far {
-                    near
-                } else {
-                    (near as f64).fma(1.0 - t, far as f64 * t).round() as u64
-                }
+                quarters.map_or_else(
+                    || (near as f64 + (far as f64 - near as f64) * t).round() as u64,
+                    |quarters| (near * (4 - quarters) + far * quarters + 2) / 4,
+                )
             };
             thresholds.push((interpolate(thsad, far_y), interpolate(thsad_chroma, far_uv)));
         }
