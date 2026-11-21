@@ -65,7 +65,7 @@ impl FakePlaneOfBlocks {
         for (block, bytes) in self
             .blocks
             .iter_mut()
-            .zip(data.chunks_exact(size_of::<MotionVector>()))
+            .zip(data.as_chunks::<{ size_of::<MotionVector>() }>().0)
         {
             let (x, rest) = bytes.split_at(size_of::<i32>());
             let (y, sad) = rest.split_at(size_of::<i32>());

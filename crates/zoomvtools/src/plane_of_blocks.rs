@@ -1226,13 +1226,11 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     vecs[3] = new_vec4;
                 }
 
-                let temp_sad;
-                if overlap_x_1 == 0 && overlap_y_1 == 0 {
+                let temp_sad = if overlap_x_1 == 0 && overlap_y_1 == 0 {
                     let cur_vec = semisafe_get_mut(&mut self.vectors, index);
                     cur_vec.x = 9 * vecs[0].x + 3 * vecs[1].x + 3 * vecs[2].x + vecs[3].x;
                     cur_vec.y = 9 * vecs[0].y + 3 * vecs[1].y + 3 * vecs[2].y + vecs[3].y;
-                    temp_sad =
-                        9 * vecs[0].sad + 3 * vecs[1].sad + 3 * vecs[2].sad + vecs[3].sad + 8;
+                    9 * vecs[0].sad + 3 * vecs[1].sad + 3 * vecs[2].sad + vecs[3].sad + 8
                 } else if overlap_x_1 <= (blk_size_x_1 >> 1) && overlap_y_1 <= (blk_size_y_1 >> 1) {
                     // corrected in v1.4.11
                     let ax1 = if offx > 0 { aoddx } else { aevenx } as i64;
@@ -1258,11 +1256,9 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                         + a12 * vecs[2].y as i64
                         + a22 * vecs[3].y as i64) as f64
                         * scaleov) as i32;
-                    temp_sad = ((a11 * vecs[0].sad
-                        + a21 * vecs[1].sad
-                        + a12 * vecs[2].sad
-                        + a22 * vecs[3].sad) as f64
-                        * scaleov) as i64;
+                    ((a11 * vecs[0].sad + a21 * vecs[1].sad + a12 * vecs[2].sad + a22 * vecs[3].sad)
+                        as f64
+                        * scaleov) as i64
                 } else {
                     // large overlap. Weights are not quite correct but let it be
 
@@ -1271,8 +1267,8 @@ impl<T: Pixel> PlaneOfBlocks<T> {
                     let cur_vec = semisafe_get_mut(&mut self.vectors, index);
                     cur_vec.x = (vecs[0].x + vecs[1].x + vecs[2].x + vecs[3].x) << 2;
                     cur_vec.y = (vecs[0].y + vecs[1].y + vecs[2].y + vecs[3].y) << 2;
-                    temp_sad = (vecs[0].sad + vecs[1].sad + vecs[2].sad + vecs[3].sad + 2) << 2;
-                }
+                    (vecs[0].sad + vecs[1].sad + vecs[2].sad + vecs[3].sad + 2) << 2
+                };
 
                 let cur_vec = semisafe_get_mut(&mut self.vectors, index);
                 cur_vec.x = (cur_vec.x >> norm_factor) * (1 << mul_factor);

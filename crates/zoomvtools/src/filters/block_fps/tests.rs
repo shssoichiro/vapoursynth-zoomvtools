@@ -285,8 +285,8 @@ fn block_fps_render_frame_blends_uncovered_right_edge_in_no_overlap_path() {
         .unwrap();
 
     let expected_row = [52, 53, 54, 55, 56, 57, 58, 59, 58, 59];
-    for row in output_plane.chunks_exact(10) {
-        assert_eq!(row, expected_row);
+    for row in output_plane.as_chunks::<10>().0 {
+        assert_eq!(row, &expected_row);
     }
 }
 
@@ -355,7 +355,7 @@ fn block_fps_render_frame_blends_uncovered_bottom_edge_in_no_overlap_path() {
         .unwrap();
 
     let expected_row = [50, 51, 52, 53, 54, 55, 56, 57];
-    for row in output_plane.chunks_exact(8) {
-        assert_eq!(row, expected_row);
+    for row in output_plane.as_chunks::<8>().0 {
+        assert_eq!(row, &expected_row);
     }
 }

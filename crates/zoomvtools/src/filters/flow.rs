@@ -151,13 +151,13 @@ impl Flow {
         let x_ratio_uv = NonZeroUsize::from(vectors_data.x_ratio_uv);
         let y_ratio_uv = NonZeroUsize::from(vectors_data.y_ratio_uv);
         let (width_uv, height_uv, vector_pitch_uv, upsizer_uv) = if include_chroma {
-            let width_uv = NonZeroUsize::new(vectors_data.width.get() / x_ratio_uv.get())
+            let width_uv = NonZeroUsize::new(vectors_data.width.get() / x_ratio_uv)
                 .ok_or_else(|| anyhow!("Flow: wrong source or super clip frame size."))?;
-            let height_uv = NonZeroUsize::new(vectors_data.height.get() / y_ratio_uv.get())
+            let height_uv = NonZeroUsize::new(vectors_data.height.get() / y_ratio_uv)
                 .ok_or_else(|| anyhow!("Flow: wrong source or super clip frame size."))?;
-            let width_padded_uv = NonZeroUsize::new(width_padded.get() / x_ratio_uv.get())
+            let width_padded_uv = NonZeroUsize::new(width_padded.get() / x_ratio_uv)
                 .ok_or_else(|| anyhow!("Flow: wrong source or super clip frame size."))?;
-            let height_padded_uv = NonZeroUsize::new(height_padded.get() / y_ratio_uv.get())
+            let height_padded_uv = NonZeroUsize::new(height_padded.get() / y_ratio_uv)
                 .ok_or_else(|| anyhow!("Flow: wrong source or super clip frame size."))?;
             let vector_pitch_uv = NonZeroUsize::new((width_padded_uv.get() + 15) & !15)
                 .ok_or_else(|| anyhow!("Flow: wrong source or super clip frame size."))?;
@@ -189,8 +189,8 @@ impl Flow {
             blk_y_padded,
             width_uv,
             height_uv,
-            h_padding_uv: vectors_data.h_padding / x_ratio_uv.get(),
-            v_padding_uv: vectors_data.v_padding / y_ratio_uv.get(),
+            h_padding_uv: vectors_data.h_padding / x_ratio_uv,
+            v_padding_uv: vectors_data.v_padding / y_ratio_uv,
             vector_pitch_y,
             vector_pitch_uv,
             pixel_max: (1u32 << format.bits_per_sample.get()) - 1,

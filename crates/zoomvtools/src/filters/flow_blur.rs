@@ -239,9 +239,9 @@ impl FlowBlur {
             }
         };
         let (width_uv, height_uv, vector_pitch_uv, upsizer_uv) = if include_chroma {
-            let width_uv = NonZeroUsize::new(backward_data.width.get() / x_ratio_uv.get())
+            let width_uv = NonZeroUsize::new(backward_data.width.get() / x_ratio_uv)
                 .ok_or_else(|| anyhow!("FlowBlur: wrong source or super clip frame size."))?;
-            let height_uv = NonZeroUsize::new(backward_data.height.get() / y_ratio_uv.get())
+            let height_uv = NonZeroUsize::new(backward_data.height.get() / y_ratio_uv)
                 .ok_or_else(|| anyhow!("FlowBlur: wrong source or super clip frame size."))?;
             let upsizer_uv = make_resize(width_uv, height_uv, x_ratio_uv.get(), y_ratio_uv.get())?;
             (
@@ -262,8 +262,8 @@ impl FlowBlur {
             prec: options.prec,
             width_uv,
             height_uv,
-            h_padding_uv: backward_data.h_padding / x_ratio_uv.get(),
-            v_padding_uv: backward_data.v_padding / y_ratio_uv.get(),
+            h_padding_uv: backward_data.h_padding / x_ratio_uv,
+            v_padding_uv: backward_data.v_padding / y_ratio_uv,
             vector_pitch_y: backward_data.width,
             vector_pitch_uv,
             upsizer,

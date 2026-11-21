@@ -68,7 +68,7 @@ impl FakeGroupOfPlanes {
                     .checked_shr(i as u32)
                     .unwrap_or(0)
                     .saturating_sub(analysis_data.overlap_x)
-                    / step_x.get(),
+                    / step_x,
             )
             .unwrap_or(NonZeroUsize::MIN);
             let blk_y1 = NonZeroUsize::new(
@@ -77,7 +77,7 @@ impl FakeGroupOfPlanes {
                     .checked_shr(i as u32)
                     .unwrap_or(0)
                     .saturating_sub(analysis_data.overlap_y)
-                    / step_y.get(),
+                    / step_y,
             )
             .unwrap_or(NonZeroUsize::MIN);
             planes.push(FakePlaneOfBlocks::new(

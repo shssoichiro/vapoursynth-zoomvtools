@@ -227,8 +227,8 @@ impl FlowInterpolationBase {
             height_padded_uv: geometry.height_padded_uv,
             width_uv: geometry.width_uv,
             height_uv: geometry.height_uv,
-            h_padding_uv: backward_data.h_padding / x_ratio_uv.get(),
-            v_padding_uv: backward_data.v_padding / y_ratio_uv.get(),
+            h_padding_uv: backward_data.h_padding / x_ratio_uv,
+            v_padding_uv: backward_data.v_padding / y_ratio_uv,
             vector_pitch_y: geometry.vector_pitch,
             vector_pitch_uv: geometry.vector_pitch_uv,
             upsizer: geometry.upsizer,
@@ -618,12 +618,11 @@ fn build_flow_vector_geometry(
         let x_ratio_uv = NonZeroUsize::from(data.x_ratio_uv);
         let y_ratio_uv = NonZeroUsize::from(data.y_ratio_uv);
         let width_padded_uv =
-            NonZeroUsize::new(width_padded.get() / x_ratio_uv.get()).ok_or_else(error)?;
+            NonZeroUsize::new(width_padded.get() / x_ratio_uv).ok_or_else(error)?;
         let height_padded_uv =
-            NonZeroUsize::new(height_padded.get() / y_ratio_uv.get()).ok_or_else(error)?;
-        let width_uv = NonZeroUsize::new(data.width.get() / x_ratio_uv.get()).ok_or_else(error)?;
-        let height_uv =
-            NonZeroUsize::new(data.height.get() / y_ratio_uv.get()).ok_or_else(error)?;
+            NonZeroUsize::new(height_padded.get() / y_ratio_uv).ok_or_else(error)?;
+        let width_uv = NonZeroUsize::new(data.width.get() / x_ratio_uv).ok_or_else(error)?;
+        let height_uv = NonZeroUsize::new(data.height.get() / y_ratio_uv).ok_or_else(error)?;
         let vector_pitch_uv =
             NonZeroUsize::new((width_padded_uv.get() + 15) & !15).ok_or_else(error)?;
         let upsizer_uv = SimpleResize::new(

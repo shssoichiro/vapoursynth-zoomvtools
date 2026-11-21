@@ -117,9 +117,9 @@ impl BlockFPS {
         )?;
         let x_ratio_uv = NonZeroUsize::from(backward_data.x_ratio_uv);
         let y_ratio_uv = NonZeroUsize::from(backward_data.y_ratio_uv);
-        let blk_size_uv_x = NonZeroUsize::new(backward_data.blk_size_x.get() / x_ratio_uv.get())
+        let blk_size_uv_x = NonZeroUsize::new(backward_data.blk_size_x.get() / x_ratio_uv)
             .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
-        let blk_size_uv_y = NonZeroUsize::new(backward_data.blk_size_y.get() / y_ratio_uv.get())
+        let blk_size_uv_y = NonZeroUsize::new(backward_data.blk_size_y.get() / y_ratio_uv)
             .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
         let (over_wins, over_wins_uv) =
             if backward_data.overlap_x > 0 || backward_data.overlap_y > 0 {
@@ -133,8 +133,8 @@ impl BlockFPS {
                     OverlapWindows::new(
                         blk_size_uv_x,
                         blk_size_uv_y,
-                        backward_data.overlap_x / x_ratio_uv.get(),
-                        backward_data.overlap_y / y_ratio_uv.get(),
+                        backward_data.overlap_x / x_ratio_uv,
+                        backward_data.overlap_y / y_ratio_uv,
                     )
                 });
                 (over_wins, over_wins_uv)
@@ -147,10 +147,7 @@ impl BlockFPS {
             NonZeroUsize::new(((backward_data.width.get() + 15) / 16) * 16 * bytes_per_sample * 2)
                 .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
         let dst_temp_pitch_bytes_uv = NonZeroUsize::new(
-            (((backward_data.width.get() / x_ratio_uv.get()) + 15) / 16)
-                * 16
-                * bytes_per_sample
-                * 2,
+            (((backward_data.width.get() / x_ratio_uv) + 15) / 16) * 16 * bytes_per_sample * 2,
         )
         .ok_or_else(|| anyhow!("BlockFPS: wrong source or super clip frame size."))?;
         let blk_pitch_bytes =
@@ -1057,12 +1054,10 @@ fn build_flow_vector_geometry(
     .ok_or_else(error)?;
     let x_ratio_uv = NonZeroUsize::from(data.x_ratio_uv);
     let y_ratio_uv = NonZeroUsize::from(data.y_ratio_uv);
-    let width_padded_uv =
-        NonZeroUsize::new(width_padded.get() / x_ratio_uv.get()).ok_or_else(error)?;
-    let height_padded_uv =
-        NonZeroUsize::new(height_padded.get() / y_ratio_uv.get()).ok_or_else(error)?;
-    let width_uv = NonZeroUsize::new(data.width.get() / x_ratio_uv.get()).ok_or_else(error)?;
-    let height_uv = NonZeroUsize::new(data.height.get() / y_ratio_uv.get()).ok_or_else(error)?;
+    let width_padded_uv = NonZeroUsize::new(width_padded.get() / x_ratio_uv).ok_or_else(error)?;
+    let height_padded_uv = NonZeroUsize::new(height_padded.get() / y_ratio_uv).ok_or_else(error)?;
+    let width_uv = NonZeroUsize::new(data.width.get() / x_ratio_uv).ok_or_else(error)?;
+    let height_uv = NonZeroUsize::new(data.height.get() / y_ratio_uv).ok_or_else(error)?;
     let vector_pitch = NonZeroUsize::new((width_padded.get() + 15) & !15).ok_or_else(error)?;
     let vector_pitch_uv =
         NonZeroUsize::new((width_padded_uv.get() + 15) & !15).ok_or_else(error)?;

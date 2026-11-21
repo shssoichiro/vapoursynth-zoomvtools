@@ -1,5 +1,13 @@
 # Changelog
 
+## Version 2.1.0
+
+- feat: add temporal weights for degrain and percentage-based scene-change thresholds
+- feat: add padded Q14 motion-vector expansion for FlowBlur
+- fix: improve compatibility with packed, divided, and overlapping motion-vector data
+- fix: support single-level analysis, thin and single-row vector grids, and padded refinement extents
+- fix: correct SAD threshold rounding and spatial 16x2 block selection
+
 ## Version 2.0.2
 
 - perf: various minor performance cleanups
