@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install nightly
         uses: dtolnay/rust-toolchain@nightly
@@ -33,7 +33,7 @@ jobs:
     runs-on: ${{ matrix.platform }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # - uses: ilammy/setup-nasm@v1
 
       - name: Install stable
@@ -56,7 +56,7 @@ jobs:
     container: shssoichiro/av1an-ci:latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install stable
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -84,7 +84,7 @@ jobs:
   #   container: shssoichiro/av1an-ci:latest
 
   #   steps:
-  #     - uses: actions/checkout@v4
+  #     - uses: actions/checkout@v7
   #     - name: Install stable
   #       uses: dtolnay/rust-toolchain@stable
   #     - uses: Swatinem/rust-cache@v2
